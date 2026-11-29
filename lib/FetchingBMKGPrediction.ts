@@ -1,18 +1,18 @@
 export interface BMKGOutputData {
-  tanggal: string; // Tanggal ISO
-  suhu: number; // Suhu dalam Celsius
-  tutupanAwan: number; // Tutupan awan dalam persentase
-  curahHujan: number; // Curah hujan dalam mm
-  kodeCuaca: number; // Kode cuaca
-  weather_desc: string; // Deskripsi cuaca dalam bahasa Indonesia
-  weather_desc_en: string; // Deskripsi cuaca dalam bahasa Inggris
-  derajatAngin: number; // Arah angin dalam derajat
-  asalAngin: string; // Arah angin asal
-  tujuAngin: string; // Arah angin tujuan
-  kecepatanAngin: number; // Kecepatan angin dalam km/jam
-  kelembapan: number; // Kelembapan dalam persentase
-  visual: number;
-  visualText: string;
+  tanggal: string;
+  suhu: number | null;
+  tutupanAwan: number | null;
+  curahHujan: number | null;
+  kodeCuaca: number | null;
+  weather_desc: string;
+  weather_desc_en: string;
+  derajatAngin: number | null;
+  asalAngin: string;
+  tujuAngin: string;
+  kecepatanAngin: number | null;
+  kelembapan: number | null;
+  visual: number | null; // dalam km
+  visualText: string | null;
   time_index: string;
   analysis_date: string;
   image: string;
@@ -20,67 +20,119 @@ export interface BMKGOutputData {
   local_datetime: string;
 }
 
-// Helper: deep flatten arrays of unknown nesting depth
-function deepFlatten(arr: any[]): any[] {
-  return arr.reduce((acc: any[], v: any) => {
-    if (Array.isArray(v)) return acc.concat(deepFlatten(v));
-    acc.push(v);
-    return acc;
-  }, []);
+const DEFAULT_ADM4 = "33.05.05.2009"; // Jerukagung, Klirong, Kebumen
+
+function toNullableNumber(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : null;
 }
 
-// Fetch and normalize BMKG response into flat BMKGOutputData[]
-export async function fetchBMKGData(areaCode: string = '33.05.15.2009'): Promise<BMKGOutputData[]> {
+function normalizeIconUrl(rawUrl: unknown): string {
+  if (typeof rawUrl !== "string" || !rawUrl) return "";
   try {
-    const _fetch: any = (globalThis as any).fetch;
-    if (typeof _fetch !== 'function') {
-      throw new Error('Fetch API is not available in this runtime.');
-    }
+    return new URL(rawUrl).toString();
+  } catch {
+    return encodeURI(rawUrl);
+  }
+}
 
-    const response = await _fetch(`https://api.bmkg.go.id/publik/prakiraan-cuaca?adm4=${areaCode}`);
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
-    }
+function extractRawForecasts(json: unknown): Record<string, unknown>[] {
+  if (!json || typeof json !== "object") return [];
+  const payload = json as Record<string, unknown>;
 
-    const json = await response.json();
-
-    // The correct API shape: { lokasi, data: [ { lokasi, cuaca: [ [ {...} ], [ {...} ], ... ] } ] }
-    if (!Array.isArray(json?.data)) {
-      console.error("Unexpected API response structure:", json);
-      return [];
-    }
-
-    // Collect all cuaca groups from each data entry, then deep-flatten to get forecast objects
-    const cuacaGroups: any[] = json.data.flatMap((entry: any) =>
-      Array.isArray(entry?.cuaca) ? entry.cuaca : []
+  // Format API route versi baru: { location, current, daily, hourly }
+  if (Array.isArray(payload.hourly)) {
+    return payload.hourly.filter(
+      (item): item is Record<string, unknown> =>
+        Boolean(item) && typeof item === "object",
     );
-    const rawForecasts: any[] = deepFlatten(cuacaGroups);
+  }
 
-    const formattedData: BMKGOutputData[] = rawForecasts.map((cuacaBmkg: any) => ({
-      tanggal: String(cuacaBmkg?.datetime ?? ''),
-      suhu: Number(cuacaBmkg?.t ?? 0),
-      tutupanAwan: Number(cuacaBmkg?.tcc ?? 0),
-      curahHujan: Number(cuacaBmkg?.tp ?? 0),
-      kodeCuaca: Number(cuacaBmkg?.weather ?? 0),
-      weather_desc: String(cuacaBmkg?.weather_desc ?? ''),
-      weather_desc_en: String(cuacaBmkg?.weather_desc_en ?? ''),
-      derajatAngin: Number(cuacaBmkg?.wd_deg ?? 0),
-      asalAngin: String(cuacaBmkg?.wd ?? ''),
-      tujuAngin: String(cuacaBmkg?.wd_to ?? ''),
-      kecepatanAngin: Number(cuacaBmkg?.ws ?? 0),
-      kelembapan: Number(cuacaBmkg?.hu ?? 0),
-      visual: Number(cuacaBmkg?.vs ?? 0),
-      visualText: String(cuacaBmkg?.vs_text ?? ''),
-      time_index: String(cuacaBmkg?.time_index ?? ''),
-      analysis_date: String(cuacaBmkg?.analysis_date ?? ''),
-      image: String(cuacaBmkg?.image ?? ''),
-      utc_datetime: String(cuacaBmkg?.utc_datetime ?? ''),
-      local_datetime: String(cuacaBmkg?.local_datetime ?? ''),
-    }));
+  // Format mentah BMKG: { lokasi, data: [{ lokasi, cuaca: [[...]] }] }
+  if (Array.isArray(payload.data)) {
+    return payload.data
+      .flat(Infinity)
+      .flatMap((entry) => {
+        if (entry && typeof entry === "object" && "cuaca" in entry) {
+          const cuaca = (entry as { cuaca?: unknown }).cuaca;
+          return Array.isArray(cuaca) ? cuaca.flat(Infinity) : [];
+        }
+        return [];
+      })
+      .filter(
+        (item): item is Record<string, unknown> =>
+          Boolean(item) && typeof item === "object",
+      );
+  }
 
-    return formattedData;
+  return [];
+}
+
+export async function fetchBMKGData(
+  areaCode: string = DEFAULT_ADM4,
+  options?: { signal?: AbortSignal },
+): Promise<BMKGOutputData[]> {
+  try {
+    const response = await fetch(
+      `/api/weather/bmkg?adm4=${encodeURIComponent(areaCode)}`,
+      { signal: options?.signal },
+    );
+
+    if (!response.ok) {
+      const body = await response.json().catch(() => null);
+      throw new Error(body?.error || `HTTP error! status: ${response.status}`);
+    }
+
+    const json: unknown = await response.json();
+    const rawForecasts = extractRawForecasts(json);
+
+    if (rawForecasts.length === 0) {
+      throw new Error("Struktur respons prakiraan BMKG tidak valid atau kosong.");
+    }
+
+    return rawForecasts.map((item) => {
+      const rawVs = toNullableNumber(item.vs);
+      // BMKG mengembalikan jarak pandang (vs) dalam meter (mis. 10000), konversi ke km
+      const visualKm = rawVs !== null && rawVs > 100 ? rawVs / 1000 : rawVs;
+
+      return {
+        tanggal: String(item.datetime ?? ""),
+        suhu: toNullableNumber(item.t),
+        tutupanAwan: toNullableNumber(item.tcc),
+        curahHujan: toNullableNumber(item.tp),
+        kodeCuaca: toNullableNumber(item.weather),
+        weather_desc: String(item.weather_desc ?? ""),
+        weather_desc_en: String(item.weather_desc_en ?? ""),
+        derajatAngin: toNullableNumber(item.wd_deg),
+        asalAngin: String(item.wd ?? ""),
+        tujuAngin: String(item.wd_to ?? ""),
+        kecepatanAngin: toNullableNumber(item.ws),
+        kelembapan: toNullableNumber(item.hu),
+        visual: visualKm,
+        visualText:
+          typeof item.vs_text === "string" && item.vs_text.trim() !== ""
+            ? item.vs_text
+            : null,
+        time_index: String(item.time_index ?? ""),
+        analysis_date: String(item.analysis_date ?? ""),
+        image: normalizeIconUrl(item.image),
+        utc_datetime: String(item.utc_datetime ?? ""),
+        local_datetime: String(item.local_datetime ?? ""),
+      };
+    });
   } catch (error: unknown) {
-    console.error("Error fetching BMKG data:", error instanceof Error ? error.message : error);
-    return [];
+    // Jangan log error jika request sengaja dibatalkan saat user ganti desa
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw error;
+    }
+
+    console.error(
+      "Error fetching BMKG data:",
+      error instanceof Error ? error.message : error,
+    );
+    throw error instanceof Error
+      ? error
+      : new Error("Gagal memuat data prakiraan BMKG.");
   }
 }
