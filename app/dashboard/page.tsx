@@ -49,6 +49,22 @@ interface DeviceStats {
   onlineDevices: number
 }
 
+const JAKARTA_TIME_FORMATTER = new Intl.DateTimeFormat("id-ID", {
+  timeZone: "Asia/Jakarta",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: false,
+})
+
+const JAKARTA_DATE_FORMATTER = new Intl.DateTimeFormat("id-ID", {
+  timeZone: "Asia/Jakarta",
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+})
+
 const DashboardSkeleton = () => (
   <div className="space-y-6">
     {/* Header Skeleton */}
@@ -163,7 +179,16 @@ export default function DashboardPage() {
   })
   const [recentAlerts, setRecentAlerts] = useState<LogEvent[]>([])
   const [loading, setLoading] = useState(true)
+  const [currentTime, setCurrentTime] = useState<Date | null>(null)
   const devicesCacheRef = useRef<Device[]>([])
+
+  useEffect(() => {
+    const updateTime = () => setCurrentTime(new Date())
+    updateTime()
+    const intervalId = window.setInterval(updateTime, 1000)
+
+    return () => window.clearInterval(intervalId)
+  }, [])
 
   // Background Periodic Node Health Supervisor Context
   const {
@@ -317,52 +342,71 @@ export default function DashboardPage() {
           <h2 className="text-2xl font-semibold text-gray-900 dark:text-gray-50">Beranda</h2>
           <p className="text-muted-foreground dark:text-gray-400">Ringkasan sistem monitoring cuaca</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant={livePollingEnabled && !isPausedIdle ? "default" : "outline"}
-            size="sm"
-            onClick={isPausedIdle ? resumePollingNow : toggleLivePolling}
-            title="Polling RTDB tiap 15 detik (otomatis jeda saat tab disembunyikan atau idle >30 menit agar hemat kuota Firebase Free Tier)"
-            className={
-              livePollingEnabled && !isPausedIdle
-                ? "bg-emerald-600 hover:bg-emerald-700 text-white h-9 text-xs font-semibold gap-1.5"
-                : "h-9 text-xs font-semibold gap-1.5"
-            }
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+          <div
+            className="flex items-center gap-3 rounded-xl border border-sky-200 bg-white/80 px-3 py-2 shadow-sm dark:border-sky-900 dark:bg-gray-900/80"
+            aria-label={currentTime ? `Waktu ${JAKARTA_TIME_FORMATTER.format(currentTime)} WIB` : "Waktu Jakarta"}
           >
-            <span
-              className={`inline-block h-2 w-2 rounded-full ${
-                !livePollingEnabled || isPausedIdle
-                  ? "bg-slate-400"
-                  : isPausedVisibility
-                  ? "bg-amber-300"
-                  : pollingSyncing
-                  ? "bg-white animate-ping"
-                  : "bg-emerald-200 animate-pulse"
-              }`}
-            />
-            {isPausedIdle
-              ? "Jeda Idle • Lanjutkan"
-              : !livePollingEnabled
-              ? "Live 15d: OFF"
-              : isPausedVisibility
-              ? "Live 15d (Dijeda)"
-              : "Live 15d"}
-          </Button>
-          {lastSyncedAt && (
-            <Badge variant="outline" className="text-[11px] font-mono h-9 px-2.5 text-muted-foreground">
-              {lastSyncedAt.toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour12: false })} WIB
-            </Badge>
-          )}
-          <Button
-            onClick={handleRefresh}
-            disabled={loading}
-            variant="outline"
-            className="bg-green-600 text-white hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed dark:bg-green-700 dark:hover:bg-green-800 dark:text-gray-50 h-9"
-          >
-            <RefreshCwIcon className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
-            Refresh
-          </Button>
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-100 text-sky-700 dark:bg-sky-900/60 dark:text-sky-300">
+              <ClockIcon className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div className="min-w-0 leading-tight">
+              <div className="font-mono text-lg font-semibold tabular-nums tracking-wide text-slate-900 dark:text-slate-100">
+                {currentTime ? JAKARTA_TIME_FORMATTER.format(currentTime) : "--:--:--"}
+                <span className="ml-1.5 text-[10px] font-sans font-bold tracking-normal text-sky-700 dark:text-sky-300">WIB</span>
+              </div>
+              <div className="text-[11px] capitalize text-slate-500 dark:text-slate-400">
+                {currentTime ? JAKARTA_DATE_FORMATTER.format(currentTime) : "Waktu Jakarta · UTC+7"}
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant={livePollingEnabled && !isPausedIdle ? "default" : "outline"}
+              size="sm"
+              onClick={isPausedIdle ? resumePollingNow : toggleLivePolling}
+              title="Polling RTDB tiap 15 detik (otomatis jeda saat tab disembunyikan atau idle >30 menit agar hemat kuota Firebase Free Tier)"
+              className={
+                livePollingEnabled && !isPausedIdle
+                  ? "bg-emerald-600 hover:bg-emerald-700 text-white h-9 text-xs font-semibold gap-1.5"
+                  : "h-9 text-xs font-semibold gap-1.5"
+              }
+            >
+              <span
+                className={`inline-block h-2 w-2 rounded-full ${
+                  !livePollingEnabled || isPausedIdle
+                    ? "bg-slate-400"
+                    : isPausedVisibility
+                    ? "bg-amber-300"
+                    : pollingSyncing
+                    ? "bg-white animate-ping"
+                    : "bg-emerald-200 animate-pulse"
+                }`}
+              />
+              {isPausedIdle
+                ? "Jeda Idle • Lanjutkan"
+                : !livePollingEnabled
+                ? "Live 15d: OFF"
+                : isPausedVisibility
+                ? "Live 15d (Dijeda)"
+                : "Live 15d"}
+            </Button>
+            {lastSyncedAt && (
+              <Badge variant="outline" className="text-[11px] font-mono h-9 px-2.5 text-muted-foreground">
+                Sinkron {lastSyncedAt.toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour12: false })} WIB
+              </Badge>
+            )}
+            <Button
+              onClick={handleRefresh}
+              disabled={loading}
+              variant="outline"
+              className="bg-green-600 text-white hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed dark:bg-green-700 dark:hover:bg-green-800 dark:text-gray-50 h-9"
+            >
+              <RefreshCwIcon className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
+              Refresh
+            </Button>
+          </div>
         </div>
       </div>
 
