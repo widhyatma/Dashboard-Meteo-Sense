@@ -49,8 +49,16 @@ interface DeviceStats {
   onlineDevices: number
 }
 
-const JAKARTA_TIME_FORMATTER = new Intl.DateTimeFormat("id-ID", {
+const JAKARTA_TIME_FORMATTER = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Jakarta",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: false,
+})
+
+const UTC_TIME_FORMATTER = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "UTC",
   hour: "2-digit",
   minute: "2-digit",
   second: "2-digit",
@@ -62,6 +70,13 @@ const JAKARTA_DATE_FORMATTER = new Intl.DateTimeFormat("id-ID", {
   weekday: "long",
   day: "numeric",
   month: "long",
+  year: "numeric",
+})
+
+const UTC_DATE_FORMATTER = new Intl.DateTimeFormat("id-ID", {
+  timeZone: "UTC",
+  day: "numeric",
+  month: "short",
   year: "numeric",
 })
 
@@ -77,7 +92,7 @@ const DashboardSkeleton = () => (
     </div>
 
     {/* Stats Overview Skeleton */}
-    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-2">
+    <div className="grid gap-4 md:grid-cols-3">
       <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
           <Skeleton className="h-4 w-2/4" />
@@ -95,6 +110,16 @@ const DashboardSkeleton = () => (
         </CardHeader>
         <CardContent>
           <Skeleton className="h-8 w-1/4 mb-2" />
+          <Skeleton className="h-3 w-3/4" />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+          <Skeleton className="h-4 w-2/4" />
+          <Skeleton className="h-4 w-16" />
+        </CardHeader>
+        <CardContent>
+          <Skeleton className="h-8 w-2/4 mb-2" />
           <Skeleton className="h-3 w-3/4" />
         </CardContent>
       </Card>
@@ -180,6 +205,7 @@ export default function DashboardPage() {
   const [recentAlerts, setRecentAlerts] = useState<LogEvent[]>([])
   const [loading, setLoading] = useState(true)
   const [currentTime, setCurrentTime] = useState<Date | null>(null)
+  const [timeZoneMode, setTimeZoneMode] = useState<"WIB" | "UTC">("WIB")
   const devicesCacheRef = useRef<Device[]>([])
 
   useEffect(() => {
@@ -335,32 +361,28 @@ export default function DashboardPage() {
     return <DashboardSkeleton />
   }
 
+  const wibTimeStr = currentTime ? JAKARTA_TIME_FORMATTER.format(currentTime) : "--:--:--"
+  const utcTimeStr = currentTime ? UTC_TIME_FORMATTER.format(currentTime) : "--:--:--"
+  const activeTimeStr = timeZoneMode === "WIB" ? wibTimeStr : utcTimeStr
+  const activeDateStr = currentTime
+    ? timeZoneMode === "WIB"
+      ? JAKARTA_DATE_FORMATTER.format(currentTime)
+      : `${UTC_DATE_FORMATTER.format(currentTime)} (UTC)`
+    : "Memuat kalender..."
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl font-semibold text-gray-900 dark:text-gray-50">Beranda</h2>
-          <p className="text-muted-foreground dark:text-gray-400">Ringkasan sistem monitoring cuaca</p>
+          <p className="text-muted-foreground dark:text-gray-400">
+            Ringkasan sistem monitoring cuaca
+            {currentTime && (
+              <span className="capitalize"> · {JAKARTA_DATE_FORMATTER.format(currentTime)}</span>
+            )}
+          </p>
         </div>
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-          <div
-            className="flex items-center gap-3 rounded-xl border border-sky-200 bg-white/80 px-3 py-2 shadow-sm dark:border-sky-900 dark:bg-gray-900/80"
-            aria-label={currentTime ? `Waktu ${JAKARTA_TIME_FORMATTER.format(currentTime)} WIB` : "Waktu Jakarta"}
-          >
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-100 text-sky-700 dark:bg-sky-900/60 dark:text-sky-300">
-              <ClockIcon className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <div className="min-w-0 leading-tight">
-              <div className="font-mono text-lg font-semibold tabular-nums tracking-wide text-slate-900 dark:text-slate-100">
-                {currentTime ? JAKARTA_TIME_FORMATTER.format(currentTime) : "--:--:--"}
-                <span className="ml-1.5 text-[10px] font-sans font-bold tracking-normal text-sky-700 dark:text-sky-300">WIB</span>
-              </div>
-              <div className="text-[11px] capitalize text-slate-500 dark:text-slate-400">
-                {currentTime ? JAKARTA_DATE_FORMATTER.format(currentTime) : "Waktu Jakarta · UTC+7"}
-              </div>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant={livePollingEnabled && !isPausedIdle ? "default" : "outline"}
@@ -394,7 +416,7 @@ export default function DashboardPage() {
             </Button>
             {lastSyncedAt && (
               <Badge variant="outline" className="text-[11px] font-mono h-9 px-2.5 text-muted-foreground">
-                Sinkron {lastSyncedAt.toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour12: false })} WIB
+                Sinkron {lastSyncedAt.toLocaleTimeString("en-GB", { timeZone: "Asia/Jakarta", hour12: false })} WIB
               </Badge>
             )}
             <Button
@@ -406,12 +428,11 @@ export default function DashboardPage() {
               <RefreshCwIcon className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
               Refresh
             </Button>
-          </div>
         </div>
       </div>
 
       {/* Stats Overview */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-3">
         <Card className="bg-gradient-to-br from-blue-50 to-cyan-50 border-l-4 border-l-blue-500 dark:bg-gradient-to-br dark:from-blue-900/50 dark:to-cyan-900/50 dark:border-l-blue-400">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium text-blue-800 dark:text-blue-300">Total Perangkat</CardTitle>
@@ -431,6 +452,61 @@ export default function DashboardPage() {
           <CardContent>
             <div className="text-2xl font-bold text-green-900 dark:text-green-200">{deviceStats.onlineDevices}</div>
             <p className="text-xs text-green-600 dark:text-green-400">Aktif sekarang</p>
+          </CardContent>
+        </Card>
+
+        <Card
+          className="bg-gradient-to-br from-indigo-50 to-sky-50 border-l-4 border-l-indigo-500 dark:bg-gradient-to-br dark:from-indigo-900/50 dark:to-sky-900/50 dark:border-l-indigo-400"
+          aria-label={currentTime ? `Waktu sistem ${activeTimeStr} ${timeZoneMode}` : "Waktu sistem"}
+        >
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium text-indigo-800 dark:text-indigo-300">Waktu Sistem</CardTitle>
+            <div className="flex items-center gap-2">
+              <div
+                role="group"
+                aria-label="Pilih zona waktu"
+                className="inline-flex items-center rounded-md bg-white/80 p-0.5 text-[10px] font-semibold ring-1 ring-indigo-200/80 dark:bg-slate-900/60 dark:ring-indigo-700/60"
+              >
+                <button
+                  type="button"
+                  onClick={() => setTimeZoneMode("WIB")}
+                  title="Waktu Indonesia Barat (UTC+7)"
+                  className={`rounded px-1.5 py-0.5 transition-colors ${
+                    timeZoneMode === "WIB"
+                      ? "bg-indigo-600 text-white shadow-xs dark:bg-indigo-500"
+                      : "text-indigo-700 hover:bg-indigo-100/70 dark:text-indigo-300 dark:hover:bg-indigo-900/40"
+                  }`}
+                >
+                  WIB
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTimeZoneMode("UTC")}
+                  title="Coordinated Universal Time (Sinoptik WMO)"
+                  className={`rounded px-1.5 py-0.5 transition-colors ${
+                    timeZoneMode === "UTC"
+                      ? "bg-indigo-600 text-white shadow-xs dark:bg-indigo-500"
+                      : "text-indigo-700 hover:bg-indigo-100/70 dark:text-indigo-300 dark:hover:bg-indigo-900/40"
+                  }`}
+                >
+                  UTC
+                </button>
+              </div>
+              <ClockIcon className="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0" aria-hidden="true" />
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="font-mono text-2xl font-bold tabular-nums tracking-tight text-indigo-900 dark:text-indigo-200">
+              {activeTimeStr}
+              <span className="ml-1.5 text-xs font-sans font-bold tracking-normal text-indigo-700 dark:text-indigo-300">
+                {timeZoneMode}
+              </span>
+            </div>
+            <p className="text-xs text-indigo-600 dark:text-indigo-400 font-mono tabular-nums truncate" title={activeDateStr}>
+              {timeZoneMode === "WIB"
+                ? `${utcTimeStr} UTC (WMO Sinoptik)`
+                : `${wibTimeStr} WIB · ${activeDateStr}`}
+            </p>
           </CardContent>
         </Card>
       </div>
