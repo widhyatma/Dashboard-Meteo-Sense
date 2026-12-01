@@ -27,6 +27,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { PageHeaderBanner } from "@/components/ui/PageHeaderBanner";
 import { fetchAllDevices } from "@/lib/FetchingDevice";
 import {
   getStoredActiveSensorId,
@@ -301,70 +302,56 @@ function AgrometPageContent() {
             </div>
           ) : (
             <>
-              {/* 1. Header Banner & Location Selector (Compact Single Banner) */}
-              <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-950 via-teal-950 to-slate-950 p-4 sm:p-5 text-white shadow-md border border-emerald-800/40">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-500/15 rounded-full blur-3xl pointer-events-none" />
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1.5 max-w-2xl min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-            </div>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2">
-              <Sprout className="h-5 w-5 sm:h-6 sm:w-6 text-emerald-400 shrink-0" />
-              <span>Monitoring Lingkungan Tanaman &amp; Agrometeorologi</span>
-            </h1>
-            <p className="text-xs sm:text-sm text-emerald-100/80 leading-relaxed">
-              Pemantauan kondisi cuaca mikro pertanian, profil tanah, neraca air, dan prediksi ansambel probabilistik multi-model
-            </p>
-          </div>
+              {/* 1. Unified Header Banner & Location Selector */}
+              <PageHeaderBanner
+                gradient="emerald"
+                icon={Sprout}
+                title="Agrometeorologi"
+                subtitle="Pemantauan cuaca mikro pertanian, profil tanah, neraca air, dan prediksi ansambel lahan."
+                actions={
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Select
+                      value={selectedSensor?.value}
+                      onValueChange={(val) => {
+                        const sensor = sensorOptions.find((s) => s.value === val);
+                        if (sensor) {
+                          setSelectedSensor(sensor);
+                          setStoredActiveSensorId(sensor.value, { label: sensor.label });
+                        }
+                      }}
+                    >
+                      <SelectTrigger className="w-[200px] sm:w-[220px] bg-slate-900/80 border-slate-700 text-white text-xs h-8">
+                        <MapPin className="w-3.5 h-3.5 mr-1 text-emerald-400 shrink-0" />
+                        <SelectValue placeholder="Pilih Lokasi Lahan" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {sensorOptions.map((option) => (
+                          <SelectItem key={option.value} value={option.value} className="text-xs">
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
 
-          {/* Location & Controls Box (Compact) */}
-          <div className="p-3 bg-white/10 backdrop-blur-md rounded-xl border border-white/15 space-y-2 shrink-0 self-stretch md:self-auto min-w-[260px]">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-semibold text-emerald-200 uppercase tracking-wider">Lokasi Stasiun Lahan</span>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-6 px-1.5 text-[11px] text-white hover:bg-white/10"
-                onClick={handleRefresh}
-                disabled={isLoading}
-              >
-                <RefreshCw className={`h-3 w-3 mr-1 ${isLoading ? "animate-spin" : ""}`} />
-                Perbarui
-              </Button>
-            </div>
+                    {selectedSensor && (
+                      <div className="hidden sm:flex items-center px-2.5 h-8 rounded-lg bg-slate-800/80 border border-slate-700/80 text-[11px] font-mono text-emerald-200">
+                        {selectedSensor.lat.toFixed(3)}°, {selectedSensor.lng.toFixed(3)}°
+                      </div>
+                    )}
 
-            <Select
-              value={selectedSensor?.value}
-              onValueChange={(val) => {
-                const sensor = sensorOptions.find((s) => s.value === val);
-                if (sensor) {
-                  setSelectedSensor(sensor);
-                  setStoredActiveSensorId(sensor.value, { label: sensor.label });
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-8 gap-1.5 text-xs font-semibold text-white bg-slate-800/90 hover:bg-slate-700 border-slate-700 shadow-sm"
+                      onClick={handleRefresh}
+                      disabled={isLoading}
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 text-emerald-400 ${isLoading ? "animate-spin" : ""}`} />
+                      <span>Perbarui</span>
+                    </Button>
+                  </div>
                 }
-              }}
-            >
-              <SelectTrigger className="w-full bg-slate-900/80 border-white/20 text-white text-xs h-8">
-                <MapPin className="w-3.5 h-3.5 mr-1 text-emerald-400 shrink-0" />
-                <SelectValue placeholder="Pilih Lokasi Lahan" />
-              </SelectTrigger>
-              <SelectContent>
-                {sensorOptions.map((option) => (
-                  <SelectItem key={option.value} value={option.value} className="text-xs">
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <div className="text-[10px] text-emerald-200/80 flex items-center justify-between pt-0.5 border-t border-white/10">
-              <span>Koordinat:</span>
-              <span className="font-mono font-bold text-white">
-                {selectedSensor?.lat.toFixed(4)}°, {selectedSensor?.lng.toFixed(4)}°
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
+              />
 
       {isLoading && !data ? (
         <div className="flex flex-col items-center justify-center h-64 space-y-3">

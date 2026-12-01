@@ -105,6 +105,8 @@ export default function TropicalDynamicsPage() {
     <div className="space-y-6 pb-12">
       {/* Header Banner */}
       <SubpageHeader
+        icon={Waves}
+        gradient="sky"
         title="Dinamika Atmosfer Tropis"
         subtitle="Analisis terpadu gelombang khatulistiwa ekuatorial: MJO (Madden-Julian Oscillation), Gelombang Kelvin, Rossby Ekuatorial (ER), Mixed Rossby-Gravity (MRG), serta peta diagnostik satelit NCICS."
         onRefresh={handleRefresh}

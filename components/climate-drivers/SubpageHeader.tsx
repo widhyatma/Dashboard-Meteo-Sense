@@ -4,13 +4,16 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Globe, ArrowLeft, Layers, Waves, CloudRain, Compass, Wind, RefreshCw } from "lucide-react";
+import { Globe, ArrowLeft, Layers, Waves, CloudRain, Compass, RefreshCw, LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PageHeaderBanner } from "@/components/ui/PageHeaderBanner";
 import { cn } from "@/lib/utils";
 
 interface SubpageHeaderProps {
   title: string;
   subtitle: string;
+  icon?: LucideIcon;
+  gradient?: "indigo" | "sky" | "teal" | "blue" | "emerald" | "purple" | "slate";
   activeTab?: string;
   onRefresh?: () => void;
   isRefreshing?: boolean;
@@ -21,6 +24,8 @@ interface SubpageHeaderProps {
 export const SubpageHeader: React.FC<SubpageHeaderProps> = ({
   title,
   subtitle,
+  icon: HeaderIcon = Globe,
+  gradient = "indigo",
   onRefresh,
   isRefreshing,
   lastUpdated,
@@ -36,39 +41,31 @@ export const SubpageHeader: React.FC<SubpageHeaderProps> = ({
   ];
 
   return (
-    <div className="bg-gradient-to-r from-indigo-950 via-slate-900 to-slate-950 text-white rounded-2xl shadow-md border border-indigo-800/40 overflow-hidden relative mb-6">
-      {/* Background Ambient Glow */}
-      <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/15 rounded-full blur-3xl pointer-events-none" />
-
-      {/* Main Banner Header Content (Compact: p-4 sm:p-5) */}
-      <div className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
-        <div className="space-y-1.5 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            {pathname !== "/dashboard/climate-drivers" && (
-              <Button variant="ghost" size="icon" asChild className="h-7 w-7 text-white hover:bg-white/10 mr-1">
-                <Link href="/dashboard/climate-drivers">
-                  <ArrowLeft className="h-4 w-4" />
-                </Link>
-              </Button>
-            )}
-          </div>
-          <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight flex items-center gap-2.5 text-white">
-            <Globe className="h-5 w-5 sm:h-6 sm:w-6 text-indigo-400 shrink-0" /> {title}
-          </h1>
-          {subtitle && (
-            <p className="text-xs sm:text-sm text-slate-300 font-normal leading-relaxed max-w-3xl">
-              {subtitle}
-            </p>
+    <PageHeaderBanner
+      gradient={gradient}
+      icon={HeaderIcon}
+      title={
+        <span className="flex items-center gap-2">
+          {pathname !== "/dashboard/climate-drivers" && (
+            <Button variant="ghost" size="icon" asChild className="h-7 w-7 text-white hover:bg-white/10 shrink-0">
+              <Link href="/dashboard/climate-drivers" title="Kembali ke Indeks Iklim Global">
+                <ArrowLeft className="h-4 w-4" />
+              </Link>
+            </Button>
           )}
-        </div>
-
-        {/* Action Buttons & Status */}
-        <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto shrink-0">
+          <span className="truncate">{title}</span>
+        </span>
+      }
+      subtitle={subtitle}
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
           {actions}
           {lastUpdated && (
-            <div className="px-3 py-1.5 bg-indigo-950/70 backdrop-blur-md rounded-xl border border-indigo-500/30 text-left shrink-0">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-indigo-300 block">Terakhir Diperbarui</span>
-              <span className="text-xs font-bold font-mono tracking-tight text-white tabular-nums">{lastUpdated}</span>
+            <div className="px-2.5 py-1 bg-slate-800/80 rounded-lg border border-slate-700/80 text-left shrink-0">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block leading-none">
+                Diperbarui
+              </span>
+              <span className="text-[11px] font-bold font-mono text-white tabular-nums">{lastUpdated}</span>
             </div>
           )}
           {onRefresh && (
@@ -89,33 +86,30 @@ export const SubpageHeader: React.FC<SubpageHeaderProps> = ({
             </Link>
           </Button>
         </div>
-      </div>
+      }
+    >
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+        {tabs.map((tab) => {
+          const Icon = tab.icon;
+          const isActive = pathname === tab.href;
 
-      {/* Integrated Navigation Tabs at the Bottom of Banner */}
-      <div className="px-6 pb-4 pt-2 bg-slate-950/40 border-t border-indigo-900/30 relative z-10">
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = pathname === tab.href;
-
-            return (
-              <Link
-                key={tab.id}
-                href={tab.href}
-                className={cn(
-                  "flex items-center gap-2 px-3.5 py-1.5 text-xs sm:text-sm font-semibold rounded-xl transition-all duration-200 whitespace-nowrap border tracking-tight",
-                  isActive
-                    ? "bg-indigo-600 text-white border-indigo-500 shadow-md scale-[1.02]"
-                    : "bg-slate-900/70 text-slate-300 border-slate-800/80 hover:bg-slate-800 hover:text-white"
-                )}
-              >
-                <Icon className={cn("h-4 w-4", isActive ? "text-white" : "text-slate-400")} />
-                <span>{tab.label}</span>
-              </Link>
-            );
-          })}
-        </div>
+          return (
+            <Link
+              key={tab.id}
+              href={tab.href}
+              className={cn(
+                "flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-xl transition-all duration-200 whitespace-nowrap border tracking-tight",
+                isActive
+                  ? "bg-indigo-600 text-white border-indigo-500 shadow-sm"
+                  : "bg-slate-900/70 text-slate-300 border-slate-800/80 hover:bg-slate-800 hover:text-white"
+              )}
+            >
+              <Icon className={cn("h-3.5 w-3.5", isActive ? "text-white" : "text-slate-400")} />
+              <span>{tab.label}</span>
+            </Link>
+          );
+        })}
       </div>
-    </div>
+    </PageHeaderBanner>
   );
 };

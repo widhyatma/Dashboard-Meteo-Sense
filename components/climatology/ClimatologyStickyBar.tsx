@@ -29,8 +29,8 @@ interface ClimatologyStickyBarProps {
 
 export function ClimatologyStickyBar({ ws }: ClimatologyStickyBarProps) {
   return (
-    <div className="sticky top-0 z-30 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 transition-all duration-200 shadow-2xs">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 min-h-14 py-2 flex flex-wrap items-center justify-between gap-2.5">
+    <div className="sticky top-0 z-30 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 rounded-xl transition-all duration-200 shadow-2xs">
+      <div className="px-3 sm:px-4 min-h-14 py-2 flex flex-wrap items-center justify-between gap-2.5">
         {/* Left Side: Active Location Badge & Mode Selector */}
         <div className="flex items-center gap-2 min-w-0 flex-1 sm:flex-initial">
           {/* Mode Pill Toggle (Desktop) */}

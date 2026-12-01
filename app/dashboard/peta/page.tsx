@@ -227,12 +227,13 @@ function PetaPageContent() {
   );
 
   return (
-    <div className="h-full w-full p-3 sm:p-6 space-y-4 max-w-7xl mx-auto">
+    <div className="h-full w-full space-y-4">
       {/* Unified Single Header Banner */}
       <PageHeaderBanner
         gradient="indigo"
         icon={Globe}
         title="Sistem Informasi Geografis"
+        subtitle="Pemantauan spasial stasiun cuaca otomatis (AWS) dan observasi wilayah secara real-time"
         actions={
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <div className="relative flex-1 sm:flex-initial">
