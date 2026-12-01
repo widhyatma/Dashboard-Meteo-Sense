@@ -26,8 +26,10 @@ import {
   Flame,
   TrendingUp,
   Thermometer,
+  LayoutDashboard,
 } from "lucide-react"
 import { EmptyState } from "@/components/empty-state"
+import { PageHeaderBanner } from "@/components/ui/PageHeaderBanner"
 import { useAuth } from "@/hooks/useAuth"
 import { useNodeHealth } from "@/context/NodeHealthContext"
 import Loading from "@/app/loading"
@@ -82,14 +84,8 @@ const UTC_DATE_FORMATTER = new Intl.DateTimeFormat("id-ID", {
 
 const DashboardSkeleton = () => (
   <div className="space-y-6">
-    {/* Header Skeleton */}
-    <div className="flex justify-between items-center">
-      <div>
-        <Skeleton className="h-8 w-32 mb-2" />
-        <Skeleton className="h-4 w-64" />
-      </div>
-      <Skeleton className="h-10 w-28" />
-    </div>
+    {/* Header Banner Skeleton */}
+    <Skeleton className="h-[88px] w-full rounded-2xl" />
 
     {/* Stats Overview Skeleton */}
     <div className="grid gap-4 md:grid-cols-3">
@@ -372,27 +368,32 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-semibold text-gray-900 dark:text-gray-50">Beranda</h2>
-          <p className="text-muted-foreground dark:text-gray-400">
+      <PageHeaderBanner
+        gradient="blue"
+        icon={LayoutDashboard}
+        title="Beranda"
+        subtitle={
+          <>
             Ringkasan sistem monitoring cuaca
             {currentTime && (
-              <span className="capitalize"> · {JAKARTA_DATE_FORMATTER.format(currentTime)}</span>
+              <span className="capitalize text-blue-200/90">
+                {" "}· {JAKARTA_DATE_FORMATTER.format(currentTime)}
+              </span>
             )}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+          </>
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
-              variant={livePollingEnabled && !isPausedIdle ? "default" : "outline"}
+              variant="outline"
               size="sm"
               onClick={isPausedIdle ? resumePollingNow : toggleLivePolling}
               title="Polling RTDB tiap 15 detik (otomatis jeda saat tab disembunyikan atau idle >30 menit agar hemat kuota Firebase Free Tier)"
               className={
                 livePollingEnabled && !isPausedIdle
-                  ? "bg-emerald-600 hover:bg-emerald-700 text-white h-9 text-xs font-semibold gap-1.5"
-                  : "h-9 text-xs font-semibold gap-1.5"
+                  ? "h-8 text-xs font-semibold gap-1.5 bg-emerald-600/90 hover:bg-emerald-600 text-white border-emerald-400/40 shadow-sm"
+                  : "h-8 text-xs font-semibold gap-1.5 bg-slate-800/90 hover:bg-slate-700 text-slate-200 border-slate-700 shadow-sm"
               }
             >
               <span
@@ -415,7 +416,10 @@ export default function DashboardPage() {
                 : "Live 15d"}
             </Button>
             {lastSyncedAt && (
-              <Badge variant="outline" className="text-[11px] font-mono h-9 px-2.5 text-muted-foreground">
+              <Badge
+                variant="outline"
+                className="text-[11px] font-mono h-8 px-2.5 bg-slate-800/80 border-slate-700/80 text-slate-200"
+              >
                 Sinkron {lastSyncedAt.toLocaleTimeString("en-GB", { timeZone: "Asia/Jakarta", hour12: false })} WIB
               </Badge>
             )}
@@ -423,13 +427,15 @@ export default function DashboardPage() {
               onClick={handleRefresh}
               disabled={loading}
               variant="outline"
-              className="bg-green-600 text-white hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed dark:bg-green-700 dark:hover:bg-green-800 dark:text-gray-50 h-9"
+              size="sm"
+              className="h-8 gap-1.5 text-xs font-semibold text-white bg-slate-800/90 hover:bg-slate-700 border-slate-700 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <RefreshCwIcon className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
+              <RefreshCwIcon className={`h-3.5 w-3.5 text-blue-400 ${loading ? "animate-spin" : ""}`} />
               Refresh
             </Button>
-        </div>
-      </div>
+          </div>
+        }
+      />
 
       {/* Stats Overview */}
       <div className="grid gap-4 md:grid-cols-3">
