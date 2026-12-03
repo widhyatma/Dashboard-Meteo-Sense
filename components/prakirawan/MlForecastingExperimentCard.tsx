@@ -55,6 +55,9 @@ export default function MlForecastingExperimentCard() {
   const [ftsResult, setFtsResult] = useState<any>(null);
 
   // State ML Inference
+  const [selectedModel, setSelectedModel] = useState<"xgboost_hurdle" | "lstm_hurdle" | "lstm_bayesian">("xgboost_hurdle");
+  const [selectedStation, setSelectedStation] = useState<string>("id-01");
+  const [useLiveStation, setUseLiveStation] = useState<boolean>(true);
   const [loadingMl, setLoadingMl] = useState<boolean>(false);
   const [mlResult, setMlResult] = useState<any>(null);
   const [mlFeatures, setMlFeatures] = useState({
@@ -91,7 +94,7 @@ export default function MlForecastingExperimentCard() {
     }
   };
 
-  // Run ML Inference (XGBoost / Random Forest + SHAP)
+  // Run ML Inference (Python XGBoost Hurdle / LSTM Hurdle / Bayesian LSTM + SHAP)
   const runMlInference = async () => {
     setLoadingMl(true);
     try {
@@ -100,6 +103,9 @@ export default function MlForecastingExperimentCard() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "predict",
+          model: selectedModel,
+          stationId: selectedStation,
+          useLiveStation,
           features: mlFeatures,
         }),
       });
@@ -123,6 +129,7 @@ export default function MlForecastingExperimentCard() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "optimize",
+          stationId: selectedStation,
           nTrials: 15,
         }),
       });
@@ -318,8 +325,17 @@ export default function MlForecastingExperimentCard() {
               </CardDescription>
             </div>
           </div>
-          <Badge variant="outline" className="text-xs bg-slate-50 dark:bg-slate-800 border-slate-300 dark:border-slate-700 w-fit">
-            Next.js & Python ML Backend
+          <Badge
+            variant="outline"
+            className={`text-xs w-fit ${
+              mlResult?.engineSource === "python_real_model"
+                ? "bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-700"
+                : "bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-700"
+            }`}
+          >
+            {mlResult?.engineSource === "python_real_model"
+              ? "🟢 Python Real Model"
+              : "🟡 Fallback TS"}
           </Badge>
         </div>
       </CardHeader>
@@ -524,53 +540,105 @@ export default function MlForecastingExperimentCard() {
 
           {/* TAB 3: MACHINE LEARNING & SHAP */}
           <TabsContent value="ml" className="space-y-4 mt-0">
-            {/* Feature Sliders / Controls */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 dark:bg-slate-800/40 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
-              <div>
-                <Label className="text-[11px] text-slate-500">Suhu (°C): {mlFeatures.temperature}</Label>
-                <Input
-                  type="number"
-                  step="0.5"
-                  value={mlFeatures.temperature}
-                  onChange={(e) => setMlFeatures({ ...mlFeatures, temperature: parseFloat(e.target.value) || 28.5 })}
-                  className="h-7 text-xs mt-1"
-                />
+            {/* Model, Station & Mode Controls */}
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-slate-50 dark:bg-slate-800/40 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
+              <div className="sm:col-span-2">
+                <Label className="text-[11px] text-slate-500">Model Python ML/DL</Label>
+                <select
+                  value={selectedModel}
+                  onChange={(e) => setSelectedModel(e.target.value as any)}
+                  className="mt-1 w-full h-8 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 text-xs text-slate-800 dark:text-slate-100"
+                >
+                  <option value="xgboost_hurdle">XGBoost Hurdle (Fine-Tuned 53 Fitur)</option>
+                  <option value="lstm_hurdle">LSTM Hurdle (Sequence 24 Jam × 23 Fitur)</option>
+                  <option value="lstm_bayesian">Bayesian LSTM (MC Dropout Uncertainty)</option>
+                </select>
               </div>
 
               <div>
-                <Label className="text-[11px] text-slate-500">Kelembapan (%): {mlFeatures.humidity}</Label>
-                <Input
-                  type="number"
-                  step="1"
-                  value={mlFeatures.humidity}
-                  onChange={(e) => setMlFeatures({ ...mlFeatures, humidity: parseFloat(e.target.value) || 80.0 })}
-                  className="h-7 text-xs mt-1"
-                />
+                <Label className="text-[11px] text-slate-500">Stasiun AWS</Label>
+                <select
+                  value={selectedStation}
+                  onChange={(e) => setSelectedStation(e.target.value)}
+                  className="mt-1 w-full h-8 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 text-xs text-slate-800 dark:text-slate-100"
+                >
+                  {["id-01", "id-02", "id-03", "id-04", "id-05", "id-11"].map((st) => (
+                    <option key={st} value={st}>
+                      {st.toUpperCase()}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>
-                <Label className="text-[11px] text-slate-500">Perubahan Pres. 3h (hPa): {mlFeatures.pressure_change_3h}</Label>
-                <Input
-                  type="number"
-                  step="0.2"
-                  value={mlFeatures.pressure_change_3h}
-                  onChange={(e) => setMlFeatures({ ...mlFeatures, pressure_change_3h: parseFloat(e.target.value) || -1.0 })}
-                  className="h-7 text-xs mt-1"
-                />
+                <Label className="text-[11px] text-slate-500">Sumber Fitur</Label>
+                <button
+                  type="button"
+                  onClick={() => setUseLiveStation(!useLiveStation)}
+                  className={`mt-1 w-full h-8 rounded-md border px-2 text-xs font-medium transition-colors ${
+                    useLiveStation
+                      ? "bg-emerald-50 border-emerald-300 text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-700 dark:text-emerald-300"
+                      : "bg-white border-slate-300 text-slate-700 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-300"
+                  }`}
+                >
+                  {useLiveStation ? "Live Stasiun + Open-Meteo" : "Input Slider Manual"}
+                </button>
               </div>
 
-              <div>
-                <Label className="text-[11px] text-slate-500">Akum. Hujan 3h (mm): {mlFeatures.rain_accum_3h}</Label>
-                <Input
-                  type="number"
-                  step="0.5"
-                  value={mlFeatures.rain_accum_3h}
-                  onChange={(e) => setMlFeatures({ ...mlFeatures, rain_accum_3h: parseFloat(e.target.value) || 0.0 })}
-                  className="h-7 text-xs mt-1"
-                />
-              </div>
+              {!useLiveStation && (
+                <>
+                  <div>
+                    <Label className="text-[11px] text-slate-500">Suhu (°C): {mlFeatures.temperature}</Label>
+                    <Input
+                      type="number"
+                      step="0.5"
+                      value={mlFeatures.temperature}
+                      onChange={(e) => setMlFeatures({ ...mlFeatures, temperature: parseFloat(e.target.value) || 28.5 })}
+                      className="h-7 text-xs mt-1"
+                    />
+                  </div>
 
-              <div className="col-span-2 sm:col-span-4 flex items-center justify-end gap-2 pt-1">
+                  <div>
+                    <Label className="text-[11px] text-slate-500">Kelembapan (%): {mlFeatures.humidity}</Label>
+                    <Input
+                      type="number"
+                      step="1"
+                      value={mlFeatures.humidity}
+                      onChange={(e) => setMlFeatures({ ...mlFeatures, humidity: parseFloat(e.target.value) || 80.0 })}
+                      className="h-7 text-xs mt-1"
+                    />
+                  </div>
+
+                  <div>
+                    <Label className="text-[11px] text-slate-500">Perubahan Pres. 3h (hPa): {mlFeatures.pressure_change_3h}</Label>
+                    <Input
+                      type="number"
+                      step="0.2"
+                      value={mlFeatures.pressure_change_3h}
+                      onChange={(e) => setMlFeatures({ ...mlFeatures, pressure_change_3h: parseFloat(e.target.value) || -1.0 })}
+                      className="h-7 text-xs mt-1"
+                    />
+                  </div>
+
+                  <div>
+                    <Label className="text-[11px] text-slate-500">Akum. Hujan 3h (mm): {mlFeatures.rain_accum_3h}</Label>
+                    <Input
+                      type="number"
+                      step="0.5"
+                      value={mlFeatures.rain_accum_3h}
+                      onChange={(e) => setMlFeatures({ ...mlFeatures, rain_accum_3h: parseFloat(e.target.value) || 0.0 })}
+                      className="h-7 text-xs mt-1"
+                    />
+                  </div>
+                </>
+              )}
+
+              <div className="col-span-1 sm:col-span-4 flex flex-wrap items-center justify-between gap-2 pt-1">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {mlResult?.observedSnapshot
+                    ? `Snapshot ${mlResult.stationId?.toUpperCase()}: T=${mlResult.observedSnapshot.temperature}°C, RH=${mlResult.observedSnapshot.humidity}%, P=${mlResult.observedSnapshot.pressure} hPa, Awan=${mlResult.observedSnapshot.cloudCover}%`
+                    : "Pilih model & stasiun lalu jalankan inferensi."}
+                </span>
                 <Button
                   onClick={runMlInference}
                   disabled={loadingMl}
@@ -586,13 +654,30 @@ export default function MlForecastingExperimentCard() {
             {mlResult && (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 flex flex-col justify-center">
-                  <span className="text-[11px] text-slate-400">Hasil Klasifikasi Intensitas Hujan</span>
+                  <span className="text-[11px] text-slate-400">Hasil Klasifikasi & Laju Hujan</span>
                   <div className="text-base sm:text-lg font-bold text-sky-600 dark:text-sky-400 mt-0.5">
                     {mlResult.intensityLabel}
                   </div>
-                  <span className="text-[11px] text-slate-400 mt-1">
-                    Kelas Terprediksi: <b>Kelas {mlResult.predictedClass}</b>
-                  </span>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                    <span>
+                      Kelas: <b>{mlResult.predictedClass}</b>
+                    </span>
+                    {typeof mlResult.predictedRainMmH === "number" && (
+                      <span>
+                        Estimasi: <b>{mlResult.predictedRainMmH} mm/jam</b>
+                      </span>
+                    )}
+                    {typeof mlResult.rainProbability === "number" && (
+                      <span>
+                        P(Hujan): <b>{Math.round(mlResult.rainProbability * 100)}%</b>
+                      </span>
+                    )}
+                    {typeof mlResult.uncertaintyStd === "number" && (
+                      <span className="text-purple-600 dark:text-purple-400">
+                        ± {mlResult.uncertaintyStd} mm/jam (MC Dropout)
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <div className="col-span-1 sm:col-span-2 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800">

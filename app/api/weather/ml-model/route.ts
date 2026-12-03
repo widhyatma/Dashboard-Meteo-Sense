@@ -65,14 +65,37 @@ const FEATURE_NAMES = [
 ];
 
 export async function GET() {
+  const pythonServiceUrl = process.env.PYTHON_ML_SERVICE_URL;
+  let pythonBackendOnline = false;
+  let pythonModels: any[] = [];
+
+  if (pythonServiceUrl) {
+    try {
+      const res = await fetch(`${pythonServiceUrl}/models`, {
+        method: "GET",
+        cache: "no-store",
+        signal: AbortSignal.timeout(3000),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        pythonBackendOnline = true;
+        pythonModels = data?.models || [];
+      }
+    } catch {
+      pythonBackendOnline = false;
+    }
+  }
+
   return NextResponse.json({
     status: "online",
-    service: "Meteorological AI/ML Model Service (Next.js & Python Cloud Functions)",
-    supportedModels: ["xgboost", "random_forest", "lstm_optuna"],
+    service: "Meteorological AI/ML Model Service (Next.js & Python ML Bridge)",
+    supportedModels: ["xgboost_hurdle", "lstm_hurdle", "lstm_bayesian"],
     supportedActions: ["train", "predict", "optimize"],
     features: FEATURE_NAMES,
     classes: INTENSITY_CLASSES,
-    pythonEndpointConfigured: Boolean(process.env.PYTHON_ML_SERVICE_URL),
+    pythonEndpointConfigured: Boolean(pythonServiceUrl),
+    pythonBackendOnline,
+    pythonModels,
   });
 }
 
@@ -88,7 +111,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // 1. Cek jika URL Layanan Python Cloud Function eksternal tersedia
+    // 1. Cek jika URL Layanan Python Cloud Function / Backend Lokal tersedia
     const pythonServiceUrl = process.env.PYTHON_ML_SERVICE_URL;
     if (pythonServiceUrl) {
       try {
@@ -97,14 +120,18 @@ export async function POST(request: Request) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
           cache: "no-store",
+          signal: AbortSignal.timeout(25000),
         });
 
         if (pyRes.ok) {
           const pyData = await pyRes.json();
-          return NextResponse.json(pyData);
+          return NextResponse.json({
+            ...pyData,
+            engineSource: pyData.engineSource || "python_real_model",
+          });
         }
       } catch (err: any) {
-        console.warn("Koneksi ke Python Cloud Function gagal, beralih ke fallback cerdas:", err?.message);
+        console.warn("Koneksi ke Python ML Backend gagal, beralih ke fallback TypeScript:", err?.message);
       }
     }
 
@@ -192,6 +219,7 @@ export async function POST(request: Request) {
 
       return NextResponse.json({
         success: true,
+        engineSource: "typescript_fallback",
         predictedClass,
         intensityLabel: INTENSITY_CLASSES[predictedClass],
         probabilities: {
@@ -259,6 +287,7 @@ export async function POST(request: Request) {
 
       return NextResponse.json({
         success: true,
+        engineSource: "typescript_fallback",
         isSimulated: false,
         bestParams,
         bestLossRmse: bestLoss,
