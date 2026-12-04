@@ -1,6 +1,7 @@
 "use client"
 
 import React, { useEffect, useState } from "react"
+import Link from "next/link"
 import { fetchAllDevices, addDevice, updateDevice, deleteDevice, generateDeviceToken, Device } from "@/lib/FetchingDevice"
 import { filterPhysicalDevices } from "@/lib/nodeRole"
 import { fetchDeviceLocation } from "@/lib/FetchingLocation"
@@ -11,6 +12,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
   Dialog,
   DialogContent,
@@ -22,68 +24,119 @@ import {
 } from "@/components/ui/dialog"
 
 import {
-  MapPin, Wifi, WifiOff, Calendar, Key, Edit, Trash2, AlertTriangle, Copy, Plus, HardDrive
+  MapPin, Calendar, Key, Edit, Trash2, AlertTriangle, Copy, Plus, HardDrive, ChevronRight, ShieldCheck
 } from "lucide-react"
 import { auth } from "@/lib/ConfigFirebase"
 import { PageHeaderBanner } from "@/components/ui/PageHeaderBanner"
 
-// DeviceCard Component
+// DeviceCard Component (Matte Operational Card)
 function DeviceCard({ device, onEdit, onDelete, onGenerateToken }: {
   device: Device & { TelemetryStatus?: "online" | "offline" },
   onEdit: (device: Device) => void,
   onDelete: (device: { id: string; name: string }) => void,
   onGenerateToken: (id: string) => void
 }) {
+  const isOnline = device.TelemetryStatus === "online"
+
   return (
-    <Card key={device.id} className="hover:shadow-lg transition-all duration-300 border-l-4 border-l-blue-500 dark:border-l-blue-400 bg-white dark:bg-gray-800/50">
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle className="text-lg text-gray-800 dark:text-gray-100">{device.name}</CardTitle>
+    <Card className="flex flex-col justify-between rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors">
+      <CardHeader className="pb-3 border-b border-slate-100 dark:border-slate-800/80">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <Link
+              href={`/dashboard/perangkat/${device.id}`}
+              className="group inline-flex items-center gap-1 text-base font-semibold text-slate-900 dark:text-slate-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+            >
+              <span className="truncate">{device.name}</span>
+              <ChevronRight className="h-4 w-4 text-slate-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
+            </Link>
+            <div className="mt-0.5 font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              ID: {device.id}
+            </div>
+          </div>
+
           <Badge
-            variant={device.TelemetryStatus === "online" ? "default" : "destructive"}
-            className={device.TelemetryStatus === "online" ? "bg-green-500 dark:bg-green-600" : "bg-red-500 dark:bg-red-600"}
+            variant="outline"
+            className={
+              isOnline
+                ? "shrink-0 gap-1.5 border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-300 font-medium"
+                : "shrink-0 gap-1.5 border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-300 font-medium"
+            }
           >
-            {device.TelemetryStatus === "online" ? 
-              <Wifi className="h-3 w-3 mr-1" /> : 
-              <WifiOff className="h-3 w-3 mr-1" />}
-            {device.TelemetryStatus === "online" ? "Online" : "Offline"}
+            <span className={`h-1.5 w-1.5 rounded-full ${isOnline ? "bg-emerald-500" : "bg-rose-500"}`} />
+            {isOnline ? "Online" : "Offline"}
           </Badge>
         </div>
-        <CardDescription className="flex items-center text-gray-600 dark:text-gray-400">
-          <MapPin className="h-4 w-4 mr-1 text-blue-500 dark:text-blue-400" />
-          {device.location}
-        </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-gray-50 dark:bg-gray-700/50 rounded-lg">
-          <div className="flex items-center text-sm">
-            <Calendar className="h-4 w-4 mr-2 text-purple-600 dark:text-purple-400 shrink-0" />
-            <div className="min-w-0">
-              <div className="font-medium text-gray-800 dark:text-gray-200 truncate">Tanggal Registrasi</div>
-              <div className="text-xs text-gray-600 dark:text-gray-400">{device.registrationDate}</div>
-            </div>
+
+      <CardContent className="pt-4 space-y-4">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
+          <div className="col-span-2 min-w-0">
+            <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1">
+              <MapPin className="h-3 w-3 shrink-0 text-slate-400" /> Lokasi Stasiun
+            </dt>
+            <dd className="mt-0.5 font-medium text-slate-800 dark:text-slate-200 truncate" title={device.location}>
+              {device.location || "—"}
+            </dd>
           </div>
-          <div className="sm:col-span-2 flex items-center text-sm">
-            <MapPin className="h-4 w-4 mr-2 text-blue-600 dark:text-blue-400 shrink-0" />
-            <div className="min-w-0">
-              <div className="font-medium text-gray-800 dark:text-gray-200">Koordinat</div>
-              <div className="text-xs text-gray-600 dark:text-gray-400">
-                {device.coordinates.lat.toFixed(4)}, 
-                {device.coordinates.lng.toFixed(4)}
-              </div>
-            </div>
+
+          <div className="min-w-0">
+            <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Koordinat</dt>
+            <dd className="mt-0.5 font-mono tabular-nums text-slate-800 dark:text-slate-200">
+              {device.coordinates.lat.toFixed(4)}, {device.coordinates.lng.toFixed(4)}
+            </dd>
           </div>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="default" size="sm" className="flex-1 bg-blue-600 hover:bg-blue-600/50 text-white" onClick={() => onEdit(device)}>
-            <Edit className="h-3 w-3 mr-1" /> Edit
+
+          <div className="min-w-0">
+            <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1">
+              <Calendar className="h-3 w-3 shrink-0 text-slate-400" /> Registrasi
+            </dt>
+            <dd className="mt-0.5 tabular-nums text-slate-800 dark:text-slate-200 truncate">
+              {device.registrationDate || "—"}
+            </dd>
+          </div>
+
+          <div className="col-span-2 flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800/80">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
+              <ShieldCheck className="h-3.5 w-3.5 text-slate-400" /> Autentikasi API
+            </span>
+            <span
+              className={`text-[11px] font-medium ${
+                device.authToken ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"
+              }`}
+            >
+              {device.authToken ? "Token Terpasang" : "Belum Diterbitkan"}
+            </span>
+          </div>
+        </dl>
+
+        <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+          <Button variant="outline" size="sm" asChild className="h-8 text-xs font-medium">
+            <Link href={`/dashboard/perangkat/${device.id}`}>Detail</Link>
           </Button>
-          <Button variant="default" size="sm" className="flex-1 bg-green-600 hover:bg-green-600/50 text-white" onClick={() => onGenerateToken(device.authToken ? device.id : "")}>
-            <Key className="h-3 w-3 mr-1" /> Token
-          </Button>
-          <Button variant="default" size="sm" className="flex-1 bg-red-600 hover:bg-red-600/50 text-white" onClick={() => onDelete({ id: device.id, name: device.name })}>
-            <Trash2 className="h-3 w-3 mr-1" /> Hapus
-          </Button>
+          <div className="flex items-center gap-1.5">
+            <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => onEdit(device)}>
+              <Edit className="h-3 w-3 mr-1" /> Edit
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 text-xs"
+              onClick={() => onGenerateToken(device.authToken ? device.id : "")}
+            >
+              <Key className="h-3 w-3 mr-1" /> Token
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+              aria-label={`Hapus ${device.name}`}
+              title={`Hapus ${device.name}`}
+              onClick={() => onDelete({ id: device.id, name: device.name })}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          </div>
         </div>
       </CardContent>
     </Card>
@@ -500,7 +553,28 @@ export default function PerangkatPage() {
         }
       />
       {loading ? (
-        <div className="text-center text-gray-500 dark:text-gray-300">Memuat perangkat...</div>
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {[1, 2, 3].map((i) => (
+            <Card key={i} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+              <div className="flex items-start justify-between">
+                <div className="space-y-1.5">
+                  <Skeleton className="h-5 w-40" />
+                  <Skeleton className="h-3 w-20" />
+                </div>
+                <Skeleton className="h-6 w-16 rounded-full" />
+              </div>
+              <div className="grid grid-cols-2 gap-3 pt-2">
+                <Skeleton className="h-8 w-full col-span-2" />
+                <Skeleton className="h-8 w-full" />
+                <Skeleton className="h-8 w-full" />
+              </div>
+              <div className="flex justify-between pt-2">
+                <Skeleton className="h-8 w-16" />
+                <Skeleton className="h-8 w-36" />
+              </div>
+            </Card>
+          ))}
+        </div>
       ) : devices.length > 0 ? (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {devices.map((device) => (

@@ -83,6 +83,18 @@ const UTC_DATE_FORMATTER = new Intl.DateTimeFormat("id-ID", {
   year: "numeric",
 })
 
+function formatRelativeAge(tsMs?: number | null, nowMs: number = Date.now()): string {
+  if (!tsMs) return "Belum ada data"
+  const diffSec = Math.max(0, Math.floor((nowMs - tsMs) / 1000))
+  if (diffSec < 60) return "Baru saja"
+  const mins = Math.floor(diffSec / 60)
+  if (mins < 60) return `${mins}m lalu`
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return `${hours}j lalu`
+  const days = Math.floor(hours / 24)
+  return `${days}h lalu`
+}
+
 const DashboardSkeleton = () => (
   <div className="space-y-6">
     {/* Header Banner Skeleton */}
@@ -368,6 +380,10 @@ export default function DashboardPage() {
       : `${UTC_DATE_FORMATTER.format(currentTime)} (UTC)`
     : "Memuat kalender..."
 
+  const offlineDevicesCount = Math.max(0, deviceStats.totalDevices - deviceStats.onlineDevices)
+  const activeWarningsCount = lowBatteryNodes.length + abnormalTempNodes.length + offlineDevicesCount
+  const nowMs = currentTime ? currentTime.getTime() : Date.now()
+
   return (
     <div className="space-y-6">
       <PageHeaderBanner
@@ -441,39 +457,64 @@ export default function DashboardPage() {
 
       {/* Stats Overview */}
       <div className="grid gap-4 md:grid-cols-3">
-        <Card className="bg-gradient-to-br from-blue-50 to-cyan-50 border-l-4 border-l-blue-500 dark:bg-gradient-to-br dark:from-blue-900/50 dark:to-cyan-900/50 dark:border-l-blue-400">
+        <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-blue-800 dark:text-blue-300">Total Perangkat</CardTitle>
-            <RadioIcon className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Total Perangkat
+            </CardTitle>
+            <RadioIcon className="h-4 w-4 text-slate-400" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-blue-900 dark:text-blue-200">{deviceStats.totalDevices}</div>
-            <p className="text-xs text-blue-600 dark:text-blue-400">Stasiun terhubung</p>
+            <div className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
+              {deviceStats.totalDevices}
+            </div>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              <span className="font-medium text-emerald-700 dark:text-emerald-400">{deviceStats.onlineDevices} online</span>
+              {" · "}
+              <span className={offlineDevicesCount > 0 ? "font-medium text-rose-600 dark:text-rose-400" : ""}>
+                {offlineDevicesCount} offline
+              </span>
+            </p>
           </CardContent>
         </Card>
 
-        <Card className="bg-gradient-to-br from-green-50 to-emerald-50 border-l-4 border-l-green-500 dark:bg-gradient-to-br dark:from-green-900/50 dark:to-emerald-900/50 dark:border-l-green-400">
+        <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-green-800 dark:text-green-300">Perangkat Online</CardTitle>
-            <WifiIcon className="h-4 w-4 text-green-600 dark:text-green-400" />
+            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Kesehatan Jaringan
+            </CardTitle>
+            <WifiIcon className="h-4 w-4 text-slate-400" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-green-900 dark:text-green-200">{deviceStats.onlineDevices}</div>
-            <p className="text-xs text-green-600 dark:text-green-400">Aktif sekarang</p>
+            <div className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
+              {deviceStats.onlineDevices}
+              <span className="text-sm font-normal text-slate-400">/{deviceStats.totalDevices}</span>
+            </div>
+            <p className="mt-1 text-xs tabular-nums">
+              {activeWarningsCount === 0 ? (
+                <span className="text-emerald-700 dark:text-emerald-400 font-medium">Semua node &amp; daya normal</span>
+              ) : (
+                <span className="text-amber-700 dark:text-amber-400 font-medium">
+                  {activeWarningsCount} perhatian aktif
+                </span>
+              )}
+            </p>
           </CardContent>
         </Card>
 
         <Card
-          className="bg-gradient-to-br from-indigo-50 to-sky-50 border-l-4 border-l-indigo-500 dark:bg-gradient-to-br dark:from-indigo-900/50 dark:to-sky-900/50 dark:border-l-indigo-400"
+          className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs"
           aria-label={currentTime ? `Waktu sistem ${activeTimeStr} ${timeZoneMode}` : "Waktu sistem"}
         >
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-indigo-800 dark:text-indigo-300">Waktu Sistem</CardTitle>
+            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Waktu Sistem
+            </CardTitle>
             <div className="flex items-center gap-2">
               <div
                 role="group"
                 aria-label="Pilih zona waktu"
-                className="inline-flex items-center rounded-md bg-white/80 p-0.5 text-[10px] font-semibold ring-1 ring-indigo-200/80 dark:bg-slate-900/60 dark:ring-indigo-700/60"
+                className="inline-flex items-center rounded-md bg-slate-100 p-0.5 text-[10px] font-semibold dark:bg-slate-800"
               >
                 <button
                   type="button"
@@ -481,8 +522,8 @@ export default function DashboardPage() {
                   title="Waktu Indonesia Barat (UTC+7)"
                   className={`rounded px-1.5 py-0.5 transition-colors ${
                     timeZoneMode === "WIB"
-                      ? "bg-indigo-600 text-white shadow-xs dark:bg-indigo-500"
-                      : "text-indigo-700 hover:bg-indigo-100/70 dark:text-indigo-300 dark:hover:bg-indigo-900/40"
+                      ? "bg-white text-slate-900 shadow-2xs dark:bg-slate-900 dark:text-slate-100"
+                      : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
                   }`}
                 >
                   WIB
@@ -493,24 +534,24 @@ export default function DashboardPage() {
                   title="Coordinated Universal Time (Sinoptik WMO)"
                   className={`rounded px-1.5 py-0.5 transition-colors ${
                     timeZoneMode === "UTC"
-                      ? "bg-indigo-600 text-white shadow-xs dark:bg-indigo-500"
-                      : "text-indigo-700 hover:bg-indigo-100/70 dark:text-indigo-300 dark:hover:bg-indigo-900/40"
+                      ? "bg-white text-slate-900 shadow-2xs dark:bg-slate-900 dark:text-slate-100"
+                      : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
                   }`}
                 >
                   UTC
                 </button>
               </div>
-              <ClockIcon className="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0" aria-hidden="true" />
+              <ClockIcon className="h-4 w-4 text-slate-400 shrink-0" aria-hidden="true" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="font-mono text-2xl font-bold tabular-nums tracking-tight text-indigo-900 dark:text-indigo-200">
+            <div className="font-mono text-2xl font-bold tabular-nums tracking-tight text-slate-900 dark:text-slate-100">
               {activeTimeStr}
-              <span className="ml-1.5 text-xs font-sans font-bold tracking-normal text-indigo-700 dark:text-indigo-300">
+              <span className="ml-1.5 text-xs font-sans font-semibold tracking-normal text-blue-600 dark:text-blue-400">
                 {timeZoneMode}
               </span>
             </div>
-            <p className="text-xs text-indigo-600 dark:text-indigo-400 font-mono tabular-nums truncate" title={activeDateStr}>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate" title={activeDateStr}>
               {timeZoneMode === "WIB"
                 ? `${utcTimeStr} UTC (WMO Sinoptik)`
                 : `${wibTimeStr} WIB · ${activeDateStr}`}
@@ -522,17 +563,19 @@ export default function DashboardPage() {
       {/* Device Status Grid */}
       <div className="grid gap-6 md:grid-cols-2">
         {/* Active Devices */}
-        <Card className="shadow-lg border-l-4 border-l-blue-500 dark:border-l-blue-400 dark:bg-gray-800/50">
-          <CardHeader className="bg-gradient-to-r from-blue-50 to-cyan-50 dark:bg-none dark:bg-gray-800">
-            <CardTitle className="flex items-center text-blue-800 dark:text-blue-300">
-              <WifiIcon className="h-5 w-5 mr-2 text-blue-600 dark:text-blue-400" />
+        <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
+          <CardHeader className="pb-3 border-b border-slate-100 dark:border-slate-800">
+            <CardTitle className="flex items-center text-base font-semibold text-slate-900 dark:text-slate-100">
+              <WifiIcon className="h-4 w-4 mr-2 text-emerald-600 dark:text-emerald-400" />
               Perangkat Aktif
             </CardTitle>
-            <CardDescription className="text-blue-600 dark:text-blue-400">Monitoring real-time</CardDescription>
+            <CardDescription className="text-xs text-slate-500 dark:text-slate-400">
+              Monitoring real-time
+            </CardDescription>
           </CardHeader>
-          <CardContent className="pt-4 space-y-4">
+          <CardContent className="pt-4 space-y-2.5">
             {devices.filter((d) => d.status === "online").length === 0 ? (
-              <div className="text-center py-4 text-muted-foreground dark:text-gray-400">Tidak ada perangkat aktif</div>
+              <div className="text-center py-6 text-sm text-muted-foreground">Tidak ada perangkat aktif</div>
             ) : (
               devices
                 .filter((d) => d.status === "online")
@@ -541,40 +584,37 @@ export default function DashboardPage() {
                   <div
                     key={device.id}
                     onClick={() => router.push(`/dashboard/perangkat/${device.id}`)}
-                    className="flex items-center justify-between p-3 bg-gradient-to-r from-blue-50 to-purple-50 rounded-lg dark:bg-gradient-to-r dark:from-gray-700/50 dark:to-gray-700 cursor-pointer hover:bg-blue-100 dark:hover:bg-gray-600 transition-colors group"
+                    className="flex items-center justify-between gap-3 p-3 rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 cursor-pointer hover:border-slate-300 dark:hover:border-slate-700 transition-colors group"
                   >
-                    <div>
-                      <h4 className="font-medium text-gray-800 dark:text-gray-200 group-hover:text-blue-700 dark:group-hover:text-blue-300 transition-colors">
-                        {device.name}
-                      </h4>
-                      <p className="text-sm text-gray-600 dark:text-gray-400">{device.location}</p>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
+                        <h4 className="font-semibold text-sm text-slate-900 dark:text-slate-100 truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                          {device.name}
+                        </h4>
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5 pl-4">
+                        {device.location} · {formatRelativeAge(device.lastUpdate, nowMs)}
+                      </p>
                     </div>
-                    <div className="flex items-center space-x-3">
-                      <Badge variant="default" className="bg-gradient-to-r from-green-500 to-emerald-500 text-white hidden sm:flex">
-                        <WifiIcon className="h-3 w-3 mr-1" />
-                        Online
-                      </Badge>
+                    <div className="flex items-center gap-4 shrink-0 tabular-nums">
                       <div className="text-right hidden sm:block">
-                        <div className="text-sm font-medium text-gray-800 dark:text-gray-200">
-                          {device.latestData?.temperature != null ? `${device.latestData.temperature.toFixed(1)}°C` : "N/A"}
+                        <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          {device.latestData?.temperature != null ? `${device.latestData.temperature.toFixed(1)}°C` : "—"}
                         </div>
-                        <div className="flex items-center text-gray-600 dark:text-gray-400 justify-end">
-                          <ThermometerIcon className="h-3 w-3" />
-                          <span className="text-xs ml-1">Suhu</span>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          RH {device.latestData?.humidity != null ? `${device.latestData.humidity.toFixed(0)}%` : "—"}
                         </div>
                       </div>
                       <div className="text-right hidden md:block">
-                        <div className="text-sm font-medium text-gray-800 dark:text-gray-200">
-                          {device.latestData?.rainfall != null ? `${device.latestData.rainfall.toFixed(1)} mm` : "N/A"}
+                        <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          {device.latestData?.rainfall != null ? `${device.latestData.rainfall.toFixed(1)} mm` : "—"}
                         </div>
-                        <div className="flex items-center text-gray-600 dark:text-gray-400 justify-end">
-                          <CloudRainIcon className="h-3 w-3 text-cyan-500" />
-                          <span className="text-xs ml-1">Hujan Hari Ini</span>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {device.latestData?.volt != null ? `${device.latestData.volt.toFixed(2)} V` : "—"}
                         </div>
                       </div>
-                      <Button size="icon" variant="ghost" className="h-8 w-8 text-gray-400 group-hover:text-blue-600 dark:group-hover:text-blue-400">
-                        <ChevronRight className="h-5 w-5" />
-                      </Button>
+                      <ChevronRight className="h-4 w-4 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
                     </div>
                   </div>
                 ))
@@ -583,13 +623,13 @@ export default function DashboardPage() {
         </Card>
 
         {/* Recent Alerts */}
-        <Card className="shadow-lg border-l-4 border-l-red-500 dark:border-l-red-400 dark:bg-gray-800/50">
-          <CardHeader className="bg-gradient-to-r from-red-50 to-orange-50 dark:bg-none dark:bg-gray-800">
-            <CardTitle className="flex items-center text-red-800 dark:text-red-300">
-              <AlertTriangleIcon className="h-5 w-5 mr-2 text-red-600 dark:text-red-400" />
+        <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
+          <CardHeader className="pb-3 border-b border-slate-100 dark:border-slate-800">
+            <CardTitle className="flex items-center text-base font-semibold text-slate-900 dark:text-slate-100">
+              <AlertTriangleIcon className="h-4 w-4 mr-2 text-rose-600 dark:text-rose-400" />
               Peringatan Terbaru
             </CardTitle>
-            <CardDescription className="text-red-600 dark:text-red-400">
+            <CardDescription className="text-xs text-slate-500 dark:text-slate-400">
               Notifikasi sistem dan status perangkat
             </CardDescription>
           </CardHeader>
@@ -615,36 +655,36 @@ export default function DashboardPage() {
                   const isCold = node.tempStatus === "extreme_low";
 
                   let bgGradient =
-                    "bg-gradient-to-r from-red-50 to-orange-50 dark:from-red-950/30 dark:to-orange-950/20 border-red-200/80 dark:border-red-900/50";
-                  let badgeColor = "bg-red-600 text-white";
+                    "bg-rose-50/70 dark:bg-rose-950/25 border-rose-200 dark:border-rose-900/50";
+                  let badgeColor = "bg-rose-600 text-white";
                   let badgeText = "PANAS EKSTREM";
                   let IconComponent = Flame;
-                  let iconClass = "text-red-600 dark:text-red-400 animate-pulse";
+                  let iconClass = "text-rose-600 dark:text-rose-400";
 
                   if (isRapidRise) {
                     bgGradient =
-                      "bg-gradient-to-r from-orange-50 to-amber-50 dark:from-orange-950/30 dark:to-amber-950/20 border-orange-200/80 dark:border-orange-900/50";
-                    badgeColor = "bg-orange-500 text-white";
+                      "bg-orange-50/70 dark:bg-orange-950/25 border-orange-200 dark:border-orange-900/50";
+                    badgeColor = "bg-orange-600 text-white";
                     badgeText = "SUHU NAIK CEPAT";
                     IconComponent = TrendingUp;
                     iconClass = "text-orange-600 dark:text-orange-400";
                   } else if (isHeatWarning) {
                     bgGradient =
-                      "bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/30 dark:to-orange-950/20 border-amber-200/80 dark:border-amber-900/50";
+                      "bg-amber-50/70 dark:bg-amber-950/25 border-amber-200 dark:border-amber-900/50";
                     badgeColor = "bg-amber-600 text-white";
                     badgeText = "WASPADA PANAS";
                     IconComponent = Flame;
                     iconClass = "text-amber-600 dark:text-amber-400";
                   } else if (isSensorError) {
                     bgGradient =
-                      "bg-gradient-to-r from-purple-50 to-pink-50 dark:from-purple-950/30 dark:to-pink-950/20 border-purple-200/80 dark:border-purple-900/50";
+                      "bg-purple-50/70 dark:bg-purple-950/25 border-purple-200 dark:border-purple-900/50";
                     badgeColor = "bg-purple-600 text-white";
                     badgeText = "SENSOR ERROR";
                     IconComponent = AlertTriangleIcon;
                     iconClass = "text-purple-600 dark:text-purple-400";
                   } else if (isCold) {
                     bgGradient =
-                      "bg-gradient-to-r from-sky-50 to-blue-50 dark:from-sky-950/30 dark:to-blue-950/20 border-sky-200/80 dark:border-sky-900/50";
+                      "bg-sky-50/70 dark:bg-sky-950/25 border-sky-200 dark:border-sky-900/50";
                     badgeColor = "bg-sky-600 text-white";
                     badgeText = "ANOMALI DINGIN";
                     IconComponent = Thermometer;
@@ -698,7 +738,7 @@ export default function DashboardPage() {
                     return (
                       <div
                         key={`offline-${device.id}`}
-                        className="flex items-start space-x-3 p-3 bg-gradient-to-r from-orange-50 to-amber-50 rounded-lg dark:bg-gradient-to-r dark:from-orange-950/30 dark:to-amber-950/20 border border-orange-200/80 dark:border-orange-900/50"
+                        className="flex items-start space-x-3 p-3 bg-orange-50/70 rounded-lg dark:bg-orange-950/25 border border-orange-200 dark:border-orange-900/50"
                       >
                         <WifiOffIcon className="h-4 w-4 text-orange-600 dark:text-orange-400 mt-1 shrink-0" />
                         <div className="flex-1 min-w-0">
@@ -724,14 +764,14 @@ export default function DashboardPage() {
                       key={`battery-${node.deviceId}`}
                       className={`flex items-start space-x-3 p-3 rounded-lg border ${
                         isCrit
-                          ? "bg-gradient-to-r from-red-50 to-rose-50 dark:from-red-950/30 dark:to-rose-950/20 border-red-200/80 dark:border-red-900/50"
-                          : "bg-gradient-to-r from-amber-50 to-yellow-50 dark:from-amber-950/30 dark:to-yellow-950/20 border-amber-200/80 dark:border-amber-900/50"
+                          ? "bg-rose-50/70 dark:bg-rose-950/25 border-rose-200 dark:border-rose-900/50"
+                          : "bg-amber-50/70 dark:bg-amber-950/25 border-amber-200 dark:border-amber-900/50"
                       }`}
                     >
                       <BatteryWarning
                         className={`h-4 w-4 mt-1 shrink-0 ${
                           isCrit
-                            ? "text-red-600 dark:text-red-400 animate-pulse"
+                            ? "text-rose-600 dark:text-rose-400"
                             : "text-amber-600 dark:text-amber-400"
                         }`}
                       />
@@ -764,7 +804,7 @@ export default function DashboardPage() {
                 {recentAlerts.map((alert) => (
                   <div
                     key={alert.id}
-                    className="flex items-start space-x-3 p-3 bg-gradient-to-r from-red-50 to-pink-50 rounded-lg dark:bg-gradient-to-r dark:from-gray-700/50 dark:to-gray-700 border border-slate-200/60 dark:border-slate-700/60"
+                    className="flex items-start space-x-3 p-3 bg-slate-50 rounded-lg dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700"
                   >
                     <AlertTriangleIcon className="h-4 w-4 text-red-600 dark:text-red-400 mt-1 shrink-0" />
                     <div className="flex-1 min-w-0">
@@ -785,75 +825,113 @@ export default function DashboardPage() {
       </div>
 
       {/* Device Performance Summary */}
-      <Card className="shadow-lg border-l-4 border-l-indigo-500 dark:border-l-indigo-400 dark:bg-gray-800/50">
-        <CardHeader className="bg-gradient-to-r from-indigo-50 to-purple-50 dark:bg-none dark:bg-gray-800">
-          <CardTitle className="flex items-center text-indigo-800 dark:text-indigo-300">
-            <GaugeIcon className="h-5 w-5 mr-2 text-indigo-600 dark:text-indigo-400" />
+      <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
+        <CardHeader className="pb-3 border-b border-slate-100 dark:border-slate-800">
+          <CardTitle className="flex items-center text-base font-semibold text-slate-900 dark:text-slate-100">
+            <GaugeIcon className="h-4 w-4 mr-2 text-blue-600 dark:text-blue-400" />
             Status Perangkat
           </CardTitle>
-          <CardDescription className="text-indigo-600 dark:text-indigo-400">Kesehatan dan data setiap stasiun</CardDescription>
+          <CardDescription className="text-xs text-slate-500 dark:text-slate-400">
+            Kesehatan dan data setiap stasiun
+          </CardDescription>
         </CardHeader>
         <CardContent className="pt-4">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {devices.map((device) => (
-              <div 
-                key={device.id} 
-                onClick={() => router.push(`/dashboard/perangkat/${device.id}`)}
-                className="p-4 bg-gradient-to-br from-gray-50 to-blue-50 rounded-lg dark:bg-gradient-to-br dark:from-gray-700/50 dark:to-gray-700 cursor-pointer hover:shadow-md hover:scale-[1.01] transition-all duration-200 border border-transparent hover:border-blue-200 dark:hover:border-blue-800"
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <h4 className="font-medium text-gray-800 dark:text-gray-200 truncate flex items-center gap-2">
-                    {device.name}
-                    <ExternalLink className="h-3 w-3 text-gray-400" />
-                  </h4>
-                  <div className={`flex items-center ${getStatusColor(device.status)}`}>
-                    {device.status === "online" ? <WifiIcon className="h-4 w-4" /> : <WifiOffIcon className="h-4 w-4" />}
+            {devices.map((device) => {
+              const isOnline = device.status === "online"
+              const volt = device.latestData?.volt
+              const isLowVolt = volt != null && volt < 11.8
+
+              return (
+                <div
+                  key={device.id}
+                  onClick={() => router.push(`/dashboard/perangkat/${device.id}`)}
+                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30 p-4 cursor-pointer hover:border-slate-300 dark:hover:border-slate-700 transition-colors group"
+                >
+                  <div className="flex items-start justify-between gap-2 mb-3">
+                    <div className="min-w-0">
+                      <h4 className="font-semibold text-sm text-slate-900 dark:text-slate-100 truncate flex items-center gap-1 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                        <span className="truncate">{device.name}</span>
+                        <ChevronRight className="h-3.5 w-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
+                      </h4>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                        {device.location}
+                      </p>
+                    </div>
+                    <Badge
+                      variant="outline"
+                      className={
+                        isOnline
+                          ? "shrink-0 gap-1 border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-300 text-[10px] font-medium"
+                          : "shrink-0 gap-1 border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-300 text-[10px] font-medium"
+                      }
+                    >
+                      <span className={`h-1.5 w-1.5 rounded-full ${isOnline ? "bg-emerald-500" : "bg-rose-500"}`} />
+                      {isOnline ? "Online" : "Offline"}
+                    </Badge>
+                  </div>
+
+                  {/* Primary Meteorological Readings */}
+                  <div className="grid grid-cols-3 gap-2 py-2.5 border-y border-slate-200/70 dark:border-slate-800 tabular-nums">
+                    <div>
+                      <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400">Suhu</div>
+                      <div className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                        {device.latestData?.temperature != null ? `${device.latestData.temperature.toFixed(1)}°C` : "—"}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400">Kelembapan</div>
+                      <div className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                        {device.latestData?.humidity != null ? `${device.latestData.humidity.toFixed(1)}%` : "—"}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400">Hujan</div>
+                      <div className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                        {device.latestData?.rainfall != null ? `${device.latestData.rainfall.toFixed(1)} mm` : "—"}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Secondary Diagnostics */}
+                  <div className="grid grid-cols-3 gap-2 pt-2.5 text-xs tabular-nums">
+                    <div>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Tekanan</span>
+                      <span className="font-medium text-slate-800 dark:text-slate-200">
+                        {device.latestData?.pressure != null ? `${device.latestData.pressure.toFixed(1)} hPa` : "—"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Laju</span>
+                      <span className="font-medium text-slate-800 dark:text-slate-200">
+                        {device.latestData?.rainrate != null ? `${device.latestData.rainrate.toFixed(1)} mm/j` : "—"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Tegangan</span>
+                      <span
+                        className={`font-medium ${
+                          isLowVolt
+                            ? "text-amber-700 dark:text-amber-400"
+                            : "text-slate-800 dark:text-slate-200"
+                        }`}
+                      >
+                        {volt != null ? `${volt.toFixed(2)} V` : "—"}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-between items-center text-[11px] text-slate-500 dark:text-slate-400 pt-2.5 mt-2.5 border-t border-slate-200/70 dark:border-slate-800 tabular-nums">
+                    <span>Update terakhir</span>
+                    <span>
+                      {device.lastUpdate
+                        ? `${formatRelativeAge(device.lastUpdate, nowMs)} · ${new Date(device.lastUpdate).toLocaleTimeString("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hour12: false })}`
+                        : "Belum ada"}
+                    </span>
                   </div>
                 </div>
-                <div className="space-y-2 text-sm">
-                  <div className="flex justify-between">
-                    <span className="text-gray-600 dark:text-gray-400">Suhu:</span>
-                    <span className="font-medium text-gray-800 dark:text-gray-200">
-                      {device.latestData?.temperature?.toFixed(1) ?? "N/A"}°C
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-600 dark:text-gray-400">Kelembapan:</span>
-                    <span className="font-medium text-gray-800 dark:text-gray-200">
-                      {device.latestData?.humidity?.toFixed(1) ?? "N/A"}%
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-600 dark:text-gray-400">Tekanan Udara:</span>
-                    <span className="font-medium text-gray-800 dark:text-gray-200">
-                      {device.latestData?.pressure?.toFixed(1) ?? "N/A"} hPa
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-600 dark:text-gray-400">Hujan Hari Ini:</span>
-                    <span className="font-medium text-gray-800 dark:text-gray-200">
-                      {device.latestData?.rainfall != null ? `${device.latestData.rainfall.toFixed(1)} mm` : "N/A"}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-600 dark:text-gray-400">Laju Hujan:</span>
-                    <span className="font-medium text-gray-800 dark:text-gray-200">
-                      {device.latestData?.rainrate != null ? `${device.latestData.rainrate.toFixed(1)} mm/j` : "N/A"}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-600 dark:text-gray-400">Tegangan:</span>
-                    <span className="font-medium text-gray-800 dark:text-gray-200">
-                      {device.latestData?.volt?.toFixed(2) ?? "N/A"} V
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center text-xs text-gray-500 dark:text-gray-400 pt-1 border-t border-gray-200 dark:border-gray-600 mt-2">
-                    <span>Update terakhir:</span>
-                    <span>{device.lastUpdate ? new Date(device.lastUpdate).toLocaleTimeString("id-ID") : "N/A"}</span>
-                  </div>
-                </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         </CardContent>
       </Card>
