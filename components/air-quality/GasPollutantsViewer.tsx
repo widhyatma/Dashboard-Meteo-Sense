@@ -41,6 +41,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { fetchAllDevices } from "@/lib/FetchingDevice";
+import { filterPhysicalDevices } from "@/lib/nodeRole";
 
 interface GasPollutantsViewerProps {
   isDarkMode?: boolean;
@@ -166,7 +167,7 @@ export const GasPollutantsViewer: React.FC<GasPollutantsViewerProps> = ({
     if (user?.uid) {
       const loadDevices = async () => {
         try {
-          const devices = await fetchAllDevices(user.uid);
+          const devices = filterPhysicalDevices(await fetchAllDevices(user.uid));
           const valid = devices
             .filter((d) => d.coordinates?.lat && d.coordinates?.lng)
             .map((d) => ({

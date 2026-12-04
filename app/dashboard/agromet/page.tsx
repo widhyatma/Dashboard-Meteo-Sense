@@ -29,6 +29,7 @@ import {
 import { useAuth } from "@/hooks/useAuth";
 import { PageHeaderBanner } from "@/components/ui/PageHeaderBanner";
 import { fetchAllDevices } from "@/lib/FetchingDevice";
+import { filterPhysicalDevices } from "@/lib/nodeRole";
 import {
   getStoredActiveSensorId,
   setStoredActiveSensorId,
@@ -120,7 +121,7 @@ function AgrometPageContent() {
     if (user?.uid) {
       const loadUserDevices = async () => {
         try {
-          const devices = await fetchAllDevices(user.uid);
+          const devices = filterPhysicalDevices(await fetchAllDevices(user.uid));
           const options = devices
             .filter((device) => device.authToken && device.coordinates)
             .map((device) => ({

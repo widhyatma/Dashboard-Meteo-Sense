@@ -562,7 +562,7 @@ export default function MlForecastingExperimentCard() {
                   onChange={(e) => setSelectedStation(e.target.value)}
                   className="mt-1 w-full h-8 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 text-xs text-slate-800 dark:text-slate-100"
                 >
-                  {["id-01", "id-02", "id-03", "id-04", "id-05", "id-11"].map((st) => (
+                  {["id-01", "id-02", "id-03", "id-04", "id-05"].map((st) => (
                     <option key={st} value={st}>
                       {st.toUpperCase()}
                     </option>

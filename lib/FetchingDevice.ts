@@ -13,6 +13,7 @@ import {
 } from "firebase/firestore"
 import { db } from "@/lib/ConfigFirebase"
 import { addLogEvent, LogEvent } from "@/lib/FetchingLogs"
+import type { NodeType, ReanalysisNodeMetadata } from "@/lib/nodeRole"
 
 export interface Device {
   id: string
@@ -25,6 +26,9 @@ export interface Device {
   }
   userId: string
   authToken?: string
+  nodeType?: NodeType
+  hiddenFromDashboard?: boolean
+  reanalysisMeta?: ReanalysisNodeMetadata
 }
 
 export interface DeviceToken {
@@ -73,7 +77,10 @@ export async function fetchAllDevices(userId: string): Promise<Device[]> {
         registrationDate: registrationDate,
         coordinates: data.coordinates || { lat: 0.0, lng: 0.0 },
         userId: data.userId,
-        authToken: data.authToken
+        authToken: data.authToken,
+        nodeType: data.nodeType,
+        hiddenFromDashboard: data.hiddenFromDashboard,
+        reanalysisMeta: data.reanalysisMeta,
       })
     })
 
@@ -110,6 +117,9 @@ export async function fetchDevice(deviceId: string): Promise<Device | null> {
       coordinates: data.coordinates || { lat: 0.0, lng: 0.0 },
       userId: data.userId,
       authToken: data.authToken,
+      nodeType: data.nodeType,
+      hiddenFromDashboard: data.hiddenFromDashboard,
+      reanalysisMeta: data.reanalysisMeta,
     }
   } catch (error) {
     console.error(`Error fetching device ${deviceId}:`, error)

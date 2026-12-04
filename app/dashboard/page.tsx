@@ -34,6 +34,7 @@ import { useAuth } from "@/hooks/useAuth"
 import { useNodeHealth } from "@/context/NodeHealthContext"
 import Loading from "@/app/loading"
 import { fetchAllDevices, Device } from "@/lib/FetchingDevice"
+import { filterPhysicalDevices } from "@/lib/nodeRole"
 import { fetchDashboardLatestBatch } from "@/lib/apiClient"
 import { useSmartRtdbPolling } from "@/hooks/useSmartRtdbPolling"
 import type { SensorDate } from "@/lib/FetchingSensorData"
@@ -306,8 +307,9 @@ export default function DashboardPage() {
     setLoading(true)
 
     try {
-      // Ambil daftar perangkat dari Firestore saat muat awal atau manual refresh
-      const userDevices = await fetchAllDevices(user.uid)
+      // Ambil daftar perangkat fisik AWS dari Firestore (kecualikan node reanalisis validator)
+      const allDevices = await fetchAllDevices(user.uid)
+      const userDevices = filterPhysicalDevices(allDevices)
       devicesCacheRef.current = userDevices
 
       const [, alerts] = await Promise.all([

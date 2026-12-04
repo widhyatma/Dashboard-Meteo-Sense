@@ -41,6 +41,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 import Loading from "@/app/loading";
 import { fetchAllDevices, Device } from "@/lib/FetchingDevice";
+import { filterPhysicalDevices } from "@/lib/nodeRole";
 import { PageHeaderBanner } from "@/components/ui/PageHeaderBanner";
 import {
   getStoredActiveSensorId,
@@ -265,7 +266,7 @@ export default function DataPage() {
     if (user?.uid) {
       const loadUserDevices = async () => {
         try {
-          const devices = await fetchAllDevices(user.uid);
+          const devices = filterPhysicalDevices(await fetchAllDevices(user.uid));
           if (devices.length > 0) {
             const options = devices
               .filter((device) => device.authToken)

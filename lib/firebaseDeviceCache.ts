@@ -4,6 +4,7 @@
 
 import { collection, getDocs, query, Timestamp } from "firebase/firestore";
 import { db } from "@/lib/ConfigFirebase";
+import type { NodeType, ReanalysisNodeMetadata } from "@/lib/nodeRole";
 
 export interface CachedDeviceRecord {
   id: string;
@@ -13,6 +14,9 @@ export interface CachedDeviceRecord {
   coordinates: { lat: number; lng: number };
   userId: string;
   authToken?: string;
+  nodeType?: NodeType;
+  hiddenFromDashboard?: boolean;
+  reanalysisMeta?: ReanalysisNodeMetadata;
 }
 
 const DEVICES_CACHE_TTL_MS = 15 * 60 * 1000; // 15 menit
@@ -61,6 +65,9 @@ export async function getCachedDevicesFromFirestore(forceRefresh = false): Promi
           coordinates: data.coordinates || { lat: 0.0, lng: 0.0 },
           userId: data.userId,
           authToken: data.authToken,
+          nodeType: data.nodeType,
+          hiddenFromDashboard: data.hiddenFromDashboard,
+          reanalysisMeta: data.reanalysisMeta,
         };
       });
       cachedDevices = list;

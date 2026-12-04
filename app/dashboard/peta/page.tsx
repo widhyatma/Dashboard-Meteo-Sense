@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { useAuth } from "@/hooks/useAuth";
 import { fetchAllDevices } from "@/lib/FetchingDevice";
+import { filterPhysicalDevices } from "@/lib/nodeRole";
 import { fetchSensorData } from "@/lib/apiClient";
 import { StationData } from "@/components/peta/StationMarkerPopup";
 import { SensorDataPoint } from "@/components/peta/OneHourTrendChart";
@@ -94,9 +95,9 @@ function PetaPageContent() {
 
       let mergedStations: StationData[] = [...benchmarkStations];
 
-      // 2. Fetch authenticated user's hardware IoT devices if available
+      // 2. Fetch authenticated user's physical hardware IoT devices (exclude reanalysis validator nodes)
       if (user) {
-        const devices = await fetchAllDevices(user.uid);
+        const devices = filterPhysicalDevices(await fetchAllDevices(user.uid));
 
         if (devices && devices.length > 0) {
           const userDevicePromises = devices.map(async (device) => {

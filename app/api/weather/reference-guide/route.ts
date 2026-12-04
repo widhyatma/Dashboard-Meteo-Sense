@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { fetchReanalysis30mRangeFromFirestore } from "@/lib/reanalysis/reanalysisMonthlyStore";
 
 export const dynamic = "force-dynamic";
 
@@ -43,8 +44,27 @@ export async function GET(request: Request) {
   }
 
   const startMs = new Date(`${startDate}T00:00:00+07:00`).getTime();
+  const endMs = new Date(`${endDate}T23:59:59+07:00`).getTime();
   const nowMs = Date.now();
   const ninetyDaysAgoMs = nowMs - 90 * 86400 * 1000;
+
+  if (model === "reanalysis_firestore") {
+    try {
+      const { points, sourceLabel } = await fetchReanalysis30mRangeFromFirestore(startMs, endMs);
+      if (points.length > 0) {
+        return NextResponse.json({
+          modelName: `${sourceLabel} • 30m`,
+          source: "reanalysis_firestore",
+          startDate,
+          endDate,
+          pointCount: points.length,
+          points,
+        });
+      }
+    } catch (err) {
+      console.warn("[ReferenceGuide] Gagal memuat reanalysis_monthly dari Firestore, fallback ke Open-Meteo:", err);
+    }
+  }
 
   // Tentukan apakah menggunakan Forecast API (ECMWF IFS) atau Archive API (ERA5-Land)
   const isArchive = startMs < ninetyDaysAgoMs || model === "era5";

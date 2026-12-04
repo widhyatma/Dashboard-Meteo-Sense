@@ -51,14 +51,14 @@ export interface ERA5SqliteResponse {
 }
 
 /**
- * Mendeteksi lokasi path database SQLite era5_data.db dari Firebase_Database_Administrator
+ * Mendeteksi lokasi path database SQLite era5_data.db dari Meteo-Sense-Administrator
  */
 export function getEra5DatabasePath(): string | null {
   const candidatePaths = [
     process.env.ERA5_DB_PATH,
-    path.resolve(process.cwd(), "../Firebase_Database_Administrator/databases/era5_data.db"),
-    "D:/Github/Firebase_Database_Administrator/databases/era5_data.db",
-    "d:/Github/Firebase_Database_Administrator/databases/era5_data.db",
+    path.resolve(process.cwd(), "../Meteo-Sense-Administrator/databases/era5_data.db"),
+    "D:/Github/Meteo-Sense-Administrator/databases/era5_data.db",
+    "d:/Github/Meteo-Sense-Administrator/databases/era5_data.db",
     path.resolve(process.cwd(), "./databases/era5_data.db"),
   ].filter(Boolean) as string[];
 

@@ -6,6 +6,7 @@ import useSWR from "swr";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { fetchAllDevices } from "@/lib/FetchingDevice";
+import { filterPhysicalDevices } from "@/lib/nodeRole";
 import {
   getStoredActiveSensorId,
   setStoredActiveSensorId,
@@ -166,7 +167,7 @@ export function useClimatologyWorkspace() {
     if (user?.uid) {
       const loadDevices = async () => {
         try {
-          const res = await fetchAllDevices(user.uid);
+          const res = filterPhysicalDevices(await fetchAllDevices(user.uid));
           const options = res
             .filter((d) => d.authToken)
             .map((d) => ({

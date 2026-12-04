@@ -5,6 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAuth } from "@/hooks/useAuth"
 import { ToastProvider, ToastViewport } from "@/components/ui/toast"
 import { fetchAllDevices } from "@/lib/FetchingDevice"
+import { filterPhysicalDevices } from "@/lib/nodeRole"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import LaporanBulanan from "@/components/pelaporan/LaporanBulanan"
 import LaporanCurahHujan from "@/components/pelaporan/LaporanCurahHujan"
@@ -36,7 +37,7 @@ export default function PelaporanPage() {
       const loadUserDevices = async () => {
         setLoading(true);
         try {
-          const devices = await fetchAllDevices(user.uid);
+          const devices = filterPhysicalDevices(await fetchAllDevices(user.uid));
           if (devices.length > 0) {
             const options = devices
               .filter((device) => device.authToken)

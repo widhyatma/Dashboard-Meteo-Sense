@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { rtdb } from "@/lib/ConfigFirebase";
 import { getCachedDevicesFromFirestore } from "@/lib/firebaseDeviceCache";
+import { filterPhysicalDevices } from "@/lib/nodeRole";
 import { ref, get, set, query as rtdbQuery, orderByKey, limitToLast } from "firebase/database";
 
 export const dynamic = "force-dynamic";
@@ -52,9 +53,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "userId is required" }, { status: 400 });
     }
 
-    // 1. Fetch registered devices from 15-min cached Firestore snapshot (Spark quota safe)
+    // 1. Fetch registered physical AWS devices from 15-min cached Firestore snapshot (exclude reanalysis validator nodes)
     const allDevices = await getCachedDevicesFromFirestore();
-    const userDevices = allDevices
+    const userDevices = filterPhysicalDevices(allDevices)
       .map((d) => ({
         id: d.id,
         name: d.name || d.id,

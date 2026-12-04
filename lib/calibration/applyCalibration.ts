@@ -1,4 +1,5 @@
 import type { SensorDate, SensorValue } from "@/lib/FetchingSensorData";
+import { isReanalysisNode } from "@/lib/nodeRole";
 import { getCalibrationDocument } from "./calibrationCrud";
 import { applyCalibrationToSeries } from "./calibrationEngine";
 import { StationCalibrationDocument } from "./calibrationTypes";
@@ -48,7 +49,7 @@ export async function withCalibration<T extends SensorValue | SensorDate>(
   data: T[],
   useCalibration: boolean
 ): Promise<T[]> {
-  if (!useCalibration || data.length === 0) {
+  if (!useCalibration || data.length === 0 || isReanalysisNode(stationId)) {
     return data;
   }
 

@@ -5,6 +5,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { fetchAllDevices } from "@/lib/FetchingDevice";
+import { filterPhysicalDevices } from "@/lib/nodeRole";
 import { fetchSensorDataByDateRange } from "@/lib/apiClient";
 import {
   Card,
@@ -104,7 +105,6 @@ const DEFAULT_STATION_OPTIONS = [
   { label: "Node ID-03 (Ambal Pesisir)", value: "id-03", lat: -7.7812, lng: 109.7289 },
   { label: "Node ID-04 (Klirong Pesisir)", value: "id-04", lat: -7.7367, lng: 109.6461 },
   { label: "Node ID-05 (Karanganyar)", value: "id-05", lat: -7.6321, lng: 109.6124 },
-  { label: "Node ID-11 (Gombong Barat)", value: "id-11", lat: -7.6012, lng: 109.5142 },
 ];
 
 const VARIABLES_CONFIG: {
@@ -233,8 +233,8 @@ function UnifiedCalibrationContent() {
   const [error, setError] = useState<string | null>(null);
   const [awsRawData, setAwsRawData] = useState<AWSRawObservation[]>([]);
   const [era5RawData, setEra5RawData] = useState<ERA5RawObservation[]>([]);
-  const [era5SourceModel, setEra5SourceModel] = useState<string>("ECMWF ERA5-Land");
-  const [era5SourceMode, setEra5SourceMode] = useState<"auto" | "sqlite" | "online">("auto");
+  const [era5SourceModel, setEra5SourceModel] = useState<string>("Firestore Reanalisis (GEE+EQM)");
+  const [era5SourceMode, setEra5SourceMode] = useState<"auto" | "firestore" | "sqlite" | "online">("auto");
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
   // Staged multi-variable multi-station calibrations (Staging-to-Commit pattern)
@@ -298,7 +298,7 @@ function UnifiedCalibrationContent() {
       fetchAllDevices(user.uid)
         .then(devices => {
           if (devices.length > 0) {
-            const valid = devices
+            const valid = filterPhysicalDevices(devices)
               .filter(d => d.authToken)
               .map(d => ({
                 label: d.name ? `${d.name} (${d.location || d.authToken})` : d.authToken!,
@@ -399,7 +399,7 @@ function UnifiedCalibrationContent() {
           const h = json.hourly;
           const timeArray = h.times || h.time || [];
           for (let i = 0; i < timeArray.length; i++) {
-            const ts = new Date(timeArray[i]).getTime();
+            const ts = Array.isArray(h.timestamps) && Number.isFinite(h.timestamps[i]) ? Number(h.timestamps[i]) : new Date(timeArray[i]).getTime();
             era5Records.push({
               timestamp: ts,
               temperature_era5: h.temperature?.[i] ?? h.temperature_2m?.[i] ?? null,
@@ -783,7 +783,10 @@ function UnifiedCalibrationContent() {
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="auto" className="text-xs font-medium">
-                          Otomatis (Prioritas SQLite Lokal)
+                          Otomatis (Prioritas Firestore Reanalisis)
+                        </SelectItem>
+                        <SelectItem value="firestore" className="text-xs">
+                          Hanya Firestore (reanalysis_monthly · GEE+EQM)
                         </SelectItem>
                         <SelectItem value="sqlite" className="text-xs">
                           Hanya SQLite (era5_data.db)

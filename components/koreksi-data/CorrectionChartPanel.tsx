@@ -32,8 +32,8 @@ export interface CorrectionChartPanelProps {
   setShowReferenceGuide: (val: boolean) => void;
   activeRefLabel: string;
   solarRefSource: "self_history" | "station_aws" | "model_ecmwf";
-  referenceModelType: "ecmwf_ifs" | "era5";
-  setReferenceModelType: (val: "ecmwf_ifs" | "era5") => void;
+  referenceModelType: "ecmwf_ifs" | "era5" | "reanalysis_firestore";
+  setReferenceModelType: (val: "ecmwf_ifs" | "era5" | "reanalysis_firestore") => void;
   fetchReferenceGuide: (dev?: any, s?: string, e?: string, m?: any) => void;
   loadedContext: LoadedDataContext | null;
   startDateStr: string;
@@ -94,7 +94,7 @@ export function CorrectionChartPanel({
           {solarRefSource === "model_ecmwf" && (
             <Select
               value={referenceModelType}
-              onValueChange={(val: "ecmwf_ifs" | "era5") => {
+              onValueChange={(val: "ecmwf_ifs" | "era5" | "reanalysis_firestore") => {
                 setReferenceModelType(val);
                 fetchReferenceGuide(
                   undefined,
@@ -104,10 +104,11 @@ export function CorrectionChartPanel({
                 );
               }}
             >
-              <SelectTrigger className="h-8 text-xs w-[130px]">
+              <SelectTrigger className="h-8 text-xs w-[170px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value="reanalysis_firestore">Firestore Reanalisis (30m)</SelectItem>
                 <SelectItem value="ecmwf_ifs">ECMWF IFS</SelectItem>
                 <SelectItem value="era5">ERA5 Reanalysis</SelectItem>
               </SelectContent>

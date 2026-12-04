@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
+import { isReanalysisNode } from "@/lib/nodeRole";
 import type { NodeHealthReport } from "@/app/api/system/node-health/route";
 
 interface UseNodeHealthSupervisorOptions {
@@ -48,7 +49,8 @@ export function useNodeHealthSupervisor(options: UseNodeHealthSupervisorOptions 
       }
 
       const data = await res.json();
-      const fetchedReports: NodeHealthReport[] = Array.isArray(data.reports) ? data.reports : [];
+      const rawReports: NodeHealthReport[] = Array.isArray(data.reports) ? data.reports : [];
+      const fetchedReports = rawReports.filter((item) => !isReanalysisNode(item.deviceId));
 
       setReports(fetchedReports);
       const now = new Date();

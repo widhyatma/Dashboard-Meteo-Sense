@@ -69,8 +69,8 @@ export interface MethodConfigPanelProps {
   fetchRefStationData: (id?: string) => void;
   devices: Device[];
   sensorId: string;
-  referenceModelType: "ecmwf_ifs" | "era5";
-  setReferenceModelType: (type: "ecmwf_ifs" | "era5") => void;
+  referenceModelType: "ecmwf_ifs" | "era5" | "reanalysis_firestore";
+  setReferenceModelType: (type: "ecmwf_ifs" | "era5" | "reanalysis_firestore") => void;
   referenceModelName: string;
   referenceGuidePoints: any[];
   loadingReference: boolean;
@@ -702,7 +702,7 @@ export function MethodConfigPanel({
                           <div className="flex items-center gap-2">
                             <Select
                               value={referenceModelType}
-                              onValueChange={(val: "ecmwf_ifs" | "era5") => {
+                              onValueChange={(val: "ecmwf_ifs" | "era5" | "reanalysis_firestore") => {
                                 setReferenceModelType(val);
                               }}
                             >
@@ -710,6 +710,9 @@ export function MethodConfigPanel({
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
+                                <SelectItem value="reanalysis_firestore">
+                                  Reanalisis Firestore (30m · GEE+EQM)
+                                </SelectItem>
                                 <SelectItem value="ecmwf_ifs">ECMWF IFS (9 km)</SelectItem>
                                 <SelectItem value="era5">ERA5 Reanalysis (31 km)</SelectItem>
                               </SelectContent>

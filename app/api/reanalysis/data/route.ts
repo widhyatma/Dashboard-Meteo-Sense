@@ -2,6 +2,15 @@
 import { NextResponse } from "next/server";
 import { processERA5Hourly } from "@/lib/reanalysis/climatology";
 import { fetchERA5FromSqlite } from "@/lib/reanalysis/era5SqliteSource";
+import { fetchReanalysisHourlyForValidation } from "@/lib/reanalysis/reanalysisMonthlyStore";
+import { KEBUMEN_REANALYSIS_COORDS } from "@/lib/nodeRole";
+
+function isWithinKebumenReanalysisDomain(lat: number, lng: number): boolean {
+  return (
+    Math.abs(lat - KEBUMEN_REANALYSIS_COORDS.lat) <= 0.45 &&
+    Math.abs(lng - KEBUMEN_REANALYSIS_COORDS.lng) <= 0.45
+  );
+}
 
 export const revalidate = 86400; // Cache ERA5 historical queries for 24 hours (climatological datasets do not change daily)
 
@@ -11,7 +20,8 @@ export async function GET(request: Request) {
   const lngStr = searchParams.get("longitude");
   const startDate = searchParams.get("startDate"); // YYYY-MM-DD
   const endDate = searchParams.get("endDate");     // YYYY-MM-DD
-  const requestedSource = searchParams.get("source") || "auto"; // "auto" | "sqlite" | "online"
+  const requestedSource = searchParams.get("source") || "auto"; // "auto" | "firestore" | "sqlite" | "online"
+  const isRefresh = searchParams.get("refresh") === "true" || searchParams.has("_t") || searchParams.has("force");
 
   if (!latStr || !lngStr || !startDate || !endDate) {
     return NextResponse.json(
@@ -58,9 +68,27 @@ export async function GET(request: Request) {
 
     let rawData: any = null;
     let sourceModelUsed = "ECMWF ERA5-Land (9 km)";
+    const inKebumenDomain = isWithinKebumenReanalysisDomain(lat, lng);
+    const requestedEndMs = Date.parse(`${endDate}T23:59:59+07:00`);
 
-    // 0. Prioritas Utama: Cek Database SQLite Lokal (era5_data.db) jika mode auto/sqlite
-    if (requestedSource !== "online") {
+    // 0A. Firestore Single-Collection Validator (reanalysis_monthly: GEE ERA5-Land + GPM IMERG V07 EQM)
+    if (requestedSource === "firestore" || (requestedSource === "auto" && inKebumenDomain)) {
+      const fsRes = await fetchReanalysisHourlyForValidation(startDate, endDate, lat, lng, isRefresh);
+      if (fsRes && fsRes.hourly.time.length > 0) {
+        const lastTs = fsRes.hourlyTimestamps?.[fsRes.hourlyTimestamps.length - 1] ?? 0;
+        const coversEnd =
+          requestedSource === "firestore" ||
+          !Number.isFinite(requestedEndMs) ||
+          requestedEndMs - lastTs <= 48 * 3600 * 1000;
+        if (coversEnd) {
+          rawData = fsRes;
+          sourceModelUsed = fsRes.sourceModel;
+        }
+      }
+    }
+
+    // 0B. Database SQLite Lokal (era5_data.db) jika mode sqlite/auto (untuk historis lokal penuh)
+    if (!rawData && requestedSource !== "online" && requestedSource !== "firestore") {
       const sqliteRes = fetchERA5FromSqlite(startDate, endDate, lat, lng);
       if (sqliteRes && sqliteRes.hourly.time.length > 0) {
         rawData = sqliteRes;
@@ -112,8 +140,9 @@ export async function GET(request: Request) {
     // Process and aggregate everything server-side
     const climatology = processERA5Hourly(rawData);
     (climatology as any).sourceModel = sourceModelUsed;
-
-    const isRefresh = searchParams.get("refresh") === "true" || searchParams.has("_t") || searchParams.has("force");
+    if (Array.isArray(rawData?.hourlyTimestamps)) {
+      (climatology as any).hourly.timestamps = rawData.hourlyTimestamps;
+    }
 
     return NextResponse.json(climatology, {
       headers: {

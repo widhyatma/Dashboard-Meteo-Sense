@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { fetchDevice, Device } from "@/lib/FetchingDevice";
 import { fetchSensorMetadata, fetchSensorData } from "@/lib/apiClient";
 import { setStoredActiveSensorId } from "@/lib/activeSensorStorage";
+import { isReanalysisNode } from "@/lib/nodeRole";
 import type { SensorDate } from "@/lib/FetchingSensorData";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -208,6 +209,14 @@ export default function DeviceDetailPage() {
         if (!deviceData) {
           if (isMounted) setError("Perangkat tidak ditemukan.");
           if (isMounted) setLoading(false);
+          return;
+        }
+
+        if (isReanalysisNode(deviceData)) {
+          if (isMounted) {
+            setError("Node ini (ID-11) bertipe Data Reanalisis dan difungsikan sebagai validator sistem melalui koleksi Firestore `reanalysis_monthly`, tidak dipantau sebagai perangkat IoT.");
+            setLoading(false);
+          }
           return;
         }
 

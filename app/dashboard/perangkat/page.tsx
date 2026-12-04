@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react"
 import { fetchAllDevices, addDevice, updateDevice, deleteDevice, generateDeviceToken, Device } from "@/lib/FetchingDevice"
+import { filterPhysicalDevices } from "@/lib/nodeRole"
 import { fetchDeviceLocation } from "@/lib/FetchingLocation"
 import { fetchSensorMetadata } from "@/lib/apiClient"
 import { useToast } from "@/hooks/use-toast"
@@ -410,7 +411,7 @@ export default function PerangkatPage() {
     const loadDevices = async () => {
       if (!uid) return
       setLoading(true)
-      const fetched = await fetchAllDevices(uid) // This now fetches ALL devices
+      const fetched = filterPhysicalDevices(await fetchAllDevices(uid)) // Kecualikan node validator reanalisis (id-11)
       // Ambil status Telemetry untuk setiap device
       const devicesWithStatus = await Promise.all(
         (fetched as Device[]).map(async (device) => {

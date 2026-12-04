@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { Device, fetchAllDevices } from "@/lib/FetchingDevice";
+import { filterPhysicalDevices } from "@/lib/nodeRole";
 import { resolveActiveSensorId } from "@/lib/activeSensorStorage";
 import {
   SensorDate,
@@ -62,11 +63,11 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
   const [refStationRecords, setRefStationRecords] = useState<SensorDate[]>([]);
   const [loadingRefStation, setLoadingRefStation] = useState<boolean>(false);
 
-  // Open-Meteo Reference Guide State
+  // Open-Meteo / Firestore Reanalysis Reference Guide State
   const [showReferenceGuide, setShowReferenceGuide] = useState<boolean>(true);
   const [referenceGuidePoints, setReferenceGuidePoints] = useState<ReferenceGuidePoint[]>([]);
   const [referenceModelName, setReferenceModelName] = useState<string>("ECMWF IFS (9 km Operasional)");
-  const [referenceModelType, setReferenceModelType] = useState<"ecmwf_ifs" | "era5">("ecmwf_ifs");
+  const [referenceModelType, setReferenceModelType] = useState<"ecmwf_ifs" | "era5" | "reanalysis_firestore">("ecmwf_ifs");
   const [loadingReference, setLoadingReference] = useState<boolean>(false);
 
   // Data Loading & Operation State
@@ -445,7 +446,7 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
   useEffect(() => {
     async function loadDevices() {
       try {
-        const fetched = await fetchAllDevices(userId || "");
+        const fetched = filterPhysicalDevices(await fetchAllDevices(userId || ""));
         setDevices(fetched);
         const options = fetched
           .filter((d) => d.authToken || d.id)
