@@ -21,7 +21,13 @@ export async function GET(request: Request) {
   const startDate = searchParams.get("startDate"); // YYYY-MM-DD
   const endDate = searchParams.get("endDate");     // YYYY-MM-DD
   const requestedSource = searchParams.get("source") || "auto"; // "auto" | "firestore" | "sqlite" | "online"
-  const isRefresh = searchParams.get("refresh") === "true" || searchParams.has("_t") || searchParams.has("force");
+  const explicitRefresh = searchParams.get("refresh") === "true" || searchParams.get("force") === "true";
+  const isRefresh = explicitRefresh || searchParams.has("_t");
+  const firestoreRefreshMode: boolean | "recent" = explicitRefresh
+    ? true
+    : searchParams.has("_t")
+    ? "recent"
+    : false;
 
   if (!latStr || !lngStr || !startDate || !endDate) {
     return NextResponse.json(
@@ -73,7 +79,7 @@ export async function GET(request: Request) {
 
     // 0A. Firestore Single-Collection Validator (reanalysis_monthly: GEE ERA5-Land + GPM IMERG V07 EQM)
     if (requestedSource === "firestore" || (requestedSource === "auto" && inKebumenDomain)) {
-      const fsRes = await fetchReanalysisHourlyForValidation(startDate, endDate, lat, lng, isRefresh);
+      const fsRes = await fetchReanalysisHourlyForValidation(startDate, endDate, lat, lng, firestoreRefreshMode);
       if (fsRes && fsRes.hourly.time.length > 0) {
         const lastTs = fsRes.hourlyTimestamps?.[fsRes.hourlyTimestamps.length - 1] ?? 0;
         const coversEnd =

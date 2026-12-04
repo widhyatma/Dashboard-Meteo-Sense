@@ -11,7 +11,11 @@ export interface ReanalysisMonthlyDocument {
   resolutionMinutes: number;
   count: number;
   updatedAtMs: number;
-  t: number[];  // UNIX epoch seconds (UTC)
+  // v1: array UNIX epoch penuh; v2: t0 + dt + idx (opsional delta grid lebih ringkas)
+  t?: number[];
+  t0?: number;
+  dt?: number;
+  idx?: number[];
   ta: number[]; // temperature (°C)
   rh: number[]; // relative humidity (%)
   p: number[];  // pressure (hPa)
@@ -87,7 +91,6 @@ export function parseMonthlyDocPoints(
   startSec?: number,
   endSec?: number
 ): Reanalysis30mPoint[] {
-  const t = Array.isArray(docData.t) ? docData.t : [];
   const ta = Array.isArray(docData.ta) ? docData.ta : [];
   const rh = Array.isArray(docData.rh) ? docData.rh : [];
   const p = Array.isArray(docData.p) ? docData.p : [];
@@ -98,9 +101,17 @@ export function parseMonthlyDocPoints(
   const wd = Array.isArray(docData.wd) ? docData.wd : [];
   const sr = Array.isArray(docData.sr) ? docData.sr : [];
 
+  const hasExplicitT = Array.isArray(docData.t) && docData.t.length > 0;
+  const hasDeltaGrid = !hasExplicitT && typeof docData.t0 === "number" && Number.isFinite(docData.t0);
+  const dt = typeof docData.dt === "number" && docData.dt > 0 ? docData.dt : (docData.resolutionMinutes || 30) * 60;
+  const idxArr = Array.isArray(docData.idx) ? docData.idx : null;
+  const totalCount = hasExplicitT ? docData.t!.length : hasDeltaGrid ? (idxArr ? idxArr.length : ta.length) : 0;
+
   const points: Reanalysis30mPoint[] = [];
-  for (let i = 0; i < t.length; i++) {
-    const tsSec = Number(t[i]);
+  for (let i = 0; i < totalCount; i++) {
+    const tsSec = hasExplicitT
+      ? Number(docData.t![i])
+      : docData.t0! + (idxArr ? Number(idxArr[i]) : i) * dt;
     if (!Number.isFinite(tsSec)) continue;
     if (startSec !== undefined && tsSec < startSec) continue;
     if (endSec !== undefined && tsSec > endSec) continue;

@@ -66,5 +66,19 @@ describe("ID-11 Reanalysis Isolation & Firestore Single-Collection Store", () =>
     assert.equal(sliced[0].temperature, 27.1);
     assert.equal(sliced[0].windDirection, 145);
     assert.equal(sliced[1].solarRadiation, 310.0);
+
+    // Uji kompatibilitas v2 (t0 + dt + idx delta grid tanpa array epoch panjang)
+    const v2Doc: ReanalysisMonthlyDocument = {
+      ...mockDoc,
+      version: 2,
+      t: undefined,
+      t0: 1793491200,
+      dt: 1800,
+      idx: [0, 1, 2],
+    };
+    const v2Sliced = parseMonthlyDocPoints(v2Doc, 1793493000, 1793494800);
+    assert.equal(v2Sliced.length, 2);
+    assert.equal(v2Sliced[0].tsSec, 1793493000);
+    assert.equal(v2Sliced[1].tsSec, 1793494800);
   });
 });

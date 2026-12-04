@@ -92,3 +92,15 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   - Any `.bat` launcher created on Windows MUST use Windows **CRLF (`\r\n`)** line endings (never bare LF `\n`), escape parentheses inside `echo` (`^(...^)`), and use `ping -n 3 127.0.0.1 >nul` instead of `timeout` when launching browsers so double-clicking in Explorer or subshells never crashes with syntax/redirection errors.
 - **Next.js Webpack Native Built-ins (`node:sqlite`)**:
   - Import Node built-ins directly via `import { DatabaseSync } from "node:sqlite"` rather than dynamic `createRequire(path.resolve(...))` inside webpack-bundled routes/libs so server bundles resolve reliably offline without fallback failures.
+
+### 11. Isolasi Node Reanalisis (`id-11`) & Validator `reanalysis_monthly` Firestore
+- **Pemisahan Mutlak Node Fisik IoT vs Reanalisis**:
+  - Node `id-11` (*MetSen Reanalisis Kebumen*) adalah validator sistem (GEE `ECMWF/ERA5_LAND/HOURLY` + `NASA/GPM_L3/IMERG_V07` + EQM), **bukan** sensor IoT lapangan dan tidak boleh tampil di halaman pemantauan IoT Dashboard (Beranda, Perangkat, Peta, Node Health, Editor Data, atau target Kalibrasi).
+  - Seluruh daftar perangkat dari Firestore/RTDB wajib disaring menggunakan `filterPhysicalDevices()` / `isReanalysisNode()` dari `lib/nodeRole.ts`.
+- **Single-Collection Firestore (`reanalysis_monthly`) & Pola Cache**:
+  - Data reanalisis 30-menit dibaca melalui `lib/reanalysis/reanalysisMonthlyStore.ts` + `lib/reanalysis/reanalysisMonthlyParser.ts` dari koleksi tunggal `reanalysis_monthly` (`_catalog` dan dokumen bulanan `YYYY-MM` dalam format v1/v2 `t` atau `t0`/`dt`/`idx` beserta array `ta`, `rh`, `p`, `td`, `r`, `rr`, `ws`, `wd`, `sr`).
+  - Pertahankan cache TTL bertingkat (`15 menit` untuk bulan berjalan/baru, `24 jam` untuk bulan historis beku via `getRecentMutableMonthFloor()`), dan hanya gunakan `doc(db, "reanalysis_monthly", docId)` (hindari query koleksi penuh).
+  - Data resolusi 1-menit **dilarang keras** diunggah ke RTDB atau Firestore.
+- **Invarian `firestore.indexes.json` & `firestore.rules`**:
+  - `firestore.indexes.json` wajib mempertahankan `fieldOverrides` `"indexes": []` pada `collectionGroup: "reanalysis_monthly"` untuk field `t`, `ta`, `rh`, `p`, `td`, `r`, `rr`, `ws`, `wd`, dan `sr` agar penulisan dokumen bulanan 30-menit tidak memicu batas index Firestore.
+  - `firestore.rules` wajib menjaga `match /reanalysis_monthly/{docId} { allow read: if true; allow write: if isAdmin(); }` (penulisan produksi melalui Admin SDK / `sync_id11_reanalysis.py`).

@@ -37,6 +37,13 @@ function getCurrentUtcMonthStr(): string {
   return new Date().toISOString().slice(0, 7);
 }
 
+function getRecentMutableMonthFloor(): string {
+  const d = new Date();
+  d.setUTCDate(1);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 7); // Bulan lalu + bulan berjalan (untuk jeda sinkron ERA5/IMERG ~5 hari)
+}
+
 export function clearReanalysisMonthlyCache(): void {
   monthCache.clear();
   catalogCache = null;
@@ -62,13 +69,15 @@ export async function fetchReanalysisCatalog(forceRefresh = false): Promise<Rean
 
 export async function fetchReanalysisMonthDoc(
   monthStr: string,
-  forceRefresh = false
+  forceRefresh: boolean | "recent" = false
 ): Promise<ReanalysisMonthlyDocument | null> {
   const now = Date.now();
-  const isCurrentOrFuture = monthStr >= getCurrentUtcMonthStr();
-  const ttl = isCurrentOrFuture ? CURRENT_MONTH_TTL_MS : HISTORICAL_MONTH_TTL_MS;
+  const isCurrentOrRecent = monthStr >= getRecentMutableMonthFloor();
+  const ttl = isCurrentOrRecent ? CURRENT_MONTH_TTL_MS : HISTORICAL_MONTH_TTL_MS;
+  const shouldBypassCache =
+    forceRefresh === true || (forceRefresh === "recent" && isCurrentOrRecent);
 
-  if (!forceRefresh) {
+  if (!shouldBypassCache) {
     const cached = monthCache.get(monthStr);
     if (cached && now - cached.fetchedAt < ttl) {
       return cached.doc;
@@ -109,7 +118,7 @@ export async function fetchReanalysisMonthDoc(
 export async function fetchReanalysis30mRangeFromFirestore(
   startMs: number,
   endMs: number,
-  forceRefresh = false
+  forceRefresh: boolean | "recent" = false
 ): Promise<{ points: ReferenceGuidePoint[]; sourceLabel: string }> {
   const months = listUtcMonthsInRange(startMs, endMs);
   if (months.length === 0) {
@@ -167,7 +176,7 @@ export async function fetchReanalysisHourlyForValidation(
   endDate: string,   // YYYY-MM-DD (WIB)
   targetLat: number = KEBUMEN_REANALYSIS_COORDS.lat,
   targetLng: number = KEBUMEN_REANALYSIS_COORDS.lng,
-  forceRefresh = false
+  forceRefresh: boolean | "recent" = false
 ): Promise<(ERA5SqliteResponse & { hourlyTimestamps?: number[] }) | null> {
   const startMs = Date.parse(`${startDate}T00:00:00+07:00`);
   const endMs = Date.parse(`${endDate}T23:59:59+07:00`);
