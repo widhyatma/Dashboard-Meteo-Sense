@@ -54,6 +54,39 @@ const formatDate = (date: Date) => {
   })
 }
 
+export function formatRegistrationDate(raw: unknown): string {
+  if (raw == null) return "—"
+
+  let parsed: Date | null = null
+  if (raw instanceof Timestamp) {
+    parsed = raw.toDate()
+  } else if (typeof (raw as { toDate?: unknown }).toDate === "function") {
+    parsed = (raw as { toDate: () => Date }).toDate()
+  } else if (raw instanceof Date) {
+    parsed = raw
+  } else if (typeof raw === "number" && Number.isFinite(raw)) {
+    parsed = new Date(raw < 1e12 ? raw * 1000 : raw)
+  } else if (typeof raw === "object") {
+    const obj = raw as { seconds?: unknown; _seconds?: unknown }
+    const sec = typeof obj.seconds === "number" ? obj.seconds : typeof obj._seconds === "number" ? obj._seconds : null
+    if (sec !== null && Number.isFinite(sec)) {
+      parsed = new Date(sec * 1000)
+    }
+  } else if (typeof raw === "string") {
+    const trimmed = raw.trim()
+    if (!trimmed) return "—"
+    const d = new Date(trimmed)
+    if (!Number.isNaN(d.getTime())) {
+      parsed = d
+    } else {
+      return trimmed
+    }
+  }
+
+  if (!parsed || Number.isNaN(parsed.getTime())) return "—"
+  return formatDate(parsed)
+}
+
 export async function fetchAllDevices(userId: string): Promise<Device[]> {
   try {
     const devicesRef = collection(db, "devices")
@@ -64,11 +97,7 @@ export async function fetchAllDevices(userId: string): Promise<Device[]> {
     querySnapshot.forEach((doc) => {
       const data = doc.data()
 
-      const registrationDateTimestamp = data.registrationDate || data.createdAt
-      const registrationDate =
-        registrationDateTimestamp instanceof Timestamp
-          ? formatDate(registrationDateTimestamp.toDate())
-          : formatDate(new Date())
+      const registrationDate = formatRegistrationDate(data.registrationDate ?? data.createdAt)
 
       devices.push({
         id: doc.id,
@@ -103,11 +132,7 @@ export async function fetchDevice(deviceId: string): Promise<Device | null> {
 
     const data = docSnap.data()
 
-    const registrationDateTimestamp = data.registrationDate || data.createdAt
-    const registrationDate =
-      registrationDateTimestamp instanceof Timestamp
-        ? formatDate(registrationDateTimestamp.toDate())
-        : formatDate(new Date())
+    const registrationDate = formatRegistrationDate(data.registrationDate ?? data.createdAt)
 
     return {
       id: docSnap.id,

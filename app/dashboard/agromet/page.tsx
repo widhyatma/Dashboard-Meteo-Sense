@@ -46,6 +46,7 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
   SelectContent,
@@ -84,6 +85,41 @@ interface SensorOption {
   value: string;
   lat: number;
   lng: number;
+}
+
+function AgrometSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-2">
+            <Skeleton className="h-6 w-48" />
+            <Skeleton className="h-4 w-80 max-w-full" />
+          </div>
+          <div className="flex gap-2">
+            <Skeleton className="h-8 w-48" />
+            <Skeleton className="h-8 w-24" />
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
+        {Array.from({ length: 10 }).map((_, idx) => (
+          <div
+            key={idx}
+            className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3"
+          >
+            <div className="flex items-center justify-between">
+              <Skeleton className="h-3.5 w-24" />
+              <Skeleton className="h-6 w-6 rounded-md" />
+            </div>
+            <Skeleton className="h-7 w-20" />
+            <Skeleton className="h-5 w-24 rounded-full" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function AgrometPageContent() {
@@ -164,6 +200,11 @@ function AgrometPageContent() {
   const getCardinalDirection = (deg: number) => {
     const directions = ["U", "TL", "T", "TG", "S", "BD", "B", "BL"];
     return directions[Math.round(deg / 45) % 8];
+  };
+
+  const formatNum = (val: unknown, digits = 1): string => {
+    const n = Number(val);
+    return Number.isFinite(n) ? n.toFixed(digits) : "-";
   };
 
   const current = data?.current || {};
@@ -297,10 +338,7 @@ function AgrometPageContent() {
       {/* Main Agromet Content */}
       <div className="space-y-6">
           {sensorOptions.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-[50vh] space-y-3 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8">
-              <Sprout className="h-10 w-10 text-emerald-500 animate-bounce" />
-              <p className="text-sm text-slate-500">Memuat konfigurasi stasiun sensor agrometeorologi...</p>
-            </div>
+            <AgrometSkeleton />
           ) : (
             <>
               {/* 1. Unified Header Banner & Location Selector */}
@@ -355,70 +393,85 @@ function AgrometPageContent() {
               />
 
       {isLoading && !data ? (
-        <div className="flex flex-col items-center justify-center h-64 space-y-3">
-          <RefreshCw className="h-8 w-8 animate-spin text-emerald-500" />
-          <p className="text-xs text-slate-500">Mengambil data agrometeorologi &amp; ensemble...</p>
+        <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
+          {Array.from({ length: 10 }).map((_, idx) => (
+            <div
+              key={idx}
+              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3"
+            >
+              <div className="flex items-center justify-between">
+                <Skeleton className="h-3.5 w-24" />
+                <Skeleton className="h-6 w-6 rounded-md" />
+              </div>
+              <Skeleton className="h-7 w-20" />
+              <Skeleton className="h-5 w-24 rounded-full" />
+            </div>
+          ))}
         </div>
       ) : error ? (
-        <div className="p-4 bg-red-100 dark:bg-red-950/40 text-red-700 dark:text-red-300 rounded-2xl border border-red-200 dark:border-red-900 text-sm">
+        <div className="p-4 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 rounded-xl border border-rose-200 dark:border-rose-900 text-sm">
           Gagal memuat data agrometeorologi. Silakan periksa koneksi atau klik tombol perbarui.
         </div>
       ) : (
         <>
           {/* 2. Structured 10-Variable Agrometeorology Metrics Grid */}
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="p-1 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                <span className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
                   <Activity className="h-4 w-4" />
                 </span>
-                <h2 className="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-slate-100">
-                  Parameter Cuaca Mikro &amp; Dinamika Tanaman Terkini
+                <h2 className="text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                  Parameter Cuaca Mikro &amp; Dinamika Tanaman
                 </h2>
               </div>
-              <span className="text-xs text-slate-400">Pembaruan: Real-Time</span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">Pembaruan: Real-Time</span>
             </div>
 
             <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
               {/* 1. Suhu Udara */}
-              <Card className="border-none shadow-sm hover:shadow-md transition dark:bg-slate-900 bg-white">
-                <CardContent className="p-4 flex flex-col justify-between h-full space-y-2">
-                  <div className="flex justify-between items-start">
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">Suhu Udara (2m)</span>
-                    <div className="p-1.5 rounded-lg bg-red-50 dark:bg-red-950/60 text-red-500">
-                      <ThermometerSun className="h-5 w-5" />
-                    </div>
+              <Card className="rounded-xl border border-slate-200 border-t-2 border-t-rose-500 dark:border-slate-800 dark:border-t-rose-500 bg-gradient-to-b from-rose-50/35 to-white dark:from-rose-950/15 dark:to-slate-900 shadow-2xs">
+                <CardContent className="p-4 flex flex-col justify-between h-full space-y-2.5">
+                  <div className="flex justify-between items-start gap-2">
+                    <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Suhu Udara (2m)</span>
+                    <span className="p-1.5 rounded-lg bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400 shrink-0">
+                      <ThermometerSun className="h-4 w-4" />
+                    </span>
                   </div>
                   <div>
-                    <span className="text-2xl font-black text-slate-900 dark:text-slate-100 font-mono">{temp}°C</span>
-                    <div className="text-[11px] text-slate-800 dark:text-slate-200 mt-0.5">
-                      Min: {tempMin}° | Max: {tempMax}°
+                    <span className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
+                      {formatNum(temp, 1)}°C
+                    </span>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                      Min {formatNum(tempMin, 1)}° · Maks {formatNum(tempMax, 1)}°
                     </div>
                   </div>
-                  <Badge variant="outline" className="text-[11px] w-fit font-normal text-slate-800 dark:text-slate-200">
-                    Terasa: {apparentTemp}°C
+                  <Badge variant="outline" className="text-[11px] w-fit font-normal text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-slate-900/60">
+                    Terasa {formatNum(apparentTemp, 1)}°C
                   </Badge>
                 </CardContent>
               </Card>
 
               {/* 2. Titik Embun (Dew Point) */}
-              <Card className="border-none shadow-sm hover:shadow-md transition dark:bg-slate-900 bg-white">
-                <CardContent className="p-4 flex flex-col justify-between h-full space-y-2">
-                  <div className="flex justify-between items-start">
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">Titik Embun (Td)</span>
-                    <div className="p-1.5 rounded-lg bg-teal-50 dark:bg-teal-950/60 text-teal-500">
-                      <Droplets className="h-5 w-5" />
-                    </div>
+              <Card className="rounded-xl border border-slate-200 border-t-2 border-t-teal-500 dark:border-slate-800 dark:border-t-teal-500 bg-gradient-to-b from-teal-50/35 to-white dark:from-teal-950/15 dark:to-slate-900 shadow-2xs">
+                <CardContent className="p-4 flex flex-col justify-between h-full space-y-2.5">
+                  <div className="flex justify-between items-start gap-2">
+                    <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Titik Embun (Td)</span>
+                    <span className="p-1.5 rounded-lg bg-teal-50 text-teal-600 dark:bg-teal-950/60 dark:text-teal-400 shrink-0">
+                      <Droplets className="h-4 w-4" />
+                    </span>
                   </div>
                   <div>
-                    <span className="text-2xl font-black text-teal-600 dark:text-teal-400 font-mono">{dewPoint.toFixed(1)}°C</span>
-                    <div className="text-[11px] text-slate-800 dark:text-slate-200 mt-0.5">
+                    <span className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
+                      {dewPoint.toFixed(1)}°C
+                    </span>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
                       Depresi T-Td: {dewPointDepression}°C
                     </div>
                   </div>
                   <Badge
                     variant="outline"
-                    className={`text-[10px] w-fit font-bold ${dewPointCondition.className}`}
+                    className={`text-[11px] w-fit font-medium ${dewPointCondition.className}`}
                   >
                     {dewPointCondition.label}
                   </Badge>
@@ -426,70 +479,83 @@ function AgrometPageContent() {
               </Card>
 
               {/* 3. Tekanan Udara Permukaan */}
-              <Card className="border-none shadow-sm hover:shadow-md transition dark:bg-slate-900 bg-white">
-                <CardContent className="p-4 flex flex-col justify-between h-full space-y-2">
-                  <div className="flex justify-between items-start">
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">Tekanan Barometrik</span>
-                    <div className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-500">
+              <Card className="rounded-xl border border-slate-200 border-t-2 border-t-indigo-500 dark:border-slate-800 dark:border-t-indigo-500 bg-gradient-to-b from-indigo-50/35 to-white dark:from-indigo-950/15 dark:to-slate-900 shadow-2xs">
+                <CardContent className="p-4 flex flex-col justify-between h-full space-y-2.5">
+                  <div className="flex justify-between items-start gap-2">
+                    <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Tekanan Barometrik</span>
+                    <span className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400 shrink-0">
                       <Gauge className="h-4 w-4" />
-                    </div>
+                    </span>
                   </div>
                   <div>
-                    <span className="text-2xl font-black text-indigo-600 dark:text-indigo-400 font-mono">{surfacePressure.toFixed(0)} <span className="text-xs font-normal">hPa</span></span>
-                    <div className="text-[11px] text-slate-800 dark:text-slate-200 mt-0.5">
+                    <span className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
+                      {surfacePressure.toFixed(0)} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">hPa</span>
+                    </span>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                       Tingkat Permukaan Lahan
                     </div>
                   </div>
-                  <Badge variant="outline" className="text-[11px] w-fit font-normal text-slate-800 dark:text-slate-200">
+                  <Badge
+                    variant="outline"
+                    className={`text-[11px] w-fit font-medium ${
+                      surfacePressure < 1008
+                        ? "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
+                        : "text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-slate-900/60"
+                    }`}
+                  >
                     {surfacePressure < 1008 ? "Sistem Rendah" : "Stabil Normal"}
                   </Badge>
                 </CardContent>
               </Card>
 
               {/* 4. Kelembapan Relatif (RH) */}
-              <Card className="border-none shadow-sm hover:shadow-md transition dark:bg-slate-900 bg-white">
-                <CardContent className="p-4 flex flex-col justify-between h-full space-y-2">
-                  <div className="flex justify-between items-start">
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">Kelembapan Udara</span>
-                    <div className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-500">
+              <Card className="rounded-xl border border-slate-200 border-t-2 border-t-blue-500 dark:border-slate-800 dark:border-t-blue-500 bg-gradient-to-b from-blue-50/35 to-white dark:from-blue-950/15 dark:to-slate-900 shadow-2xs">
+                <CardContent className="p-4 flex flex-col justify-between h-full space-y-2.5">
+                  <div className="flex justify-between items-start gap-2">
+                    <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Kelembapan Udara</span>
+                    <span className="p-1.5 rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400 shrink-0">
                       <Waves className="h-4 w-4" />
-                    </div>
+                    </span>
                   </div>
                   <div>
-                    <span className="text-2xl font-black text-blue-600 dark:text-blue-400 font-mono">{rh}%</span>
-                    <div className="text-[11px] text-slate-800 dark:text-slate-200 mt-0.5">
+                    <span className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
+                      {Math.round(rh)}%
+                    </span>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                       Kondisi Kanopi Lahan
                     </div>
                   </div>
-                  <Badge variant="outline" className="text-[11px] w-fit font-normal text-slate-800 dark:text-slate-200">
+                  <Badge variant="outline" className="text-[11px] w-fit font-normal text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-slate-900/60">
                     {rh > 85 ? "Sangat Lembap" : rh < 50 ? "Kering" : "Optimal"}
                   </Badge>
                 </CardContent>
               </Card>
 
               {/* 5. Defisit Tekanan Uap (VPD) */}
-              <Card className="border-none shadow-sm hover:shadow-md transition dark:bg-slate-900 bg-white">
-                <CardContent className="p-4 flex flex-col justify-between h-full space-y-2">
-                  <div className="flex justify-between items-start">
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">Defisit Uap (VPD)</span>
-                    <div className="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-500">
+              <Card className="rounded-xl border border-slate-200 border-t-2 border-t-emerald-500 dark:border-slate-800 dark:border-t-emerald-500 bg-gradient-to-b from-emerald-50/35 to-white dark:from-emerald-950/15 dark:to-slate-900 shadow-2xs">
+                <CardContent className="p-4 flex flex-col justify-between h-full space-y-2.5">
+                  <div className="flex justify-between items-start gap-2">
+                    <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Defisit Uap (VPD)</span>
+                    <span className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400 shrink-0">
                       <Sprout className="h-4 w-4" />
-                    </div>
+                    </span>
                   </div>
                   <div>
-                    <span className="text-2xl font-black text-amber-600 dark:text-amber-400 font-mono">{vpd} <span className="text-xs font-normal">kPa</span></span>
-                    <div className="text-[11px] text-slate-800 dark:text-slate-200 mt-0.5">
+                    <span className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
+                      {formatNum(vpd, 2)} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">kPa</span>
+                    </span>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                       Transpirasi Stomata
                     </div>
                   </div>
                   <Badge
                     variant="outline"
-                    className={`text-[9px] w-fit font-bold ${
+                    className={`text-[11px] w-fit font-medium ${
                       vpd >= 0.8 && vpd <= 1.5
-                        ? "bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-800"
+                        ? "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
                         : vpd > 1.5
-                        ? "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-800"
-                        : "bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-950/60 dark:text-blue-200 dark:border-blue-800"
+                        ? "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
+                        : "bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800"
                     }`}
                   >
                     {vpd >= 0.8 && vpd <= 1.5 ? "Transpirasi Ideal" : vpd > 1.5 ? "Stres Transpirasi" : "Transpirasi Rendah"}
@@ -498,112 +564,122 @@ function AgrometPageContent() {
               </Card>
 
               {/* 6. Curah Hujan */}
-              <Card className="border-none shadow-sm hover:shadow-md transition dark:bg-slate-900 bg-white">
-                <CardContent className="p-4 flex flex-col justify-between h-full space-y-2">
-                  <div className="flex justify-between items-start">
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">Curah Hujan Hari Ini</span>
-                    <div className="p-1.5 rounded-lg bg-cyan-50 dark:bg-cyan-950/60 text-cyan-500">
+              <Card className="rounded-xl border border-slate-200 border-t-2 border-t-cyan-500 dark:border-slate-800 dark:border-t-cyan-500 bg-gradient-to-b from-cyan-50/35 to-white dark:from-cyan-950/15 dark:to-slate-900 shadow-2xs">
+                <CardContent className="p-4 flex flex-col justify-between h-full space-y-2.5">
+                  <div className="flex justify-between items-start gap-2">
+                    <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Curah Hujan Hari Ini</span>
+                    <span className="p-1.5 rounded-lg bg-cyan-50 text-cyan-600 dark:bg-cyan-950/60 dark:text-cyan-400 shrink-0">
                       <CloudRain className="h-4 w-4" />
-                    </div>
+                    </span>
                   </div>
                   <div>
-                    <span className="text-2xl font-black text-cyan-600 dark:text-cyan-400 font-mono">{rainToday} <span className="text-xs font-normal">mm</span></span>
-                    <div className="text-[11px] text-slate-800 dark:text-slate-200 mt-0.5">
+                    <span className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
+                      {formatNum(rainToday, 1)} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">mm</span>
+                    </span>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
                       Akumulasi 7 Hari: {rain7d.toFixed(1)} mm
                     </div>
                   </div>
-                  <Badge variant="outline" className="text-[11px] w-fit font-normal text-slate-800 dark:text-slate-200">
+                  <Badge variant="outline" className="text-[11px] w-fit font-normal text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-slate-900/60">
                     {rainToday > 20 ? "Hujan Lebat" : rainToday > 5 ? "Hujan Sedang" : "Nihil / Ringan"}
                   </Badge>
                 </CardContent>
               </Card>
 
               {/* 7. Evapotranspirasi (ET0) */}
-              <Card className="border-none shadow-sm hover:shadow-md transition dark:bg-slate-900 bg-white">
-                <CardContent className="p-4 flex flex-col justify-between h-full space-y-2">
-                  <div className="flex justify-between items-start">
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">Evapotranspirasi (ET0)</span>
-                    <div className="p-1.5 rounded-lg bg-orange-50 dark:bg-orange-950/60 text-orange-500">
+              <Card className="rounded-xl border border-slate-200 border-t-2 border-t-orange-500 dark:border-slate-800 dark:border-t-orange-500 bg-gradient-to-b from-orange-50/35 to-white dark:from-orange-950/15 dark:to-slate-900 shadow-2xs">
+                <CardContent className="p-4 flex flex-col justify-between h-full space-y-2.5">
+                  <div className="flex justify-between items-start gap-2">
+                    <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Evapotranspirasi (ET0)</span>
+                    <span className="p-1.5 rounded-lg bg-orange-50 text-orange-600 dark:bg-orange-950/60 dark:text-orange-400 shrink-0">
                       <Sun className="h-4 w-4" />
-                    </div>
+                    </span>
                   </div>
                   <div>
-                    <span className="text-2xl font-black text-orange-600 dark:text-orange-400 font-mono">{et0Today.toFixed(1)} <span className="text-xs font-normal">mm</span></span>
-                    <div className="text-[11px] text-slate-800 dark:text-slate-200 mt-0.5">
+                    <span className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
+                      {et0Today.toFixed(1)} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">mm</span>
+                    </span>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                       FAO Penman-Monteith
                     </div>
                   </div>
                   <Badge
                     variant="outline"
-                    className={`text-[9px] w-fit font-bold ${
+                    className={`text-[11px] w-fit font-medium tabular-nums ${
                       waterDeficit >= 0
-                        ? "bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-800"
-                        : "bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800"
+                        ? "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
+                        : "bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800"
                     }`}
                   >
-                    {waterDeficit >= 0 ? `Surplus +${waterDeficit.toFixed(1)}mm` : `Defisit ${waterDeficit.toFixed(1)}mm`}
+                    {waterDeficit >= 0 ? `Surplus +${waterDeficit.toFixed(1)} mm` : `Defisit ${waterDeficit.toFixed(1)} mm`}
                   </Badge>
                 </CardContent>
               </Card>
 
               {/* 8. Radiasi Matahari */}
-              <Card className="border-none shadow-sm hover:shadow-md transition dark:bg-slate-900 bg-white">
-                <CardContent className="p-4 flex flex-col justify-between h-full space-y-2">
-                  <div className="flex justify-between items-start">
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">Radiasi Surya</span>
-                    <div className="p-1.5 rounded-lg bg-yellow-50 dark:bg-yellow-950/60 text-yellow-600">
+              <Card className="rounded-xl border border-slate-200 border-t-2 border-t-amber-500 dark:border-slate-800 dark:border-t-amber-500 bg-gradient-to-b from-amber-50/35 to-white dark:from-amber-950/15 dark:to-slate-900 shadow-2xs">
+                <CardContent className="p-4 flex flex-col justify-between h-full space-y-2.5">
+                  <div className="flex justify-between items-start gap-2">
+                    <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Radiasi Surya</span>
+                    <span className="p-1.5 rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400 shrink-0">
                       <Sun className="h-4 w-4" />
-                    </div>
+                    </span>
                   </div>
                   <div>
-                    <span className="text-2xl font-black text-yellow-600 dark:text-yellow-400 font-mono">{solarCurrent} <span className="text-xs font-normal">W/m²</span></span>
-                    <div className="text-[11px] text-slate-800 dark:text-slate-200 mt-0.5">
-                      Total Harian: {solarDaily} MJ/m²
+                    <span className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
+                      {Math.round(solarCurrent)} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">W/m²</span>
+                    </span>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                      Total Harian: {formatNum(solarDaily, 1)} MJ/m²
                     </div>
                   </div>
-                  <Badge variant="outline" className="text-[11px] w-fit font-normal text-slate-800 dark:text-slate-200">
+                  <Badge variant="outline" className="text-[11px] w-fit font-normal text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-slate-900/60">
                     Fotosintesis Aktif
                   </Badge>
                 </CardContent>
               </Card>
 
               {/* 9. Angin Permukaan (10m) */}
-              <Card className="border-none shadow-sm hover:shadow-md transition dark:bg-slate-900 bg-white">
-                <CardContent className="p-4 flex flex-col justify-between h-full space-y-2">
-                  <div className="flex justify-between items-start">
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">Angin (10m)</span>
-                    <div className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+              <Card className="rounded-xl border border-slate-200 border-t-2 border-t-violet-500 dark:border-slate-800 dark:border-t-violet-500 bg-gradient-to-b from-violet-50/35 to-white dark:from-violet-950/15 dark:to-slate-900 shadow-2xs">
+                <CardContent className="p-4 flex flex-col justify-between h-full space-y-2.5">
+                  <div className="flex justify-between items-start gap-2">
+                    <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Angin (10m)</span>
+                    <span className="p-1.5 rounded-lg bg-violet-50 text-violet-600 dark:bg-violet-950/60 dark:text-violet-400 shrink-0">
                       <Wind className="h-4 w-4" />
-                    </div>
+                    </span>
                   </div>
                   <div>
-                    <span className="text-2xl font-black text-slate-900 dark:text-slate-100 font-mono">{windSpeed} <span className="text-xs font-normal">m/s</span></span>
-                    <div className="text-[11px] text-slate-800 dark:text-slate-200 mt-0.5">
-                      Arah: {windDir}° ({getCardinalDirection(windDir)})
+                    <span className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
+                      {windSpeed} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">m/s</span>
+                    </span>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                      Arah: {Math.round(windDir)}° ({getCardinalDirection(windDir)})
                     </div>
                   </div>
-                  <Badge variant="outline" className="text-[11px] w-fit font-normal text-slate-800 dark:text-slate-200">
+                  <Badge variant="outline" className="text-[11px] w-fit font-normal text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-slate-900/60">
                     {Number(windSpeed) > 5 ? "Angin Kencang" : "Angin Tenang"}
                   </Badge>
                 </CardContent>
               </Card>
 
               {/* 10. Tutupan Awan & UV */}
-              <Card className="border-none shadow-sm hover:shadow-md transition dark:bg-slate-900 bg-white">
-                <CardContent className="p-4 flex flex-col justify-between h-full space-y-2">
-                  <div className="flex justify-between items-start">
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">Tutupan Awan &amp; UV</span>
-                    <div className="p-1.5 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-600">
+              <Card className="rounded-xl border border-slate-200 border-t-2 border-t-sky-500 dark:border-slate-800 dark:border-t-sky-500 bg-gradient-to-b from-sky-50/35 to-white dark:from-sky-950/15 dark:to-slate-900 shadow-2xs">
+                <CardContent className="p-4 flex flex-col justify-between h-full space-y-2.5">
+                  <div className="flex justify-between items-start gap-2">
+                    <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Tutupan Awan &amp; UV</span>
+                    <span className="p-1.5 rounded-lg bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400 shrink-0">
                       <Cloud className="h-4 w-4" />
-                    </div>
+                    </span>
                   </div>
                   <div>
-                    <span className="text-2xl font-black text-sky-600 dark:text-sky-400 font-mono">{cloudCover}%</span>
-                    <div className="text-[11px] text-slate-800 dark:text-slate-200 mt-0.5">
-                      Indeks UV Maks: {uvIndex}
+                    <span className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
+                      {Math.round(cloudCover)}%
+                    </span>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                      Indeks UV Maks: {formatNum(uvIndex, 1)}
                     </div>
                   </div>
-                  <Badge variant="outline" className="text-[11px] w-fit font-normal text-slate-800 dark:text-slate-200">
+                  <Badge variant="outline" className="text-[11px] w-fit font-normal text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-slate-900/60">
                     {cloudCover > 75 ? "Mendung Tebal" : cloudCover > 30 ? "Sebagian Berawan" : "Cerah Terbuka"}
                   </Badge>
                 </CardContent>
@@ -624,70 +700,73 @@ function AgrometPageContent() {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* 4A. Soil & Agricultural Risk Status (Left Column) */}
             <div className="lg:col-span-1 space-y-6">
-              <Card className="border-none shadow-sm dark:bg-slate-900 bg-white">
-                <CardHeader className="pb-3 border-b dark:border-slate-800">
-                  <CardTitle className="text-base font-bold flex items-center gap-2">
-                    <Sprout className="h-5 w-5 text-emerald-500" /> Profil Lapisan Tanah Bertingkat
+              <Card className="rounded-xl border border-slate-200 border-t-2 border-t-emerald-500 dark:border-slate-800 dark:border-t-emerald-500 bg-white dark:bg-slate-900 shadow-2xs overflow-hidden">
+                <CardHeader className="pb-3 bg-emerald-50/35 dark:bg-emerald-950/15 border-b border-slate-100 dark:border-slate-800">
+                  <CardTitle className="text-base font-semibold flex items-center gap-2 text-slate-900 dark:text-slate-100">
+                    <span className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
+                      <Sprout className="h-4 w-4" />
+                    </span>
+                    Profil Lapisan Tanah
                   </CardTitle>
-                  <CardDescription className="text-xs text-slate-500">
+                  <CardDescription className="text-xs text-slate-500 dark:text-slate-400">
                     Monitoring kelembapan &amp; suhu perakaran tanah
                   </CardDescription>
                 </CardHeader>
-                <CardContent className="p-4 space-y-5">
+                <CardContent className="p-4 space-y-4">
                   {/* Lapisan Permukaan 0-1cm */}
-                  <div className="space-y-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border dark:border-slate-800">
-                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
+                  <div className="space-y-2.5 p-3 rounded-lg bg-sky-50/40 dark:bg-sky-950/15 border border-sky-200/70 dark:border-sky-900/40">
+                    <span className="text-xs font-semibold text-sky-900 dark:text-sky-200 block">
                       Lapisan Permukaan (0–1 cm)
                     </span>
                     <div className="space-y-1">
                       <div className="flex justify-between text-xs">
-                        <span className="text-slate-500 flex items-center gap-1">
-                          <Droplets className="h-3.5 w-3.5 text-blue-500" /> Kelembapan
+                        <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                          <Droplets className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" /> Kelembapan
                         </span>
-                        <span className="font-bold text-slate-900 dark:text-slate-100">{soilMoistureSurface.toFixed(1)}%</span>
+                        <span className="font-semibold tabular-nums text-slate-900 dark:text-slate-100">{soilMoistureSurface.toFixed(1)}%</span>
                       </div>
-                      <Progress value={soilMoistureSurface} className="h-2 bg-slate-200 dark:bg-slate-700 [&>div]:bg-blue-500" />
+                      <Progress value={soilMoistureSurface} className="h-2 bg-slate-200 dark:bg-slate-700 [&>div]:bg-sky-500" />
                     </div>
 
                     <div className="space-y-1">
                       <div className="flex justify-between text-xs">
-                        <span className="text-slate-500 flex items-center gap-1">
-                          <Thermometer className="h-3.5 w-3.5 text-red-500" /> Suhu Tanah
+                        <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                          <Thermometer className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" /> Suhu Tanah
                         </span>
-                        <span className="font-bold text-slate-900 dark:text-slate-100">{soilTempSurface.toFixed(1)}°C</span>
+                        <span className="font-semibold tabular-nums text-slate-900 dark:text-slate-100">{soilTempSurface.toFixed(1)}°C</span>
                       </div>
                       <Progress
                         value={Math.min(Math.max((soilTempSurface / 50) * 100, 0), 100)}
-                        className="h-2 bg-slate-200 dark:bg-slate-700 [&>div]:bg-red-500"
+                        className="h-2 bg-slate-200 dark:bg-slate-700 [&>div]:bg-rose-500"
                       />
                     </div>
                   </div>
 
                   {/* Lapisan Zona Akar 9-27cm */}
-                  <div className="space-y-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border dark:border-slate-800">
-                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
+                  <div className="space-y-2.5 p-3 rounded-lg bg-emerald-50/40 dark:bg-emerald-950/15 border border-emerald-200/70 dark:border-emerald-900/40">
+                    <span className="text-xs font-semibold text-emerald-900 dark:text-emerald-200 block">
                       Zona Perakaran Aktif (9–27 cm)
                     </span>
                     <div className="space-y-1">
                       <div className="flex justify-between text-xs">
-                        <span className="text-slate-500 flex items-center gap-1">
-                          <Droplets className="h-3.5 w-3.5 text-emerald-500" /> Kelembapan Akar
+                        <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                          <Droplets className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" /> Kelembapan Akar
                         </span>
-                        <span className="font-bold text-emerald-600 dark:text-emerald-400">{soilMoistureRoot.toFixed(1)}%</span>
+                        <span className="font-semibold tabular-nums text-slate-900 dark:text-slate-100">{soilMoistureRoot.toFixed(1)}%</span>
                       </div>
                       <Progress value={soilMoistureRoot} className="h-2 bg-slate-200 dark:bg-slate-700 [&>div]:bg-emerald-500" />
                     </div>
 
                     <div className="space-y-1">
                       <div className="flex justify-between text-xs">
-                        <span className="text-slate-500 flex items-center gap-1">
-                          <Thermometer className="h-3.5 w-3.5 text-orange-500" /> Suhu Zona Akar
+                        <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                          <Thermometer className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" /> Suhu Zona Akar
                         </span>
-                        <span className="font-bold text-orange-600 dark:text-orange-400">{soilTempRoot.toFixed(1)}°C</span>
+                        <span className="font-semibold tabular-nums text-slate-900 dark:text-slate-100">{soilTempRoot.toFixed(1)}°C</span>
                       </div>
                       <Progress
                         value={Math.min(Math.max((soilTempRoot / 50) * 100, 0), 100)}
-                        className="h-2 bg-slate-200 dark:bg-slate-700 [&>div]:bg-orange-500"
+                        className="h-2 bg-slate-200 dark:bg-slate-700 [&>div]:bg-amber-500"
                       />
                     </div>
                   </div>
@@ -695,38 +774,69 @@ function AgrometPageContent() {
               </Card>
 
               {/* Indikator Risiko Pertanian */}
-              <Card className="border-none shadow-sm dark:bg-slate-900 bg-white">
-                <CardHeader className="pb-3 border-b dark:border-slate-800">
-                  <CardTitle className="text-base font-bold flex items-center gap-2">
-                    <AlertTriangle className="h-5 w-5 text-amber-500" /> Deteksi Risiko Iklim Mikro
+              <Card className="rounded-xl border border-slate-200 border-t-2 border-t-amber-500 dark:border-slate-800 dark:border-t-amber-500 bg-white dark:bg-slate-900 shadow-2xs overflow-hidden">
+                <CardHeader className="pb-3 bg-amber-50/35 dark:bg-amber-950/15 border-b border-slate-100 dark:border-slate-800">
+                  <CardTitle className="text-base font-semibold flex items-center gap-2 text-slate-900 dark:text-slate-100">
+                    <span className="p-1.5 rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
+                      <AlertTriangle className="h-4 w-4" />
+                    </span>
+                    Deteksi Risiko Iklim Mikro
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="p-4 space-y-2.5">
-                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50">
+                  <div className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50/80 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
                     <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Stres Panas (Heat Stress)</span>
-                    <Badge variant="outline" className={`text-[10px] font-bold ${isHeatStress ? "bg-red-100 text-red-700 border-red-300" : "bg-emerald-100 text-emerald-700 border-emerald-300"}`}>
-                      {isHeatStress ? "⚠️ Tinggi" : "Aman"}
+                    <Badge
+                      variant="outline"
+                      className={`text-[11px] font-medium ${
+                        isHeatStress
+                          ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800"
+                          : "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
+                      }`}
+                    >
+                      {isHeatStress ? "Risiko Tinggi" : "Aman"}
                     </Badge>
                   </div>
 
-                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50">
+                  <div className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50/80 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
                     <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Risiko Kekeringan Perakaran</span>
-                    <Badge variant="outline" className={`text-[10px] font-bold ${isDroughtRisk ? "bg-red-100 text-red-700 border-red-300" : "bg-emerald-100 text-emerald-700 border-emerald-300"}`}>
-                      {isDroughtRisk ? "⚠️ Kering" : "Kecukupan Baik"}
+                    <Badge
+                      variant="outline"
+                      className={`text-[11px] font-medium ${
+                        isDroughtRisk
+                          ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800"
+                          : "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
+                      }`}
+                    >
+                      {isDroughtRisk ? "Kering" : "Kecukupan Baik"}
                     </Badge>
                   </div>
 
-                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50">
+                  <div className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50/80 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
                     <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Risiko Jamur &amp; Penyakit Daun</span>
-                    <Badge variant="outline" className={`text-[10px] font-bold ${isDiseaseRisk ? "bg-amber-100 text-amber-800 border-amber-300" : "bg-emerald-100 text-emerald-700 border-emerald-300"}`}>
-                      {isDiseaseRisk ? "⚠️ Waspada Spora" : "Rendah"}
+                    <Badge
+                      variant="outline"
+                      className={`text-[11px] font-medium ${
+                        isDiseaseRisk
+                          ? "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
+                          : "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
+                      }`}
+                    >
+                      {isDiseaseRisk ? "Waspada Spora" : "Rendah"}
                     </Badge>
                   </div>
 
-                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50">
+                  <div className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50/80 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
                     <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Stres Transpirasi (VPD)</span>
-                    <Badge variant="outline" className={`text-[10px] font-bold ${isVpdStress ? "bg-amber-100 text-amber-800 border-amber-300" : "bg-emerald-100 text-emerald-700 border-emerald-300"}`}>
-                      {isVpdStress ? "⚠️ Stomata Tertutup" : "Optimal"}
+                    <Badge
+                      variant="outline"
+                      className={`text-[11px] font-medium ${
+                        isVpdStress
+                          ? "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
+                          : "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
+                      }`}
+                    >
+                      {isVpdStress ? "Stomata Tertutup" : "Optimal"}
                     </Badge>
                   </div>
                 </CardContent>
@@ -735,12 +845,12 @@ function AgrometPageContent() {
 
             {/* 4B. Visualisasi Neraca Air & Kelembapan Tanah (Right Column) */}
             <div className="lg:col-span-2 space-y-6">
-              <Card className="border-none shadow-sm dark:bg-slate-900 bg-white">
-                <CardHeader className="pb-2 border-b dark:border-slate-800">
+              <Card className="rounded-xl border border-slate-200 border-t-2 border-t-blue-500 dark:border-slate-800 dark:border-t-blue-500 bg-white dark:bg-slate-900 shadow-2xs overflow-hidden">
+                <CardHeader className="pb-2 bg-blue-50/30 dark:bg-blue-950/15 border-b border-slate-100 dark:border-slate-800">
                   <div className="flex items-center justify-between">
                     <div>
-                      <CardTitle className="text-base font-bold">Neraca Air Lahan: Hujan vs Evapotranspirasi (7 Hari)</CardTitle>
-                      <CardDescription className="text-xs text-slate-500">
+                      <CardTitle className="text-base font-semibold text-slate-900 dark:text-slate-100">Neraca Air Lahan: Hujan vs Evapotranspirasi (7 Hari)</CardTitle>
+                      <CardDescription className="text-xs text-slate-500 dark:text-slate-400">
                         Perbandingan input air hujan dengan output evapotranspirasi potensial Penman-Monteith
                       </CardDescription>
                     </div>
@@ -752,10 +862,13 @@ function AgrometPageContent() {
               </Card>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <Card className="border-none shadow-sm dark:bg-slate-900 bg-white flex flex-col">
-                  <CardHeader className="pb-2 border-b dark:border-slate-800">
-                    <CardTitle className="text-sm font-bold flex items-center gap-1.5">
-                      <Droplets className="h-4 w-4 text-purple-500" /> Dinamika Kelembapan Tanah (24 Jam)
+                <Card className="rounded-xl border border-slate-200 border-t-2 border-t-violet-500 dark:border-slate-800 dark:border-t-violet-500 bg-white dark:bg-slate-900 shadow-2xs flex flex-col overflow-hidden">
+                  <CardHeader className="pb-2 bg-violet-50/30 dark:bg-violet-950/15 border-b border-slate-100 dark:border-slate-800">
+                    <CardTitle className="text-sm font-semibold flex items-center gap-2 text-slate-900 dark:text-slate-100">
+                      <span className="p-1 rounded-md bg-violet-50 text-violet-600 dark:bg-violet-950/60 dark:text-violet-400">
+                        <Droplets className="h-3.5 w-3.5" />
+                      </span>
+                      Dinamika Kelembapan Tanah (24 Jam)
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="p-3 flex-grow h-[260px]">
@@ -763,10 +876,13 @@ function AgrometPageContent() {
                   </CardContent>
                 </Card>
 
-                <Card className="border-none shadow-sm dark:bg-slate-900 bg-white flex flex-col">
-                  <CardHeader className="pb-2 border-b dark:border-slate-800">
-                    <CardTitle className="text-sm font-bold flex items-center gap-1.5">
-                      <Sun className="h-4 w-4 text-yellow-500" /> Fluks Radiasi Surya Aktif (24 Jam)
+                <Card className="rounded-xl border border-slate-200 border-t-2 border-t-amber-500 dark:border-slate-800 dark:border-t-amber-500 bg-white dark:bg-slate-900 shadow-2xs flex flex-col overflow-hidden">
+                  <CardHeader className="pb-2 bg-amber-50/30 dark:bg-amber-950/15 border-b border-slate-100 dark:border-slate-800">
+                    <CardTitle className="text-sm font-semibold flex items-center gap-2 text-slate-900 dark:text-slate-100">
+                      <span className="p-1 rounded-md bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
+                        <Sun className="h-3.5 w-3.5" />
+                      </span>
+                      Fluks Radiasi Surya Aktif (24 Jam)
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="p-3 flex-grow h-[260px]">
@@ -779,10 +895,13 @@ function AgrometPageContent() {
 
           {/* 5. Map & Detailed Tables Section */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <Card className="border-none shadow-sm dark:bg-slate-900 bg-white lg:col-span-1 flex flex-col h-full overflow-hidden">
-              <CardHeader className="pb-2 border-b dark:border-slate-800">
-                <CardTitle className="text-base font-bold flex items-center gap-2">
-                  <MapPin className="h-4 w-4 text-emerald-500" /> Peta Koordinat Lahan Pertanian
+            <Card className="rounded-xl border border-slate-200 border-t-2 border-t-emerald-500 dark:border-slate-800 dark:border-t-emerald-500 bg-white dark:bg-slate-900 shadow-2xs lg:col-span-1 flex flex-col h-full overflow-hidden">
+              <CardHeader className="pb-2 bg-emerald-50/30 dark:bg-emerald-950/15 border-b border-slate-100 dark:border-slate-800">
+                <CardTitle className="text-base font-semibold flex items-center gap-2 text-slate-900 dark:text-slate-100">
+                  <span className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
+                    <MapPin className="h-4 w-4" />
+                  </span>
+                  Peta Koordinat Lahan Pertanian
                 </CardTitle>
               </CardHeader>
               <CardContent className="p-0 flex-grow h-[380px] relative z-0">
@@ -809,32 +928,35 @@ function AgrometPageContent() {
 
             <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Tabel Prakiraan 24 Jam */}
-              <Card className="border-none shadow-sm dark:bg-slate-900 bg-white flex flex-col">
-                <CardHeader className="pb-2 border-b dark:border-slate-800">
-                  <CardTitle className="text-sm font-bold flex items-center gap-1.5">
-                    <Activity className="h-4 w-4 text-teal-500" /> Prakiraan Per Jam (24 Jam)
+              <Card className="rounded-xl border border-slate-200 border-t-2 border-t-teal-500 dark:border-slate-800 dark:border-t-teal-500 bg-white dark:bg-slate-900 shadow-2xs flex flex-col overflow-hidden">
+                <CardHeader className="pb-2 bg-teal-50/30 dark:bg-teal-950/15 border-b border-slate-100 dark:border-slate-800">
+                  <CardTitle className="text-sm font-semibold flex items-center gap-2 text-slate-900 dark:text-slate-100">
+                    <span className="p-1 rounded-md bg-teal-50 text-teal-600 dark:bg-teal-950/60 dark:text-teal-400">
+                      <Activity className="h-3.5 w-3.5" />
+                    </span>
+                    Prakiraan Per Jam (24 Jam)
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="p-0 flex-grow h-[340px] overflow-y-auto">
                   <table className="w-full text-xs text-left">
-                    <thead className="text-[11px] text-slate-500 bg-slate-50 dark:bg-slate-800/80 sticky top-0">
+                    <thead className="text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/80 sticky top-0">
                       <tr>
-                        <th className="px-3 py-2.5">Jam</th>
-                        <th className="px-3 py-2.5">Suhu / Td</th>
-                        <th className="px-3 py-2.5">Hujan</th>
-                        <th className="px-3 py-2.5">Kel. Akar</th>
+                        <th className="px-3 py-2.5 font-medium">Jam</th>
+                        <th className="px-3 py-2.5 font-medium">Suhu / Td</th>
+                        <th className="px-3 py-2.5 font-medium">Hujan</th>
+                        <th className="px-3 py-2.5 font-medium">Kel. Akar</th>
                       </tr>
                     </thead>
                     <tbody>
                       {hourly.time?.slice(0, 24).map((timeStr: string, idx: number) => (
-                        <tr key={idx} className="border-b last:border-0 border-slate-100 dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
-                          <td className="px-3 py-2 font-medium">{timeStr.substring(11, 16)}</td>
-                          <td className="px-3 py-2 font-mono">
-                            {hourly.temperature_2m[idx]}° <span className="text-teal-600 text-[10px]">({hourly.dew_point_2m?.[idx] ?? "-"}°)</span>
+                        <tr key={idx} className="border-b last:border-0 border-slate-100 dark:border-slate-800 hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
+                          <td className="px-3 py-2 font-medium tabular-nums text-slate-800 dark:text-slate-200">{timeStr.substring(11, 16)}</td>
+                          <td className="px-3 py-2 font-mono tabular-nums text-slate-800 dark:text-slate-200">
+                            {formatNum(hourly.temperature_2m?.[idx], 1)}° <span className="text-slate-500 dark:text-slate-400 text-[10px]">({formatNum(hourly.dew_point_2m?.[idx], 1)}°)</span>
                           </td>
-                          <td className="px-3 py-2 text-cyan-600 font-semibold">{hourly.precipitation[idx]} mm</td>
-                          <td className="px-3 py-2 text-emerald-600 font-semibold">
-                            {(hourly.soil_moisture_9_to_27cm[idx] * 100).toFixed(1)}%
+                          <td className="px-3 py-2 tabular-nums text-sky-700 dark:text-sky-400 font-medium">{formatNum(hourly.precipitation?.[idx], 1)} mm</td>
+                          <td className="px-3 py-2 tabular-nums text-emerald-700 dark:text-emerald-400 font-medium">
+                            {formatNum((hourly.soil_moisture_9_to_27cm?.[idx] ?? 0) * 100, 1)}%
                           </td>
                         </tr>
                       ))}
@@ -844,32 +966,35 @@ function AgrometPageContent() {
               </Card>
 
               {/* Tabel Prakiraan 7 Hari */}
-              <Card className="border-none shadow-sm dark:bg-slate-900 bg-white flex flex-col">
-                <CardHeader className="pb-2 border-b dark:border-slate-800">
-                  <CardTitle className="text-sm font-bold flex items-center gap-1.5">
-                    <Calendar className="h-4 w-4 text-emerald-500" /> Ringkasan Harian (7 Hari)
+              <Card className="rounded-xl border border-slate-200 border-t-2 border-t-cyan-500 dark:border-slate-800 dark:border-t-cyan-500 bg-white dark:bg-slate-900 shadow-2xs flex flex-col overflow-hidden">
+                <CardHeader className="pb-2 bg-cyan-50/30 dark:bg-cyan-950/15 border-b border-slate-100 dark:border-slate-800">
+                  <CardTitle className="text-sm font-semibold flex items-center gap-2 text-slate-900 dark:text-slate-100">
+                    <span className="p-1 rounded-md bg-cyan-50 text-cyan-600 dark:bg-cyan-950/60 dark:text-cyan-400">
+                      <Calendar className="h-3.5 w-3.5" />
+                    </span>
+                    Ringkasan Harian (7 Hari)
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="p-0 flex-grow h-[340px] overflow-y-auto">
                   <table className="w-full text-xs text-left">
-                    <thead className="text-[11px] text-slate-500 bg-slate-50 dark:bg-slate-800/80 sticky top-0">
+                    <thead className="text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/80 sticky top-0">
                       <tr>
-                        <th className="px-3 py-2.5">Tanggal</th>
-                        <th className="px-3 py-2.5">Min / Max</th>
-                        <th className="px-3 py-2.5">Hujan</th>
-                        <th className="px-3 py-2.5">ET0</th>
+                        <th className="px-3 py-2.5 font-medium">Tanggal</th>
+                        <th className="px-3 py-2.5 font-medium">Min / Max</th>
+                        <th className="px-3 py-2.5 font-medium">Hujan</th>
+                        <th className="px-3 py-2.5 font-medium">ET0</th>
                       </tr>
                     </thead>
                     <tbody>
                       {daily.time?.slice(0, 7).map((timeStr: string, idx: number) => (
-                        <tr key={idx} className="border-b last:border-0 border-slate-100 dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
-                          <td className="px-3 py-2 font-medium">{timeStr.substring(5, 10)}</td>
-                          <td className="px-3 py-2 font-mono">
-                            {daily.temperature_2m_min[idx]}° – {daily.temperature_2m_max[idx]}°
+                        <tr key={idx} className="border-b last:border-0 border-slate-100 dark:border-slate-800 hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
+                          <td className="px-3 py-2 font-medium tabular-nums text-slate-800 dark:text-slate-200">{timeStr.substring(5, 10)}</td>
+                          <td className="px-3 py-2 font-mono tabular-nums text-slate-800 dark:text-slate-200">
+                            {formatNum(daily.temperature_2m_min?.[idx], 1)}° – {formatNum(daily.temperature_2m_max?.[idx], 1)}°
                           </td>
-                          <td className="px-3 py-2 text-cyan-600 font-semibold">{daily.precipitation_sum[idx]} mm</td>
-                          <td className="px-3 py-2 text-orange-600 font-semibold">
-                            {daily.et0_fao_evapotranspiration_sum?.[idx]?.toFixed(1) ?? "-"} mm
+                          <td className="px-3 py-2 tabular-nums text-sky-700 dark:text-sky-400 font-medium">{formatNum(daily.precipitation_sum?.[idx], 1)} mm</td>
+                          <td className="px-3 py-2 tabular-nums text-amber-700 dark:text-amber-400 font-medium">
+                            {formatNum(daily.et0_fao_evapotranspiration_sum?.[idx], 1)} mm
                           </td>
                         </tr>
                       ))}

@@ -39,9 +39,9 @@ interface MonsoonAgrometSectionProps {
 }
 
 const REGIONS = [
-  { id: "central", name: "🇮🇩 Zona Tengah (Laut Jawa - Bali - NTB)", lat: -5.0, lon: 115.0 },
-  { id: "west", name: "🌴 Zona Barat (Selat Karimata - Sumatra - Kalimantan)", lat: -2.0, lon: 108.0 },
-  { id: "east", name: "🌊 Zona Timur (Laut Banda - NTT - Maluku)", lat: -6.5, lon: 128.0 },
+  { id: "central", name: "Zona Tengah (Laut Jawa – Bali – NTB)", lat: -5.0, lon: 115.0 },
+  { id: "west", name: "Zona Barat (Selat Karimata – Sumatra – Kalimantan)", lat: -2.0, lon: 108.0 },
+  { id: "east", name: "Zona Timur (Laut Banda – NTT – Maluku)", lat: -6.5, lon: 128.0 },
 ];
 
 export const MonsoonAgrometSection: React.FC<MonsoonAgrometSectionProps> = ({
@@ -266,18 +266,16 @@ export const MonsoonAgrometSection: React.FC<MonsoonAgrometSectionProps> = ({
   }, [data.currentZonalWind]);
 
   return (
-    <Card className="border-none shadow-sm dark:bg-slate-900 bg-white overflow-hidden">
-      <CardHeader className="pb-4 border-b dark:border-slate-800">
+    <Card className="rounded-xl border border-slate-200 border-t-2 border-t-emerald-500 dark:border-slate-800 dark:border-t-emerald-500 bg-white dark:bg-slate-900 shadow-2xs overflow-hidden">
+      <CardHeader className="pb-4 bg-emerald-50/35 dark:bg-emerald-950/15 border-b border-slate-100 dark:border-slate-800">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <CardTitle className="text-lg font-black flex items-center gap-2 text-slate-900 dark:text-slate-100">
-                <Wind className="h-5 w-5 text-emerald-500" /> Analisis Monsun &amp; Kalender Pola Tanam Agrometeorologi
-              </CardTitle>
-              <Badge className="bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border-emerald-300 text-[10px] font-bold">
-                Agrometeorology Monsoon Engine
-              </Badge>
-            </div>
+            <CardTitle className="text-base sm:text-lg font-semibold flex items-center gap-2 text-slate-900 dark:text-slate-100">
+              <span className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
+                <Wind className="h-4 w-4" />
+              </span>
+              Analisis Monsun &amp; Kalender Pola Tanam Agrometeorologi
+            </CardTitle>
             <CardDescription className="text-xs text-slate-500 dark:text-slate-400">
               Pemantauan sirkulasi angin monsun Asia-Australia, penentuan onset awal musim tanam, dan panduan budidaya pertanian
             </CardDescription>
@@ -303,44 +301,44 @@ export const MonsoonAgrometSection: React.FC<MonsoonAgrometSectionProps> = ({
 
       <CardContent className="pt-4 space-y-6">
         {/* Agrometeorological Action Banner */}
-        <div className="p-5 rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-gradient-to-r from-emerald-50/50 via-white to-slate-50/60 dark:from-emerald-950/30 dark:via-slate-900/40 dark:to-slate-950/50 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-emerald-100 dark:border-emerald-900/40 pb-3">
+        <div className="p-4 sm:p-5 rounded-xl border border-emerald-200/80 dark:border-emerald-900/50 bg-emerald-50/40 dark:bg-emerald-950/20 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-emerald-200/60 dark:border-emerald-900/40 pb-3">
             <div className="flex items-center gap-2 flex-wrap">
-              <Sprout className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-              <span className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
+              <Sprout className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 Status Siklus Tanam Agrometeorologi:
               </span>
-              <Badge variant="outline" className={`text-xs font-bold ${cropAdvice.colorBadge}`}>
+              <Badge variant="outline" className={`text-xs font-medium ${cropAdvice.colorBadge}`}>
                 {cropAdvice.phaseTitle}
               </Badge>
             </div>
-            <div className="text-xs font-mono text-slate-500">
-              Konsep Tradisional: <b className="text-slate-700 dark:text-slate-300">{cropAdvice.pranataMangsa}</b>
+            <div className="text-xs text-slate-600 dark:text-slate-400">
+              Konsep Tradisional: <b className="text-slate-800 dark:text-slate-200">{cropAdvice.pranataMangsa}</b>
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-            <div className="p-3 bg-white/80 dark:bg-slate-900/80 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1">
-              <span className="font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                <Sprout className="h-3.5 w-3.5" /> Rekomendasi Komoditas:
+            <div className="p-3 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 border-t-2 border-t-emerald-500/75 space-y-1">
+              <span className="font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                <Sprout className="h-3.5 w-3.5" /> Rekomendasi Komoditas
               </span>
               <p className="text-slate-700 dark:text-slate-200 font-medium">
                 {cropAdvice.cropType}
               </p>
             </div>
 
-            <div className="p-3 bg-white/80 dark:bg-slate-900/80 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1">
-              <span className="font-bold text-blue-600 dark:text-blue-400 flex items-center gap-1.5">
-                <CloudRain className="h-3.5 w-3.5" /> Tindakan Agronomi Lahan:
+            <div className="p-3 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 border-t-2 border-t-sky-500/75 space-y-1">
+              <span className="font-semibold text-sky-700 dark:text-sky-400 flex items-center gap-1.5">
+                <CloudRain className="h-3.5 w-3.5" /> Tindakan Agronomi Lahan
               </span>
               <p className="text-slate-700 dark:text-slate-200">
                 {cropAdvice.actionGuidance}
               </p>
             </div>
 
-            <div className="p-3 bg-white/80 dark:bg-slate-900/80 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1">
-              <span className="font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
-                <AlertTriangle className="h-3.5 w-3.5" /> Antisipasi Risiko Iklim:
+            <div className="p-3 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 border-t-2 border-t-amber-500/75 space-y-1">
+              <span className="font-semibold text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
+                <AlertTriangle className="h-3.5 w-3.5" /> Antisipasi Risiko Iklim
               </span>
               <p className="text-slate-700 dark:text-slate-200">
                 {cropAdvice.riskAlert}
@@ -352,17 +350,17 @@ export const MonsoonAgrometSection: React.FC<MonsoonAgrometSectionProps> = ({
         {/* Charts Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Daily Zonal Wind 30-Day History & 16-Day Forecast */}
-          <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 lg:col-span-2 space-y-2">
-            <div className="flex items-center justify-between">
+          <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 lg:col-span-2 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                  <Activity className="h-4 w-4 text-emerald-500" /> Deret Waktu Angin Zonal Harian (U) &amp; Indikator Musim
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                  <Activity className="h-4 w-4 text-emerald-600 dark:text-emerald-400" /> Deret Waktu Angin Zonal Harian (U) &amp; Indikator Musim
                 </h4>
-                <p className="text-[11px] text-slate-500">Histori 30 hari &amp; prakiraan 16 hari ({activeRegion.name})</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">Histori 30 hari &amp; prakiraan 16 hari ({activeRegion.name})</p>
               </div>
               <div className="flex items-center gap-1.5 text-[10px]">
-                <span className="px-2 py-0.5 rounded bg-cyan-100 text-cyan-700 font-bold">Barat (Hujan)</span>
-                <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-700 font-bold">Timur (Kemarau)</span>
+                <span className="px-2 py-0.5 rounded bg-cyan-50 text-cyan-700 border border-cyan-200 dark:bg-cyan-950/40 dark:text-cyan-300 dark:border-cyan-800 font-medium">Barat (Hujan)</span>
+                <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800 font-medium">Timur (Kemarau)</span>
               </div>
             </div>
             <div className="h-[280px] w-full">
@@ -386,27 +384,36 @@ export const MonsoonAgrometSection: React.FC<MonsoonAgrometSectionProps> = ({
 
         {/* Deep Scientific Agromet Explainer */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-          <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-1.5">
-            <div className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5 text-xs">
-              <HelpCircle className="h-4 w-4 text-emerald-500" /> Kriteria Awal Musim (Onset) BMKG
+          <div className="p-4 rounded-xl border border-slate-200 border-t-2 border-t-emerald-500 dark:border-slate-800 dark:border-t-emerald-500 bg-emerald-50/25 dark:bg-slate-900 space-y-1.5">
+            <div className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2 text-xs">
+              <span className="p-1 rounded-md bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
+                <HelpCircle className="h-3.5 w-3.5" />
+              </span>
+              Kriteria Awal Musim (Onset) BMKG
             </div>
             <p>
               Awal Musim Hujan (AMH) ditetapkan apabila jumlah curah hujan dalam satu <strong>dasarian (10 hari) ≥ 50 mm</strong> dan diikuti oleh 2 dasarian berikutnya, disertai dengan aktifnya angin baratan (U &gt; 0).
             </p>
           </div>
 
-          <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-1.5">
-            <div className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5 text-xs">
-              <Wind className="h-4 w-4 text-blue-500" /> Seruakan Dingin (Cold Surge)
+          <div className="p-4 rounded-xl border border-slate-200 border-t-2 border-t-blue-500 dark:border-slate-800 dark:border-t-blue-500 bg-blue-50/25 dark:bg-slate-900 space-y-1.5">
+            <div className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2 text-xs">
+              <span className="p-1 rounded-md bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400">
+                <Wind className="h-3.5 w-3.5" />
+              </span>
+              Seruakan Dingin (Cold Surge)
             </div>
             <p>
               Lonjakan massa udara dingin berkecepatan tinggi dari Siberia/Asia Timur yang menyeberangi Laut Cina Selatan menuju Indonesia barat, sering memicu hujan lebat berhari-hari pada puncak musim hujan (Desember–Januari).
             </p>
           </div>
 
-          <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-1.5">
-            <div className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5 text-xs">
-              <Compass className="h-4 w-4 text-indigo-500" /> Pergeseran ITCZ Ekuatorial
+          <div className="p-4 rounded-xl border border-slate-200 border-t-2 border-t-indigo-500 dark:border-slate-800 dark:border-t-indigo-500 bg-indigo-50/25 dark:bg-slate-900 space-y-1.5">
+            <div className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2 text-xs">
+              <span className="p-1 rounded-md bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
+                <Compass className="h-3.5 w-3.5" />
+              </span>
+              Pergeseran ITCZ Ekuatorial
             </div>
             <p>
               Zona Konvergensi Antar-Tropis (ITCZ) bergerak mengikuti peredaran semu matahari. Saat ITCZ berada di selatan ekuator (Desember–Februari), konveksi hujan memuncak di Jawa, Bali, NTB, dan NTT.

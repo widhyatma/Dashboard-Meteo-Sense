@@ -14,6 +14,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
   SelectContent,
@@ -351,8 +352,14 @@ export const EnsembleAgrometSection: React.FC<EnsembleAgrometSectionProps> = ({
   );
 
   return (
-    <Card className="border-none shadow-sm dark:bg-slate-900 bg-white overflow-hidden">
-      <CardHeader className="pb-3 border-b dark:border-slate-800">
+    <Card className={cn(
+      "rounded-xl border border-slate-200 border-t-2 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs overflow-hidden",
+      isAiModel ? "border-t-purple-500 dark:border-t-purple-500" : "border-t-emerald-500 dark:border-t-emerald-500"
+    )}>
+      <CardHeader className={cn(
+        "pb-3 border-b border-slate-100 dark:border-slate-800",
+        isAiModel ? "bg-purple-50/35 dark:bg-purple-950/15" : "bg-emerald-50/35 dark:bg-emerald-950/15"
+      )}>
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 flex-wrap">
@@ -426,78 +433,70 @@ export const EnsembleAgrometSection: React.FC<EnsembleAgrometSectionProps> = ({
       </CardHeader>
 
       <CardContent className="pt-4 space-y-6">
-        {/* Top Mini Summary Metric Chips (8 Metrics) */}
+        {/* Top Mini Summary Metric Chips (8 Metrics - Tinted Meteorological Strip) */}
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
-          {/* Suhu */}
-          <div className="p-2.5 rounded-xl bg-red-50/60 dark:bg-red-950/20 border border-red-100 dark:border-red-900/40">
-            <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
+          <div className="p-2.5 rounded-lg bg-orange-50/45 dark:bg-orange-950/20 border border-orange-200/70 dark:border-orange-900/40">
+            <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400 font-medium">
               <span>Suhu Udara</span>
-              <Thermometer className="h-3.5 w-3.5 text-red-500" />
+              <Thermometer className="h-3.5 w-3.5 text-orange-600 dark:text-orange-400" />
             </div>
-            <div className="text-base font-black text-red-600 dark:text-red-400 font-mono mt-1">{currentTemp}</div>
+            <div className="text-base font-semibold tabular-nums text-slate-900 dark:text-slate-100 mt-1">{currentTemp}</div>
           </div>
 
-          {/* Titik Embun */}
-          <div className="p-2.5 rounded-xl bg-teal-50/60 dark:bg-teal-950/20 border border-teal-100 dark:border-teal-900/40">
-            <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
+          <div className="p-2.5 rounded-lg bg-teal-50/45 dark:bg-teal-950/20 border border-teal-200/70 dark:border-teal-900/40">
+            <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400 font-medium">
               <span>Titik Embun</span>
-              <Droplets className="h-3.5 w-3.5 text-teal-500" />
+              <Droplets className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
             </div>
-            <div className="text-base font-black text-teal-600 dark:text-teal-400 font-mono mt-1">{currentDew}</div>
+            <div className="text-base font-semibold tabular-nums text-slate-900 dark:text-slate-100 mt-1">{currentDew}</div>
           </div>
 
-          {/* Tekanan */}
-          <div className="p-2.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-100 dark:border-indigo-900/40">
-            <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
+          <div className="p-2.5 rounded-lg bg-indigo-50/45 dark:bg-indigo-950/20 border border-indigo-200/70 dark:border-indigo-900/40">
+            <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400 font-medium">
               <span>Tekanan</span>
-              <Gauge className="h-3.5 w-3.5 text-indigo-500" />
+              <Gauge className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
             </div>
-            <div className="text-base font-black text-indigo-600 dark:text-indigo-400 font-mono mt-1">{currentPress}</div>
+            <div className="text-base font-semibold tabular-nums text-slate-900 dark:text-slate-100 mt-1">{currentPress}</div>
           </div>
 
-          {/* Hujan 7 Hari */}
-          <div className="p-2.5 rounded-xl bg-cyan-50/60 dark:bg-cyan-950/20 border border-cyan-100 dark:border-cyan-900/40">
-            <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
+          <div className="p-2.5 rounded-lg bg-cyan-50/45 dark:bg-cyan-950/20 border border-cyan-200/70 dark:border-cyan-900/40">
+            <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400 font-medium">
               <span>Hujan 7h</span>
-              <CloudRain className="h-3.5 w-3.5 text-cyan-500" />
+              <CloudRain className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
             </div>
-            <div className="text-base font-black text-cyan-600 dark:text-cyan-400 font-mono mt-1">{currentPrecip7d}</div>
+            <div className="text-base font-semibold tabular-nums text-slate-900 dark:text-slate-100 mt-1">{currentPrecip7d}</div>
           </div>
 
-          {/* Kelembapan */}
-          <div className="p-2.5 rounded-xl bg-blue-50/60 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/40">
-            <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
+          <div className="p-2.5 rounded-lg bg-blue-50/45 dark:bg-blue-950/20 border border-blue-200/70 dark:border-blue-900/40">
+            <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400 font-medium">
               <span>Kelembapan</span>
-              <Waves className="h-3.5 w-3.5 text-blue-500" />
+              <Waves className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
             </div>
-            <div className="text-base font-black text-blue-600 dark:text-blue-400 font-mono mt-1">{currentRh}</div>
+            <div className="text-base font-semibold tabular-nums text-slate-900 dark:text-slate-100 mt-1">{currentRh}</div>
           </div>
 
-          {/* Angin */}
-          <div className="p-2.5 rounded-xl bg-purple-50/60 dark:bg-purple-950/20 border border-purple-100 dark:border-purple-900/40">
-            <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
+          <div className="p-2.5 rounded-lg bg-violet-50/45 dark:bg-violet-950/20 border border-violet-200/70 dark:border-violet-900/40">
+            <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400 font-medium">
               <span>Angin 10m</span>
-              <Wind className="h-3.5 w-3.5 text-purple-500" />
+              <Wind className="h-3.5 w-3.5 text-violet-600 dark:text-violet-400" />
             </div>
-            <div className="text-base font-black text-purple-600 dark:text-purple-400 font-mono mt-1">{currentWind}</div>
+            <div className="text-base font-semibold tabular-nums text-slate-900 dark:text-slate-100 mt-1">{currentWind}</div>
           </div>
 
-          {/* Tutupan Awan */}
-          <div className="p-2.5 rounded-xl bg-slate-100/70 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60">
-            <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
+          <div className="p-2.5 rounded-lg bg-sky-50/45 dark:bg-sky-950/20 border border-sky-200/70 dark:border-sky-900/40">
+            <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400 font-medium">
               <span>Awan</span>
-              <Cloud className="h-3.5 w-3.5 text-slate-500" />
+              <Cloud className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
             </div>
-            <div className="text-base font-black text-slate-700 dark:text-slate-200 font-mono mt-1">{currentCloud}</div>
+            <div className="text-base font-semibold tabular-nums text-slate-900 dark:text-slate-100 mt-1">{currentCloud}</div>
           </div>
 
-          {/* ET0 */}
-          <div className="p-2.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/40">
-            <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
+          <div className="p-2.5 rounded-lg bg-emerald-50/45 dark:bg-emerald-950/20 border border-emerald-200/70 dark:border-emerald-900/40">
+            <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400 font-medium">
               <span>ET0 7h</span>
-              <Sprout className="h-3.5 w-3.5 text-emerald-500" />
+              <Sprout className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
             </div>
-            <div className="text-base font-black text-emerald-600 dark:text-emerald-400 font-mono mt-1">{currentEt07d}</div>
+            <div className="text-base font-semibold tabular-nums text-slate-900 dark:text-slate-100 mt-1">{currentEt07d}</div>
           </div>
         </div>
 
@@ -534,10 +533,7 @@ export const EnsembleAgrometSection: React.FC<EnsembleAgrometSectionProps> = ({
           </TabsList>
 
           {isLoading ? (
-            <div className="h-[360px] flex flex-col items-center justify-center space-y-2">
-              <RefreshCw className="h-8 w-8 animate-spin text-emerald-500" />
-              <p className="text-xs text-slate-500">Memuat simulasi ensemble model {currentModelMeta.label}...</p>
-            </div>
+            <Skeleton className="h-[360px] w-full rounded-xl" />
           ) : error ? (
             <div className="h-[360px] flex items-center justify-center text-red-600 text-sm">
               Gagal memuat data ensemble. Silakan periksa koneksi atau klik segarkan.

@@ -39,8 +39,16 @@ function DeviceCard({ device, onEdit, onDelete, onGenerateToken }: {
   const isOnline = device.TelemetryStatus === "online"
 
   return (
-    <Card className="flex flex-col justify-between rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors">
-      <CardHeader className="pb-3 border-b border-slate-100 dark:border-slate-800/80">
+    <Card className={`flex flex-col justify-between rounded-xl border border-slate-200 border-t-2 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors overflow-hidden ${
+      isOnline
+        ? "border-t-emerald-500 dark:border-t-emerald-500"
+        : "border-t-rose-500 dark:border-t-rose-500"
+    }`}>
+      <CardHeader className={`pb-3 border-b border-slate-100 dark:border-slate-800/80 ${
+        isOnline
+          ? "bg-emerald-50/35 dark:bg-emerald-950/15"
+          : "bg-rose-50/35 dark:bg-rose-950/15"
+      }`}>
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <Link
@@ -48,9 +56,9 @@ function DeviceCard({ device, onEdit, onDelete, onGenerateToken }: {
               className="group inline-flex items-center gap-1 text-base font-semibold text-slate-900 dark:text-slate-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
             >
               <span className="truncate">{device.name}</span>
-              <ChevronRight className="h-4 w-4 text-slate-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
+              <ChevronRight className="h-4 w-4 text-slate-400 group-hover:text-blue-500 group-hover:translate-x-0.5 transition-all shrink-0" />
             </Link>
-            <div className="mt-0.5 font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate">
+            <div className="mt-1 inline-flex items-center rounded bg-white/80 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 px-1.5 py-0.5 font-mono text-[11px] text-slate-600 dark:text-slate-300 truncate">
               ID: {device.id}
             </div>
           </div>
@@ -70,38 +78,45 @@ function DeviceCard({ device, onEdit, onDelete, onGenerateToken }: {
       </CardHeader>
 
       <CardContent className="pt-4 space-y-4">
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
-          <div className="col-span-2 min-w-0">
-            <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1">
-              <MapPin className="h-3 w-3 shrink-0 text-slate-400" /> Lokasi Stasiun
-            </dt>
-            <dd className="mt-0.5 font-medium text-slate-800 dark:text-slate-200 truncate" title={device.location}>
-              {device.location || "—"}
-            </dd>
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-3 text-xs">
+          <div className="col-span-2 min-w-0 flex items-start gap-2.5">
+            <span className="p-1.5 rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400 shrink-0 mt-0.5">
+              <MapPin className="h-3.5 w-3.5" />
+            </span>
+            <div className="min-w-0">
+              <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Lokasi Stasiun</dt>
+              <dd className="mt-0.5 font-medium text-slate-800 dark:text-slate-200 truncate" title={device.location}>
+                {device.location || "—"}
+              </dd>
+            </div>
           </div>
 
-          <div className="min-w-0">
-            <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Koordinat</dt>
-            <dd className="mt-0.5 font-mono tabular-nums text-slate-800 dark:text-slate-200">
+          <div className="min-w-0 rounded-lg bg-sky-50/50 dark:bg-sky-950/20 border border-sky-100 dark:border-sky-900/40 px-2.5 py-2">
+            <dt className="text-[11px] font-medium text-sky-700 dark:text-sky-400">Koordinat</dt>
+            <dd className="mt-0.5 font-mono tabular-nums text-slate-800 dark:text-slate-200 truncate">
               {device.coordinates.lat.toFixed(4)}, {device.coordinates.lng.toFixed(4)}
             </dd>
           </div>
 
-          <div className="min-w-0">
-            <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1">
-              <Calendar className="h-3 w-3 shrink-0 text-slate-400" /> Registrasi
+          <div className="min-w-0 rounded-lg bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-100 dark:border-indigo-900/40 px-2.5 py-2">
+            <dt className="text-[11px] font-medium text-indigo-700 dark:text-indigo-400 flex items-center gap-1">
+              <Calendar className="h-3 w-3 shrink-0" /> Registrasi
             </dt>
             <dd className="mt-0.5 tabular-nums text-slate-800 dark:text-slate-200 truncate">
               {device.registrationDate || "—"}
             </dd>
           </div>
 
-          <div className="col-span-2 flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800/80">
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
-              <ShieldCheck className="h-3.5 w-3.5 text-slate-400" /> Autentikasi API
+          <div className={`col-span-2 flex items-center justify-between px-2.5 py-2 rounded-lg border ${
+            device.authToken
+              ? "bg-emerald-50/50 border-emerald-200/70 dark:bg-emerald-950/20 dark:border-emerald-900/50"
+              : "bg-amber-50/50 border-amber-200/70 dark:bg-amber-950/20 dark:border-amber-900/50"
+          }`}>
+            <span className="text-[11px] text-slate-600 dark:text-slate-300 flex items-center gap-1.5 font-medium">
+              <ShieldCheck className={`h-3.5 w-3.5 ${device.authToken ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`} /> Autentikasi API
             </span>
             <span
-              className={`text-[11px] font-medium ${
+              className={`text-[11px] font-semibold ${
                 device.authToken ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"
               }`}
             >
@@ -111,17 +126,22 @@ function DeviceCard({ device, onEdit, onDelete, onGenerateToken }: {
         </dl>
 
         <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-          <Button variant="outline" size="sm" asChild className="h-8 text-xs font-medium">
+          <Button
+            variant="outline"
+            size="sm"
+            asChild
+            className="h-8 text-xs font-medium border-blue-200 bg-blue-50/70 text-blue-700 hover:bg-blue-100 hover:text-blue-800 dark:border-blue-900/70 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-900/50"
+          >
             <Link href={`/dashboard/perangkat/${device.id}`}>Detail</Link>
           </Button>
           <div className="flex items-center gap-1.5">
             <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => onEdit(device)}>
-              <Edit className="h-3 w-3 mr-1" /> Edit
+              <Edit className="h-3 w-3 mr-1 text-slate-500 dark:text-slate-400" /> Edit
             </Button>
             <Button
               variant="outline"
               size="sm"
-              className="h-8 text-xs"
+              className="h-8 text-xs border-amber-200/80 text-amber-800 hover:bg-amber-50 dark:border-amber-900/60 dark:text-amber-300 dark:hover:bg-amber-950/40"
               onClick={() => onGenerateToken(device.authToken ? device.id : "")}
             >
               <Key className="h-3 w-3 mr-1" /> Token

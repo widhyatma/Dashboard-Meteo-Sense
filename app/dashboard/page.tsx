@@ -457,12 +457,14 @@ export default function DashboardPage() {
 
       {/* Stats Overview */}
       <div className="grid gap-4 md:grid-cols-3">
-        <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
+        <Card className="rounded-xl border border-slate-200 border-t-2 border-t-blue-500 dark:border-slate-800 dark:border-t-blue-500 bg-gradient-to-b from-blue-50/40 to-white dark:from-blue-950/15 dark:to-slate-900 shadow-2xs">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
               Total Perangkat
             </CardTitle>
-            <RadioIcon className="h-4 w-4 text-slate-400" />
+            <span className="p-1.5 rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400">
+              <RadioIcon className="h-4 w-4" />
+            </span>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
@@ -478,12 +480,22 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
 
-        <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
+        <Card className={`rounded-xl border border-slate-200 border-t-2 dark:border-slate-800 bg-gradient-to-b shadow-2xs ${
+          activeWarningsCount === 0
+            ? "border-t-emerald-500 dark:border-t-emerald-500 from-emerald-50/40 to-white dark:from-emerald-950/15 dark:to-slate-900"
+            : "border-t-amber-500 dark:border-t-amber-500 from-amber-50/40 to-white dark:from-amber-950/15 dark:to-slate-900"
+        }`}>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
               Kesehatan Jaringan
             </CardTitle>
-            <WifiIcon className="h-4 w-4 text-slate-400" />
+            <span className={`p-1.5 rounded-lg ${
+              activeWarningsCount === 0
+                ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400"
+                : "bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400"
+            }`}>
+              <WifiIcon className="h-4 w-4" />
+            </span>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
@@ -503,11 +515,11 @@ export default function DashboardPage() {
         </Card>
 
         <Card
-          className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs"
+          className="rounded-xl border border-slate-200 border-t-2 border-t-indigo-500 dark:border-slate-800 dark:border-t-indigo-500 bg-gradient-to-b from-indigo-50/40 to-white dark:from-indigo-950/15 dark:to-slate-900 shadow-2xs"
           aria-label={currentTime ? `Waktu sistem ${activeTimeStr} ${timeZoneMode}` : "Waktu sistem"}
         >
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
               Waktu Sistem
             </CardTitle>
             <div className="flex items-center gap-2">
@@ -522,7 +534,7 @@ export default function DashboardPage() {
                   title="Waktu Indonesia Barat (UTC+7)"
                   className={`rounded px-1.5 py-0.5 transition-colors ${
                     timeZoneMode === "WIB"
-                      ? "bg-white text-slate-900 shadow-2xs dark:bg-slate-900 dark:text-slate-100"
+                      ? "bg-white text-blue-700 shadow-2xs dark:bg-slate-900 dark:text-blue-400"
                       : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
                   }`}
                 >
@@ -534,14 +546,16 @@ export default function DashboardPage() {
                   title="Coordinated Universal Time (Sinoptik WMO)"
                   className={`rounded px-1.5 py-0.5 transition-colors ${
                     timeZoneMode === "UTC"
-                      ? "bg-white text-slate-900 shadow-2xs dark:bg-slate-900 dark:text-slate-100"
+                      ? "bg-white text-blue-700 shadow-2xs dark:bg-slate-900 dark:text-blue-400"
                       : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
                   }`}
                 >
                   UTC
                 </button>
               </div>
-              <ClockIcon className="h-4 w-4 text-slate-400 shrink-0" aria-hidden="true" />
+              <span className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400 shrink-0" aria-hidden="true">
+                <ClockIcon className="h-4 w-4" />
+              </span>
             </div>
           </CardHeader>
           <CardContent>
@@ -563,10 +577,12 @@ export default function DashboardPage() {
       {/* Device Status Grid */}
       <div className="grid gap-6 md:grid-cols-2">
         {/* Active Devices */}
-        <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
-          <CardHeader className="pb-3 border-b border-slate-100 dark:border-slate-800">
-            <CardTitle className="flex items-center text-base font-semibold text-slate-900 dark:text-slate-100">
-              <WifiIcon className="h-4 w-4 mr-2 text-emerald-600 dark:text-emerald-400" />
+        <Card className="rounded-xl border border-slate-200 border-t-2 border-t-emerald-500 dark:border-slate-800 dark:border-t-emerald-500 bg-white dark:bg-slate-900 shadow-2xs overflow-hidden">
+          <CardHeader className="pb-3 bg-emerald-50/35 dark:bg-emerald-950/15 border-b border-slate-100 dark:border-slate-800">
+            <CardTitle className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-slate-100">
+              <span className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
+                <WifiIcon className="h-4 w-4" />
+              </span>
               Perangkat Aktif
             </CardTitle>
             <CardDescription className="text-xs text-slate-500 dark:text-slate-400">
@@ -584,7 +600,7 @@ export default function DashboardPage() {
                   <div
                     key={device.id}
                     onClick={() => router.push(`/dashboard/perangkat/${device.id}`)}
-                    className="flex items-center justify-between gap-3 p-3 rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 cursor-pointer hover:border-slate-300 dark:hover:border-slate-700 transition-colors group"
+                    className="flex items-center justify-between gap-3 p-3 rounded-lg border border-emerald-200/70 dark:border-emerald-900/40 bg-emerald-50/30 dark:bg-emerald-950/15 cursor-pointer hover:border-emerald-300 dark:hover:border-emerald-800 transition-colors group"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
@@ -599,22 +615,22 @@ export default function DashboardPage() {
                     </div>
                     <div className="flex items-center gap-4 shrink-0 tabular-nums">
                       <div className="text-right hidden sm:block">
-                        <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        <div className="text-sm font-semibold text-orange-700 dark:text-orange-300">
                           {device.latestData?.temperature != null ? `${device.latestData.temperature.toFixed(1)}°C` : "—"}
                         </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        <div className="text-[11px] text-sky-600 dark:text-sky-400">
                           RH {device.latestData?.humidity != null ? `${device.latestData.humidity.toFixed(0)}%` : "—"}
                         </div>
                       </div>
                       <div className="text-right hidden md:block">
-                        <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        <div className="text-sm font-semibold text-cyan-700 dark:text-cyan-300">
                           {device.latestData?.rainfall != null ? `${device.latestData.rainfall.toFixed(1)} mm` : "—"}
                         </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        <div className="text-[11px] text-emerald-600 dark:text-emerald-400">
                           {device.latestData?.volt != null ? `${device.latestData.volt.toFixed(2)} V` : "—"}
                         </div>
                       </div>
-                      <ChevronRight className="h-4 w-4 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+                      <ChevronRight className="h-4 w-4 text-slate-400 group-hover:text-blue-500 group-hover:translate-x-0.5 transition-all" />
                     </div>
                   </div>
                 ))
@@ -623,10 +639,12 @@ export default function DashboardPage() {
         </Card>
 
         {/* Recent Alerts */}
-        <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
-          <CardHeader className="pb-3 border-b border-slate-100 dark:border-slate-800">
-            <CardTitle className="flex items-center text-base font-semibold text-slate-900 dark:text-slate-100">
-              <AlertTriangleIcon className="h-4 w-4 mr-2 text-rose-600 dark:text-rose-400" />
+        <Card className="rounded-xl border border-slate-200 border-t-2 border-t-rose-500 dark:border-slate-800 dark:border-t-rose-500 bg-white dark:bg-slate-900 shadow-2xs overflow-hidden">
+          <CardHeader className="pb-3 bg-rose-50/30 dark:bg-rose-950/15 border-b border-slate-100 dark:border-slate-800">
+            <CardTitle className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-slate-100">
+              <span className="p-1.5 rounded-lg bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400">
+                <AlertTriangleIcon className="h-4 w-4" />
+              </span>
               Peringatan Terbaru
             </CardTitle>
             <CardDescription className="text-xs text-slate-500 dark:text-slate-400">
@@ -825,10 +843,12 @@ export default function DashboardPage() {
       </div>
 
       {/* Device Performance Summary */}
-      <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
-        <CardHeader className="pb-3 border-b border-slate-100 dark:border-slate-800">
-          <CardTitle className="flex items-center text-base font-semibold text-slate-900 dark:text-slate-100">
-            <GaugeIcon className="h-4 w-4 mr-2 text-blue-600 dark:text-blue-400" />
+      <Card className="rounded-xl border border-slate-200 border-t-2 border-t-blue-500 dark:border-slate-800 dark:border-t-blue-500 bg-white dark:bg-slate-900 shadow-2xs overflow-hidden">
+        <CardHeader className="pb-3 bg-blue-50/35 dark:bg-blue-950/15 border-b border-slate-100 dark:border-slate-800">
+          <CardTitle className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-slate-100">
+            <span className="p-1.5 rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400">
+              <GaugeIcon className="h-4 w-4" />
+            </span>
             Status Perangkat
           </CardTitle>
           <CardDescription className="text-xs text-slate-500 dark:text-slate-400">
@@ -846,13 +866,17 @@ export default function DashboardPage() {
                 <div
                   key={device.id}
                   onClick={() => router.push(`/dashboard/perangkat/${device.id}`)}
-                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30 p-4 cursor-pointer hover:border-slate-300 dark:hover:border-slate-700 transition-colors group"
+                  className={`rounded-xl border border-slate-200 border-t-2 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-4 cursor-pointer hover:border-slate-300 dark:hover:border-slate-700 transition-colors group ${
+                    isOnline
+                      ? "border-t-emerald-500 dark:border-t-emerald-500"
+                      : "border-t-rose-500 dark:border-t-rose-500"
+                  }`}
                 >
                   <div className="flex items-start justify-between gap-2 mb-3">
                     <div className="min-w-0">
                       <h4 className="font-semibold text-sm text-slate-900 dark:text-slate-100 truncate flex items-center gap-1 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
                         <span className="truncate">{device.name}</span>
-                        <ChevronRight className="h-3.5 w-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
+                        <ChevronRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-blue-500 group-hover:translate-x-0.5 transition-all shrink-0" />
                       </h4>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
                         {device.location}
@@ -872,22 +896,22 @@ export default function DashboardPage() {
                   </div>
 
                   {/* Primary Meteorological Readings */}
-                  <div className="grid grid-cols-3 gap-2 py-2.5 border-y border-slate-200/70 dark:border-slate-800 tabular-nums">
-                    <div>
-                      <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400">Suhu</div>
-                      <div className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                  <div className="grid grid-cols-3 gap-2 py-2 border-y border-slate-100 dark:border-slate-800 tabular-nums">
+                    <div className="rounded-lg bg-orange-50/70 dark:bg-orange-950/20 px-2 py-1.5">
+                      <div className="text-[10px] font-medium text-orange-700/80 dark:text-orange-300/80">Suhu</div>
+                      <div className="text-sm font-bold text-orange-700 dark:text-orange-300 mt-0.5">
                         {device.latestData?.temperature != null ? `${device.latestData.temperature.toFixed(1)}°C` : "—"}
                       </div>
                     </div>
-                    <div>
-                      <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400">Kelembapan</div>
-                      <div className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                    <div className="rounded-lg bg-sky-50/70 dark:bg-sky-950/20 px-2 py-1.5">
+                      <div className="text-[10px] font-medium text-sky-700/80 dark:text-sky-300/80">Kelembapan</div>
+                      <div className="text-sm font-bold text-sky-700 dark:text-sky-300 mt-0.5">
                         {device.latestData?.humidity != null ? `${device.latestData.humidity.toFixed(1)}%` : "—"}
                       </div>
                     </div>
-                    <div>
-                      <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400">Hujan</div>
-                      <div className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                    <div className="rounded-lg bg-cyan-50/70 dark:bg-cyan-950/20 px-2 py-1.5">
+                      <div className="text-[10px] font-medium text-cyan-700/80 dark:text-cyan-300/80">Hujan</div>
+                      <div className="text-sm font-bold text-cyan-700 dark:text-cyan-300 mt-0.5">
                         {device.latestData?.rainfall != null ? `${device.latestData.rainfall.toFixed(1)} mm` : "—"}
                       </div>
                     </div>
