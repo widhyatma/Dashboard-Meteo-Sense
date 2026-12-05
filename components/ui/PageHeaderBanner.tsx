@@ -1,8 +1,8 @@
 // components/ui/PageHeaderBanner.tsx
 "use client";
 
-import React from "react";
-import { LucideIcon, Sparkles } from "lucide-react";
+import React, { useRef } from "react";
+import { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface PageHeaderBannerProps {
@@ -17,51 +17,65 @@ export interface PageHeaderBannerProps {
 
 const GRADIENT_THEMES = {
   indigo: {
-    container: "bg-gradient-to-r from-indigo-950 via-slate-900 to-slate-950 border-indigo-800/40",
+    container: "bg-gradient-to-br from-indigo-950 via-slate-900 to-slate-950 border-indigo-500/25",
     glow: "bg-indigo-500/20",
-    badge: "bg-indigo-500/20 text-indigo-300 border-indigo-400/30",
-    icon: "text-indigo-400",
-    bottomBorder: "border-indigo-900/30",
+    spotlight: "rgba(99, 102, 241, 0.22)",
+    topHighlight: "via-indigo-400/50",
+    badge: "bg-indigo-500/15 text-indigo-300 border-indigo-400/30 group-hover:border-indigo-400/60 group-hover:bg-indigo-500/25",
+    icon: "text-indigo-300",
+    bottomBorder: "border-indigo-500/15",
   },
   teal: {
-    container: "bg-gradient-to-r from-teal-950 via-slate-900 to-slate-950 border-teal-800/40",
+    container: "bg-gradient-to-br from-teal-950 via-slate-900 to-slate-950 border-teal-500/25",
     glow: "bg-teal-500/20",
-    badge: "bg-teal-500/20 text-teal-300 border-teal-400/30",
-    icon: "text-teal-400",
-    bottomBorder: "border-teal-900/30",
+    spotlight: "rgba(20, 184, 166, 0.22)",
+    topHighlight: "via-teal-400/50",
+    badge: "bg-teal-500/15 text-teal-300 border-teal-400/30 group-hover:border-teal-400/60 group-hover:bg-teal-500/25",
+    icon: "text-teal-300",
+    bottomBorder: "border-teal-500/15",
   },
   sky: {
-    container: "bg-gradient-to-r from-sky-950 via-slate-900 to-slate-950 border-sky-800/40",
+    container: "bg-gradient-to-br from-sky-950 via-slate-900 to-slate-950 border-sky-500/25",
     glow: "bg-sky-500/20",
-    badge: "bg-sky-500/20 text-sky-300 border-sky-400/30",
-    icon: "text-sky-400",
-    bottomBorder: "border-sky-900/30",
+    spotlight: "rgba(14, 165, 233, 0.22)",
+    topHighlight: "via-sky-400/50",
+    badge: "bg-sky-500/15 text-sky-300 border-sky-400/30 group-hover:border-sky-400/60 group-hover:bg-sky-500/25",
+    icon: "text-sky-300",
+    bottomBorder: "border-sky-500/15",
   },
   purple: {
-    container: "bg-gradient-to-r from-purple-950 via-slate-900 to-slate-950 border-purple-800/40",
+    container: "bg-gradient-to-br from-purple-950 via-slate-900 to-slate-950 border-purple-500/25",
     glow: "bg-purple-500/20",
-    badge: "bg-purple-500/20 text-purple-300 border-purple-400/30",
-    icon: "text-purple-400",
-    bottomBorder: "border-purple-900/30",
+    spotlight: "rgba(168, 85, 247, 0.22)",
+    topHighlight: "via-purple-400/50",
+    badge: "bg-purple-500/15 text-purple-300 border-purple-400/30 group-hover:border-purple-400/60 group-hover:bg-purple-500/25",
+    icon: "text-purple-300",
+    bottomBorder: "border-purple-500/15",
   },
   emerald: {
-    container: "bg-gradient-to-r from-emerald-950 via-slate-900 to-slate-950 border-emerald-800/40",
+    container: "bg-gradient-to-br from-emerald-950 via-slate-900 to-slate-950 border-emerald-500/25",
     glow: "bg-emerald-500/20",
-    badge: "bg-emerald-500/20 text-emerald-300 border-emerald-400/30",
-    icon: "text-emerald-400",
-    bottomBorder: "border-emerald-900/30",
+    spotlight: "rgba(16, 185, 129, 0.22)",
+    topHighlight: "via-emerald-400/50",
+    badge: "bg-emerald-500/15 text-emerald-300 border-emerald-400/30 group-hover:border-emerald-400/60 group-hover:bg-emerald-500/25",
+    icon: "text-emerald-300",
+    bottomBorder: "border-emerald-500/15",
   },
   blue: {
-    container: "bg-gradient-to-r from-blue-950 via-slate-900 to-slate-950 border-blue-800/40",
+    container: "bg-gradient-to-br from-blue-950 via-slate-900 to-slate-950 border-blue-500/25",
     glow: "bg-blue-500/20",
-    badge: "bg-blue-500/20 text-blue-300 border-blue-400/30",
-    icon: "text-blue-400",
-    bottomBorder: "border-blue-900/30",
+    spotlight: "rgba(59, 130, 246, 0.22)",
+    topHighlight: "via-blue-400/50",
+    badge: "bg-blue-500/15 text-blue-300 border-blue-400/30 group-hover:border-blue-400/60 group-hover:bg-blue-500/25",
+    icon: "text-blue-300",
+    bottomBorder: "border-blue-500/15",
   },
   slate: {
-    container: "bg-gradient-to-r from-slate-900 via-slate-900 to-slate-950 border-slate-800",
-    glow: "bg-slate-500/10",
-    badge: "bg-slate-700/50 text-slate-300 border-slate-600/40",
+    container: "bg-gradient-to-br from-slate-900 via-slate-900 to-slate-950 border-slate-700/60",
+    glow: "bg-slate-400/10",
+    spotlight: "rgba(148, 163, 184, 0.16)",
+    topHighlight: "via-slate-400/40",
+    badge: "bg-slate-800/80 text-slate-200 border-slate-600/50 group-hover:border-slate-500",
     icon: "text-slate-300",
     bottomBorder: "border-slate-800",
   },
@@ -76,52 +90,129 @@ export const PageHeaderBanner: React.FC<PageHeaderBannerProps> = ({
   children,
   className,
 }) => {
+  const containerRef = useRef<HTMLDivElement>(null);
   const theme = GRADIENT_THEMES[gradient] || GRADIENT_THEMES.indigo;
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    el.style.setProperty("--mouse-x", `${e.clientX - rect.left}px`);
+    el.style.setProperty("--mouse-y", `${e.clientY - rect.top}px`);
+  };
 
   return (
     <div
+      ref={containerRef}
+      onMouseMove={handleMouseMove}
+      style={{ "--spotlight": theme.spotlight } as React.CSSProperties}
       className={cn(
-        "rounded-2xl shadow-md border overflow-hidden relative mb-6 text-white transition-all",
+        "group relative mb-6 overflow-hidden rounded-2xl border text-white shadow-lg ring-1 ring-inset ring-white/10 transition-colors",
         theme.container,
         className
       )}
     >
-      {/* Background Ambient Glow */}
+      {/* Top Specular Edge Highlight */}
       <div
+        aria-hidden="true"
         className={cn(
-          "absolute top-0 right-0 w-72 h-72 rounded-full blur-3xl pointer-events-none",
+          "pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent to-transparent",
+          theme.topHighlight
+        )}
+      />
+
+      {/* Interactive Cursor Spotlight */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+        style={{
+          background:
+            "radial-gradient(420px circle at var(--mouse-x, 80%) var(--mouse-y, 20%), var(--spotlight), transparent 65%)",
+        }}
+      />
+
+      {/* Ambient Glow */}
+      <div
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute -top-20 -right-16 h-64 w-64 rounded-full blur-3xl transition-transform duration-500 group-hover:scale-110",
           theme.glow
         )}
       />
 
-      {/* Main Banner Header Content (Compact padding: p-4 sm:p-5) */}
-      <div className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
-        <div className="space-y-1.5 min-w-0">
-          <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight flex items-center gap-2.5 text-white leading-tight">
-            {MainIcon && <MainIcon className={cn("h-6 w-6 shrink-0", theme.icon)} />}
-            <span className="truncate">{title}</span>
-          </h1>
+      {/* Subtle Technical Grid Mask */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-[0.07]"
+        style={{
+          backgroundImage:
+            "linear-gradient(to right, rgba(255,255,255,0.6) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.6) 1px, transparent 1px)",
+          backgroundSize: "32px 32px",
+          maskImage: "radial-gradient(ellipse at 85% 20%, black 15%, transparent 75%)",
+          WebkitMaskImage: "radial-gradient(ellipse at 85% 20%, black 15%, transparent 75%)",
+        }}
+      />
 
-          {subtitle && (
-            <div className="text-xs sm:text-sm text-slate-300 font-normal leading-relaxed max-w-3xl">
-              {subtitle}
+      {/* Subtle Noise Grain (mengurangi color banding pada gradasi gelap) */}
+      <svg
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.035] mix-blend-overlay"
+      >
+        <filter id="banner-noise">
+          <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3" stitchTiles="stitch" />
+        </filter>
+        <rect width="100%" height="100%" filter="url(#banner-noise)" />
+      </svg>
+
+      {/* Subtle Watermark Icon */}
+      {MainIcon && (
+        <MainIcon
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-5 -bottom-7 h-36 w-36 -rotate-12 text-white/[0.04] transition-transform duration-500 group-hover:-rotate-6 group-hover:scale-105"
+          strokeWidth={1.2}
+        />
+      )}
+
+      {/* Main Content */}
+      <div className="relative z-10 flex flex-col justify-between gap-4 p-4 sm:p-5 md:flex-row md:items-center">
+        <div className="flex min-w-0 items-start gap-3.5">
+          {MainIcon && (
+            <div
+              className={cn(
+                "mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border shadow-inner backdrop-blur-sm transition-all duration-300 group-hover:scale-105",
+                theme.badge
+              )}
+            >
+              <MainIcon className={cn("h-5 w-5", theme.icon)} />
             </div>
           )}
+
+          <div className="min-w-0 space-y-1">
+            <h1 className="truncate text-xl font-extrabold leading-tight tracking-tight text-white sm:text-2xl">
+              {title}
+            </h1>
+
+            {subtitle && (
+              <div className="max-w-3xl text-xs font-normal leading-relaxed text-slate-300/90 sm:text-sm">
+                {subtitle}
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Action Elements / Status Badges at Right */}
+        {/* Actions */}
         {actions && (
-          <div className="flex flex-wrap items-center gap-2 self-start md:self-auto shrink-0 z-10">
+          <div className="z-10 flex shrink-0 flex-wrap items-center gap-2 self-start md:self-auto">
             {actions}
           </div>
         )}
       </div>
 
-      {/* Optional Child Elements (e.g. Navigation Tabs or Quick Filter Bar) */}
+      {/* Optional Footer Bar (Tabs / Filter) */}
       {children && (
         <div
           className={cn(
-            "px-4 sm:px-5 py-2.5 bg-slate-950/40 border-t relative z-10",
+            "relative z-10 border-t bg-slate-950/45 px-4 py-2.5 backdrop-blur-md sm:px-5",
             theme.bottomBorder
           )}
         >
