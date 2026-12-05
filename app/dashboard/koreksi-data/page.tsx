@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useCallback } from "react";
+import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { useTheme } from "next-themes";
 import {
   Wrench,
@@ -109,13 +109,24 @@ export default function KoreksiDataPage() {
     },
   });
 
-  // Sync temp states with engine states
-  if (tempMethod !== engine.correctionMethod) setTempMethod(engine.correctionMethod);
-  if (tempSubMethod !== engine.interpolationSubMethod)
-    setTempSubMethod(engine.interpolationSubMethod);
-  if (tempSolarThreshold !== engine.solarThreshold) setTempSolarThreshold(engine.solarThreshold);
-  if (tempEnableSolarAnomalyCheck !== engine.enableSolarAnomalyCheck)
-    setTempEnableSolarAnomalyCheck(engine.enableSolarAnomalyCheck);
+  // Sync temp states with engine states via useEffect (avoid setState during render)
+  useEffect(() => {
+    if (tempMethod !== engine.correctionMethod) setTempMethod(engine.correctionMethod);
+    if (tempSubMethod !== engine.interpolationSubMethod) setTempSubMethod(engine.interpolationSubMethod);
+    if (tempSolarThreshold !== engine.solarThreshold) setTempSolarThreshold(engine.solarThreshold);
+    if (tempEnableSolarAnomalyCheck !== engine.enableSolarAnomalyCheck) {
+      setTempEnableSolarAnomalyCheck(engine.enableSolarAnomalyCheck);
+    }
+  }, [
+    engine.correctionMethod,
+    engine.interpolationSubMethod,
+    engine.solarThreshold,
+    engine.enableSolarAnomalyCheck,
+    tempMethod,
+    tempSubMethod,
+    tempSolarThreshold,
+    tempEnableSolarAnomalyCheck,
+  ]);
 
   // 4. Universal Gap Imputation Hook (1440/day continuous grid & synthetic node payloads)
   const imputation = useGapImputation({

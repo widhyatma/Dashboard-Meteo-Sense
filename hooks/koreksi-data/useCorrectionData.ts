@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { Device, fetchAllDevices } from "@/lib/FetchingDevice";
 import { filterPhysicalDevices } from "@/lib/nodeRole";
 import { resolveActiveSensorId } from "@/lib/activeSensorStorage";
@@ -749,14 +749,24 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
     ]
   );
 
-  // Auto load when sensorId changes
+  const handleFetchDataRef = useRef(handleFetchData);
+  const loadAuditTrailRef = useRef(loadAuditTrail);
+  const loadCalibrationStatusRef = useRef(loadCalibrationStatus);
+
+  useEffect(() => {
+    handleFetchDataRef.current = handleFetchData;
+    loadAuditTrailRef.current = loadAuditTrail;
+    loadCalibrationStatusRef.current = loadCalibrationStatus;
+  }, [handleFetchData, loadAuditTrail, loadCalibrationStatus]);
+
+  // Auto load ONLY when sensorId changes (prevents infinite loop when loadedContext updates)
   useEffect(() => {
     if (sensorId) {
-      handleFetchData();
-      loadAuditTrail(sensorId);
-      loadCalibrationStatus(sensorId);
+      handleFetchDataRef.current();
+      loadAuditTrailRef.current(sensorId);
+      loadCalibrationStatusRef.current(sensorId);
     }
-  }, [sensorId, handleFetchData, loadAuditTrail, loadCalibrationStatus]);
+  }, [sensorId]);
 
   // Active Reference Label
   const activeRefLabel = useMemo(() => {
