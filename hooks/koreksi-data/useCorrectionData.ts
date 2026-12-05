@@ -414,33 +414,44 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
     ]
   );
 
-  // Baseline Night Offset
-  const baselineNightOffset = useMemo(() => {
-    if (rawRecords.length === 0) return 0;
-    const nightDiffs: number[] = [];
+  // Baseline Night Offset (per variable key)
+  const getBaselineNightOffset = useCallback(
+    (varKey: string): number => {
+      if (rawRecords.length === 0) return 0;
+      const meta = WEATHER_VARIABLES.find((v) => v.key === varKey);
+      const minB = meta ? meta.wmoMin : -1000;
+      const maxB = meta ? meta.wmoMax : 200000;
+      const nightDiffs: number[] = [];
 
-    for (const rec of rawRecords) {
-      const hour = Math.floor(getWibTimeComponents(rec.timestamp).hourFrac);
-      if (hour <= 5 || hour >= 20) {
-        const tVal = readFiniteField(rec, "temperature");
-        const rVal = getUnifiedRefValAtTimestamp(rec.timestamp, "temperature");
-        if (
-          tVal !== null &&
-          tVal >= 15.0 &&
-          tVal <= 45.0 &&
-          rVal !== null &&
-          Number.isFinite(rVal)
-        ) {
-          nightDiffs.push(tVal - rVal);
+      for (const rec of rawRecords) {
+        const hour = Math.floor(getWibTimeComponents(rec.timestamp).hourFrac);
+        if (hour <= 5 || hour >= 20) {
+          const tVal = readFiniteField(rec, varKey);
+          const rVal = getUnifiedRefValAtTimestamp(rec.timestamp, varKey);
+          if (
+            tVal !== null &&
+            tVal >= minB &&
+            tVal <= maxB &&
+            rVal !== null &&
+            Number.isFinite(rVal)
+          ) {
+            nightDiffs.push(tVal - rVal);
+          }
         }
       }
-    }
 
-    if (nightDiffs.length === 0) return 0;
-    nightDiffs.sort((a, b) => a - b);
-    const mid = Math.floor(nightDiffs.length / 2);
-    return nightDiffs.length % 2 !== 0 ? nightDiffs[mid] : (nightDiffs[mid - 1] + nightDiffs[mid]) / 2;
-  }, [rawRecords, getUnifiedRefValAtTimestamp]);
+      if (nightDiffs.length === 0) return 0;
+      nightDiffs.sort((a, b) => a - b);
+      const mid = Math.floor(nightDiffs.length / 2);
+      return nightDiffs.length % 2 !== 0 ? nightDiffs[mid] : (nightDiffs[mid - 1] + nightDiffs[mid]) / 2;
+    },
+    [rawRecords, getUnifiedRefValAtTimestamp]
+  );
+
+  const baselineNightOffset = useMemo(
+    () => getBaselineNightOffset("temperature"),
+    [getBaselineNightOffset]
+  );
 
   // Load Devices on mount
   useEffect(() => {
@@ -825,6 +836,7 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
     getModelValAtTimestamp,
     getRefStationValAtTimestamp,
     baselineNightOffset,
+    getBaselineNightOffset,
     activeNodeAdapter,
     activeRefLabel,
     refSeries,

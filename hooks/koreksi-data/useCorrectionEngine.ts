@@ -31,6 +31,7 @@ export interface UseCorrectionEngineParams {
   anomalies: AnomalyFlag[];
   getUnifiedRefValAtTimestamp: (ts: number, varKey: string) => number | null;
   baselineNightOffset: number;
+  getBaselineNightOffset?: (varKey: string) => number;
   solarRefSource: "self_history" | "station_aws" | "model_ecmwf";
   historyLookbackDays: 1 | 3 | 7;
   activeRefLabel: string;
@@ -51,6 +52,7 @@ export function useCorrectionEngine({
   anomalies,
   getUnifiedRefValAtTimestamp,
   baselineNightOffset,
+  getBaselineNightOffset,
   solarRefSource,
   historyLookbackDays,
   activeRefLabel,
@@ -78,6 +80,8 @@ export function useCorrectionEngine({
   const [interpolationSubMethod, setInterpolationSubMethod] = useState<InterpolationSubMethod>("solar_cosine_hermite");
   const [solarThreshold, setSolarThreshold] = useState<number>(0.7);
   const [syncRhRecovery, setSyncRhRecovery] = useState<boolean>(false);
+  const [syncDewRecovery, setSyncDewRecovery] = useState<boolean>(false);
+  const [syncPressureRecovery, setSyncPressureRecovery] = useState<boolean>(false);
 
   // Modal & Applying State
   const [isApplying, setIsApplying] = useState<boolean>(false);
@@ -155,6 +159,8 @@ export function useCorrectionEngine({
 
       if (onlyAnomalies && !isAnomaly) {
         const rawRh = readFiniteField(rec, "humidity") ?? undefined;
+        const rawDew = readFiniteField(rec, "dew") ?? undefined;
+        const rawPressure = readFiniteField(rec, "pressure") ?? undefined;
         return {
           record: rec,
           timestamp: rec.timestamp,
@@ -166,6 +172,14 @@ export function useCorrectionEngine({
           rawRhVal: rawRh,
           diffRh: 0,
           isRhModified: false,
+          recoveredDewVal: rawDew,
+          rawDewVal: rawDew,
+          diffDew: 0,
+          isDewModified: false,
+          recoveredPressureVal: rawPressure,
+          rawPressureVal: rawPressure,
+          diffPressure: 0,
+          isPressureModified: false,
         };
       }
 
@@ -231,6 +245,12 @@ export function useCorrectionEngine({
             const refB = getUnifiedRefValAtTimestamp(anchorB.timestamp, varKey);
 
             if (refT !== null && refA !== null && refB !== null) {
+              const varNightOffset =
+                varKey === "temperature"
+                  ? baselineNightOffset
+                  : getBaselineNightOffset
+                    ? getBaselineNightOffset(varKey)
+                    : 0;
               targetVal = interpolateSolarCosineHermite(
                 rec.timestamp,
                 anchorA.timestamp,
@@ -240,7 +260,7 @@ export function useCorrectionEngine({
                 refT,
                 refA,
                 refB,
-                varKey === "temperature" ? baselineNightOffset : 0
+                varNightOffset
               );
             } else {
               targetVal = interpolateCubicHermite(
@@ -315,7 +335,77 @@ export function useCorrectionEngine({
       const diff = Number.isFinite(rawVal) ? roundedVal - rawVal : roundedVal;
       const isModified = Math.abs(diff) > 0.0001;
 
-      // Thermodynamic Relative Humidity (RH) Recovery via Magnus-Tetens
+      // Helper for simultaneous secondary variable reconstruction (Dew & Pressure) on Solar Cosine-Hermite
+      const reconstructSecondarySolarVar = (
+        secKey: "dew" | "pressure",
+        decimals: number,
+        maxClamp?: number
+      ): { raw?: number; recovered?: number; diff: number; modified: boolean } => {
+        const rawSec = readFiniteField(rec, secKey);
+        const out: { raw?: number; recovered?: number; diff: number; modified: boolean } = {
+          raw: rawSec ?? undefined,
+          diff: 0,
+          modified: false,
+        };
+        if (validAnchors.length === 0) return out;
+
+        const pair = onlyAnomalies
+          ? findSurroundingAnchors(idx)
+          : { leftPos: 0, rightPos: validAnchors.length - 1 };
+        const aLeft = pair.leftPos !== -1 ? validAnchors[pair.leftPos] : null;
+        const aRight = pair.rightPos !== -1 ? validAnchors[pair.rightPos] : null;
+        if (!aLeft || !aRight) return out;
+
+        const valA = readFiniteField(rawRecords[aLeft.idx], secKey);
+        const valB = readFiniteField(rawRecords[aRight.idx], secKey);
+        const refT = getUnifiedRefValAtTimestamp(rec.timestamp, secKey);
+        const refA = getUnifiedRefValAtTimestamp(aLeft.timestamp, secKey);
+        const refB = getUnifiedRefValAtTimestamp(aRight.timestamp, secKey);
+        if (valA === null || valB === null || refT === null || refA === null || refB === null) {
+          return out;
+        }
+
+        const secOffset = getBaselineNightOffset ? getBaselineNightOffset(secKey) : 0;
+        let recSec = interpolateSolarCosineHermite(
+          rec.timestamp,
+          aLeft.timestamp,
+          aRight.timestamp,
+          valA,
+          valB,
+          refT,
+          refA,
+          refB,
+          secOffset
+        );
+        if (maxClamp !== undefined) {
+          recSec = Math.min(maxClamp, recSec);
+        }
+        const roundedSec = Number(recSec.toFixed(decimals));
+        out.recovered = roundedSec;
+        if (rawSec !== null) {
+          out.diff = Number((roundedSec - rawSec).toFixed(decimals));
+          out.modified = Math.abs(out.diff) > 0.01;
+        } else {
+          out.modified = true;
+        }
+        return out;
+      };
+
+      // 1. Simultaneous Dew Point Reconstruction (must run before Magnus RH so RH uses clean Dew)
+      let recoveredDewVal: number | undefined = undefined;
+      let rawDewVal: number | undefined = readFiniteField(rec, "dew") ?? undefined;
+      let diffDew = 0;
+      let isDewModified = false;
+
+      if (selectedVar.key === "temperature" && syncDewRecovery) {
+        const dewRes = reconstructSecondarySolarVar("dew", 2, roundedVal);
+        rawDewVal = dewRes.raw;
+        recoveredDewVal = dewRes.recovered;
+        diffDew = dewRes.diff;
+        isDewModified = dewRes.modified;
+      }
+
+      // 2. Thermodynamic Relative Humidity (RH) Recovery via Magnus-Tetens (using clean Dew when available)
       let recoveredRhVal: number | undefined = undefined;
       let rawRhVal: number | undefined = undefined;
       let diffRh: number = 0;
@@ -323,11 +413,11 @@ export function useCorrectionEngine({
 
       if (selectedVar.key === "temperature" && syncRhRecovery) {
         const rawRh = readFiniteField(rec, "humidity");
-        const rawDew = readFiniteField(rec, "dew");
+        const effectiveDew = recoveredDewVal ?? rawDewVal ?? readFiniteField(rec, "dew");
         if (rawRh !== null) rawRhVal = rawRh;
 
-        if (rawDew !== null) {
-          const calcRh = recalculateRHMagnus(roundedVal, Math.min(rawDew, roundedVal));
+        if (effectiveDew !== null && effectiveDew !== undefined) {
+          const calcRh = recalculateRHMagnus(roundedVal, Math.min(effectiveDew, roundedVal));
           if (Number.isFinite(calcRh)) {
             recoveredRhVal = Number(Math.min(100, Math.max(0, calcRh)).toFixed(1));
             if (rawRh !== null) {
@@ -336,6 +426,20 @@ export function useCorrectionEngine({
             }
           }
         }
+      }
+
+      // 3. Simultaneous Barometric Pressure Reconstruction (Thermal Drift Recovery)
+      let recoveredPressureVal: number | undefined = undefined;
+      let rawPressureVal: number | undefined = readFiniteField(rec, "pressure") ?? undefined;
+      let diffPressure = 0;
+      let isPressureModified = false;
+
+      if (selectedVar.key === "temperature" && syncPressureRecovery) {
+        const pRes = reconstructSecondarySolarVar("pressure", 2);
+        rawPressureVal = pRes.raw;
+        recoveredPressureVal = pRes.recovered;
+        diffPressure = pRes.diff;
+        isPressureModified = pRes.modified;
       }
 
       return {
@@ -349,6 +453,14 @@ export function useCorrectionEngine({
         rawRhVal,
         diffRh,
         isRhModified,
+        recoveredDewVal,
+        rawDewVal,
+        diffDew,
+        isDewModified,
+        recoveredPressureVal,
+        rawPressureVal,
+        diffPressure,
+        isPressureModified,
       };
     });
   }, [
@@ -366,7 +478,10 @@ export function useCorrectionEngine({
     interpolationSubMethod,
     getUnifiedRefValAtTimestamp,
     baselineNightOffset,
+    getBaselineNightOffset,
     syncRhRecovery,
+    syncDewRecovery,
+    syncPressureRecovery,
   ]);
 
   const modifiedItems = useMemo(() => {
@@ -677,6 +792,8 @@ export function useCorrectionEngine({
       setIsApplying(true);
       const updates: BatchSensorFieldUpdate[] = [];
       let rhUpdateCount = 0;
+      let dewUpdateCount = 0;
+      let pressureUpdateCount = 0;
 
       for (const item of modifiedItems) {
         if (item.correctedVal === null) continue;
@@ -685,6 +802,21 @@ export function useCorrectionEngine({
           field: selectedVar.key,
           newValue: item.correctedVal,
         });
+
+        if (
+          syncDewRecovery &&
+          selectedVar.key === "temperature" &&
+          item.recoveredDewVal != null &&
+          Number.isFinite(item.recoveredDewVal) &&
+          item.isDewModified
+        ) {
+          updates.push({
+            timestampInSeconds: Math.floor(item.timestamp / 1000),
+            field: "dew",
+            newValue: item.recoveredDewVal,
+          });
+          dewUpdateCount++;
+        }
 
         if (
           syncRhRecovery &&
@@ -699,6 +831,21 @@ export function useCorrectionEngine({
             newValue: item.recoveredRhVal,
           });
           rhUpdateCount++;
+        }
+
+        if (
+          syncPressureRecovery &&
+          selectedVar.key === "temperature" &&
+          item.recoveredPressureVal != null &&
+          Number.isFinite(item.recoveredPressureVal) &&
+          item.isPressureModified
+        ) {
+          updates.push({
+            timestampInSeconds: Math.floor(item.timestamp / 1000),
+            field: "pressure",
+            newValue: item.recoveredPressureVal,
+          });
+          pressureUpdateCount++;
         }
       }
 
@@ -754,11 +901,16 @@ export function useCorrectionEngine({
       await logSensorCorrection(auditLog);
       await invalidateServerSensorCache(sensorId);
 
+      const secondarySummary: string[] = [];
+      if (dewUpdateCount > 0) secondarySummary.push(`${dewUpdateCount} Titik Embun`);
+      if (rhUpdateCount > 0) secondarySummary.push(`${rhUpdateCount} RH (Magnus)`);
+      if (pressureUpdateCount > 0) secondarySummary.push(`${pressureUpdateCount} Tekanan Udara`);
+
       toast({
         title: "Koreksi Berhasil Diterapkan!",
         description:
-          rhUpdateCount > 0
-            ? `${modifiedItems.length} titik ${selectedVar.label} diperbarui dan ${rhUpdateCount} titik Kelembapan (RH via Magnus) dipulihkan secara simultan di database.`
+          secondarySummary.length > 0
+            ? `${modifiedItems.length} titik ${selectedVar.label} diperbarui sekaligus memulihkan ${secondarySummary.join(", ")} di database.`
             : `${updatedCount} titik data untuk ${selectedVar.label} berhasil diperbarui di database.`,
       });
 
@@ -810,6 +962,13 @@ export function useCorrectionEngine({
         ? rhModifiedItems.reduce((acc, m) => acc + (m.diffRh || 0), 0) / rhModifiedItems.length
         : 0;
 
+    const dewModifiedItems = modifiedItems.filter(
+      (m) => m.isDewModified && m.recoveredDewVal != null
+    );
+    const pressureModifiedItems = modifiedItems.filter(
+      (m) => m.isPressureModified && m.recoveredPressureVal != null
+    );
+
     return {
       count,
       modifiedCount,
@@ -822,6 +981,8 @@ export function useCorrectionEngine({
       corrMax: corrVals.length > 0 ? Math.max(...corrVals).toFixed(selectedVar.decimals) : "0",
       rhModifiedCount: rhModifiedItems.length,
       meanRhRecovery: meanRhRecovery.toFixed(1),
+      dewModifiedCount: dewModifiedItems.length,
+      pressureModifiedCount: pressureModifiedItems.length,
     };
   }, [correctedResults, modifiedItems, selectedVar]);
 
@@ -850,6 +1011,10 @@ export function useCorrectionEngine({
     setSolarThreshold,
     syncRhRecovery,
     setSyncRhRecovery,
+    syncDewRecovery,
+    setSyncDewRecovery,
+    syncPressureRecovery,
+    setSyncPressureRecovery,
     correctedResults,
     modifiedItems,
     chartOptions,

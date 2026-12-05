@@ -92,6 +92,7 @@ export default function KoreksiDataPage() {
     anomalies: anomalyQC.anomalies,
     getUnifiedRefValAtTimestamp: data.getUnifiedRefValAtTimestamp,
     baselineNightOffset: data.baselineNightOffset,
+    getBaselineNightOffset: data.getBaselineNightOffset,
     solarRefSource: data.solarRefSource,
     historyLookbackDays: data.historyLookbackDays,
     activeRefLabel: data.activeRefLabel,
@@ -142,7 +143,10 @@ export default function KoreksiDataPage() {
     engine.setOnlyAnomalies(true);
     engine.setEnableSolarAnomalyCheck(true);
     data.setShowReferenceGuide(true);
+    data.setSolarRefSource("station_aws");
+    engine.setSyncDewRecovery(true);
     engine.setSyncRhRecovery(true);
+    engine.setSyncPressureRecovery(true);
     engine.setSolarThreshold(0.7);
 
     // Auto-select companion reference station if available
@@ -163,9 +167,9 @@ export default function KoreksiDataPage() {
     }
 
     toast({
-      title: "Preset Radiasi Surya Dipasang",
+      title: "Preset Radiasi Surya 4-Variabel Dipasang",
       description:
-        "Metode Solar-Cosine Hermite, acuan AWS tetangga, dan pemulihan RH simultan diaktifkan.",
+        "Metode Solar-Cosine Hermite, acuan AWS tetangga, serta pemulihan simultan Suhu, Titik Embun, RH (Magnus), dan Tekanan diaktifkan.",
     });
   }, [data, engine, toast]);
 
@@ -377,6 +381,10 @@ export default function KoreksiDataPage() {
                 setSolarThreshold={engine.setSolarThreshold}
                 syncRhRecovery={engine.syncRhRecovery}
                 setSyncRhRecovery={engine.setSyncRhRecovery}
+                syncDewRecovery={engine.syncDewRecovery}
+                setSyncDewRecovery={engine.setSyncDewRecovery}
+                syncPressureRecovery={engine.syncPressureRecovery}
+                setSyncPressureRecovery={engine.setSyncPressureRecovery}
                 handleApplySolarOverheatingPreset={handleApplySolarOverheatingPreset}
                 activeNodeAdapter={data.activeNodeAdapter}
                 baselineNightOffset={data.baselineNightOffset}
@@ -410,6 +418,8 @@ export default function KoreksiDataPage() {
                 correctedResults={engine.correctedResults}
                 selectedVar={selectedVar}
                 syncRhRecovery={engine.syncRhRecovery}
+                syncDewRecovery={engine.syncDewRecovery}
+                syncPressureRecovery={engine.syncPressureRecovery}
               />
             </div>
           ) : (
@@ -474,6 +484,10 @@ export default function KoreksiDataPage() {
         endTimeStr={data.endTimeStr}
         syncRhRecovery={engine.syncRhRecovery}
         rhModifiedCount={engine.stats?.rhModifiedCount || 0}
+        syncDewRecovery={engine.syncDewRecovery}
+        dewModifiedCount={engine.stats?.dewModifiedCount || 0}
+        syncPressureRecovery={engine.syncPressureRecovery}
+        pressureModifiedCount={engine.stats?.pressureModifiedCount || 0}
         auditNotes={engine.auditNotes}
         setAuditNotes={engine.setAuditNotes}
         handleApplyBatchCorrection={engine.handleApplyBatchCorrection}

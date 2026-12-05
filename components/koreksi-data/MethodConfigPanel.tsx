@@ -79,6 +79,10 @@ export interface MethodConfigPanelProps {
   setSolarThreshold: (val: number) => void;
   syncRhRecovery: boolean;
   setSyncRhRecovery: (val: boolean) => void;
+  syncDewRecovery?: boolean;
+  setSyncDewRecovery?: (val: boolean) => void;
+  syncPressureRecovery?: boolean;
+  setSyncPressureRecovery?: (val: boolean) => void;
   handleApplySolarOverheatingPreset: () => void;
   activeNodeAdapter: any;
   baselineNightOffset: number;
@@ -132,6 +136,10 @@ export function MethodConfigPanel({
   setSolarThreshold,
   syncRhRecovery,
   setSyncRhRecovery,
+  syncDewRecovery = false,
+  setSyncDewRecovery,
+  syncPressureRecovery = false,
+  setSyncPressureRecovery,
   handleApplySolarOverheatingPreset,
   activeNodeAdapter,
   baselineNightOffset,
@@ -150,7 +158,7 @@ export function MethodConfigPanel({
             </CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            {selectedVar.key === "temperature" && (
+            {["temperature", "humidity", "pressure", "dew"].includes(selectedVar.key) && (
               <div className="flex items-center space-x-2 bg-amber-500/10 dark:bg-amber-950/40 px-3 py-1.5 rounded-lg border border-amber-500/30">
                 <Switch
                   id="enableSolarAnomalySwitch"
@@ -518,7 +526,7 @@ export function MethodConfigPanel({
                     Kosinus-Hermite
                   </div>
                   <div className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
-                    Kurva S + Magnus RH
+                    Kurva S + T/Dew/RH/P
                   </div>
                 </button>
               </div>
@@ -784,19 +792,45 @@ export function MethodConfigPanel({
         </div>
 
         {selectedVar.key === "temperature" && (
-          <div className="flex items-center space-x-2.5 p-3 rounded-xl bg-cyan-50/70 dark:bg-cyan-950/20 border border-cyan-200/80 dark:border-cyan-900/50">
-            <Switch
-              id="syncRhRecoverySwitch"
-              checked={syncRhRecovery}
-              onCheckedChange={setSyncRhRecovery}
-            />
-            <div className="flex flex-wrap items-baseline gap-x-2">
-              <Label htmlFor="syncRhRecoverySwitch" className="text-xs font-semibold cursor-pointer text-cyan-900 dark:text-cyan-200">
-                Pulihkan RH Simultan (Magnus-Tetens)
-              </Label>
-              <span className="text-[11px] text-slate-500">
-                Hitung ulang field <code className="font-mono text-indigo-600 dark:text-indigo-400">humidity</code> dari T<sub>d</sub> dan suhu terkoreksi.
-              </span>
+          <div className="p-3 rounded-xl bg-cyan-50/70 dark:bg-cyan-950/20 border border-cyan-200/80 dark:border-cyan-900/50 space-y-2.5">
+            <div className="text-xs font-semibold text-cyan-900 dark:text-cyan-200">
+              Pemulihan Simultan Variabel Terdampak Paparan Matahari
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+              {setSyncDewRecovery && (
+                <label className="flex items-center space-x-2 p-2 rounded-lg bg-white/70 dark:bg-slate-900/60 border border-cyan-200/60 dark:border-cyan-800/40 cursor-pointer">
+                  <Switch
+                    id="syncDewRecoverySwitch"
+                    checked={syncDewRecovery}
+                    onCheckedChange={setSyncDewRecovery}
+                  />
+                  <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200">
+                    Titik Embun (<code className="font-mono text-indigo-600 dark:text-indigo-400">dew</code>)
+                  </span>
+                </label>
+              )}
+              <label className="flex items-center space-x-2 p-2 rounded-lg bg-white/70 dark:bg-slate-900/60 border border-cyan-200/60 dark:border-cyan-800/40 cursor-pointer">
+                <Switch
+                  id="syncRhRecoverySwitch"
+                  checked={syncRhRecovery}
+                  onCheckedChange={setSyncRhRecovery}
+                />
+                <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200">
+                  RH Magnus (<code className="font-mono text-indigo-600 dark:text-indigo-400">humidity</code>)
+                </span>
+              </label>
+              {setSyncPressureRecovery && (
+                <label className="flex items-center space-x-2 p-2 rounded-lg bg-white/70 dark:bg-slate-900/60 border border-cyan-200/60 dark:border-cyan-800/40 cursor-pointer">
+                  <Switch
+                    id="syncPressureRecoverySwitch"
+                    checked={syncPressureRecovery}
+                    onCheckedChange={setSyncPressureRecovery}
+                  />
+                  <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200">
+                    Tekanan (<code className="font-mono text-indigo-600 dark:text-indigo-400">pressure</code>)
+                  </span>
+                </label>
+              )}
             </div>
           </div>
         )}

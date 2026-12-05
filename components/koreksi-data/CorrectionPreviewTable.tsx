@@ -20,12 +20,16 @@ export interface CorrectionPreviewTableProps {
   correctedResults: CorrectedRecord[];
   selectedVar: WeatherVarMeta;
   syncRhRecovery: boolean;
+  syncDewRecovery?: boolean;
+  syncPressureRecovery?: boolean;
 }
 
 export function CorrectionPreviewTable({
   correctedResults,
   selectedVar,
   syncRhRecovery,
+  syncDewRecovery = false,
+  syncPressureRecovery = false,
 }: CorrectionPreviewTableProps) {
   const { toast } = useToast();
   const [showOnlyModifiedRows, setShowOnlyModifiedRows] = useState<boolean>(true);
@@ -64,7 +68,9 @@ export function CorrectionPreviewTable({
       return /[,"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
 
+    const includeDew = syncDewRecovery && selectedVar.key === "temperature";
     const includeRh = syncRhRecovery && selectedVar.key === "temperature";
+    const includePressure = syncPressureRecovery && selectedVar.key === "temperature";
     const headers = [
       "Waktu_WIB",
       "Timestamp_Epoch_Sec",
@@ -73,8 +79,14 @@ export function CorrectionPreviewTable({
       `Selisih_${selectedVar.key}`,
       "Status",
     ];
+    if (includeDew) {
+      headers.push("Mentah_Dew", "Koreksi_Dew", "Selisih_Dew");
+    }
     if (includeRh) {
       headers.push("Mentah_RH", "Pemulihan_RH_Magnus", "Selisih_RH");
+    }
+    if (includePressure) {
+      headers.push("Mentah_Pressure", "Koreksi_Pressure", "Selisih_Pressure");
     }
 
     const rows = previewRows.map((r) => {
@@ -86,8 +98,14 @@ export function CorrectionPreviewTable({
         r.diff ?? "",
         (r as any).isAnomaly ? "Anomali" : r.isModified ? "Terkoreksi" : "Tetap",
       ];
+      if (includeDew) {
+        row.push(r.rawDewVal ?? "", r.recoveredDewVal ?? "", r.diffDew ?? "");
+      }
       if (includeRh) {
         row.push(r.rawRhVal ?? "", r.recoveredRhVal ?? "", r.diffRh ?? "");
+      }
+      if (includePressure) {
+        row.push(r.rawPressureVal ?? "", r.recoveredPressureVal ?? "", r.diffPressure ?? "");
       }
       return row.map(escapeCsv).join(",");
     });

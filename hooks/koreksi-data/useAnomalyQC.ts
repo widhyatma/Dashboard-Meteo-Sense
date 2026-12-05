@@ -39,8 +39,9 @@ export function useAnomalyQC({
     if (rawRecords.length === 0) return [];
     const flags: AnomalyFlag[] = [];
     const varKey = selectedVar.key;
+    const SOLAR_AFFECTED_VARS = new Set(["temperature", "humidity", "pressure", "dew"]);
     const isSolarActive =
-      selectedVar.key === "temperature" &&
+      SOLAR_AFFECTED_VARS.has(selectedVar.key) &&
       (enableSolarAnomalyCheck ||
         (correctionMethod === "interpolate" && interpolationSubMethod === "solar_cosine_hermite"));
 
@@ -76,13 +77,14 @@ export function useAnomalyQC({
         continue;
       }
 
-      // 2. Deteksi Anomali Radiasi Surya (hanya saat mode solar / toggle eksplisit aktif)
+      // 2. Deteksi Anomali Radiasi Surya (berbasis ekses suhu siang hari untuk T, RH, Tekanan, & Titik Embun)
       if (isSolarActive) {
+        const tempVal = varKey === "temperature" ? numVal : readFiniteField(rec, "temperature");
         const refTemp = getUnifiedRefValAtTimestamp(rec.timestamp, "temperature");
-        if (refTemp !== null && Number.isFinite(refTemp)) {
+        if (tempVal !== null && refTemp !== null && Number.isFinite(refTemp)) {
           const { hourFrac } = getWibTimeComponents(rec.timestamp);
-          if (hourFrac >= 9.0 && hourFrac <= 17.5) {
-            const rawExcess = numVal - refTemp;
+          if (hourFrac >= 8.5 && hourFrac <= 18.0) {
+            const rawExcess = tempVal - refTemp;
             const excessT = rawExcess - baselineNightOffset;
             const hasNodeScaleRef =
               solarRefSource === "self_history" || activeNodeAdapter !== null;
@@ -92,7 +94,10 @@ export function useAnomalyQC({
                 timestamp: rec.timestamp,
                 value: numVal,
                 type: "solar_overheating",
-                reason: `Paparan radiasi surya siang: +${excessT.toFixed(2)}°C di atas acuan (${refTemp.toFixed(2)}°C, offset malam: ${baselineNightOffset >= 0 ? "+" : ""}${baselineNightOffset.toFixed(2)}°C)`,
+                reason:
+                  varKey === "temperature"
+                    ? `Paparan radiasi surya siang: +${excessT.toFixed(2)}°C di atas acuan (${refTemp.toFixed(2)}°C, offset malam: ${baselineNightOffset >= 0 ? "+" : ""}${baselineNightOffset.toFixed(2)}°C)`
+                    : `Anomali terinduksi radiasi surya siang (ΔT=+${excessT.toFixed(2)}°C di atas acuan ${refTemp.toFixed(2)}°C)`,
               });
               lastWasSpike = false;
               continue;

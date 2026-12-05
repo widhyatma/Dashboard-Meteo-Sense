@@ -35,6 +35,10 @@ export interface CorrectionConfirmModalProps {
   endTimeStr: string;
   syncRhRecovery: boolean;
   rhModifiedCount: number;
+  syncDewRecovery?: boolean;
+  dewModifiedCount?: number;
+  syncPressureRecovery?: boolean;
+  pressureModifiedCount?: number;
   auditNotes: string;
   setAuditNotes: (notes: string) => void;
   handleApplyBatchCorrection: () => Promise<void>;
@@ -56,6 +60,10 @@ export function CorrectionConfirmModal({
   endTimeStr,
   syncRhRecovery,
   rhModifiedCount,
+  syncDewRecovery = false,
+  dewModifiedCount = 0,
+  syncPressureRecovery = false,
+  pressureModifiedCount = 0,
   auditNotes,
   setAuditNotes,
   handleApplyBatchCorrection,
@@ -110,11 +118,14 @@ export function CorrectionConfirmModal({
             </div>
           </div>
 
-          {syncRhRecovery && selectedVar.key === "temperature" && (
+          {(syncRhRecovery || syncDewRecovery || syncPressureRecovery) && selectedVar.key === "temperature" && (
             <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs flex items-center gap-2">
               <Check className="h-4 w-4 text-emerald-600 shrink-0" />
               <span>
-                Simultan: suhu ({modifiedCount} titik) + RH ({rhModifiedCount} titik).
+                Simultan: suhu ({modifiedCount} titik)
+                {syncDewRecovery ? ` + titik embun (${dewModifiedCount} titik)` : ""}
+                {syncRhRecovery ? ` + RH (${rhModifiedCount} titik)` : ""}
+                {syncPressureRecovery ? ` + tekanan (${pressureModifiedCount} titik)` : ""}.
               </span>
             </div>
           )}

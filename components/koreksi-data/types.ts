@@ -171,6 +171,14 @@ export interface CorrectedRecord {
   rawRhVal?: number | null;
   diffRh?: number | null;
   isRhModified?: boolean;
+  recoveredDewVal?: number | null;
+  rawDewVal?: number | null;
+  diffDew?: number | null;
+  isDewModified?: boolean;
+  recoveredPressureVal?: number | null;
+  rawPressureVal?: number | null;
+  diffPressure?: number | null;
+  isPressureModified?: boolean;
 }
 
 export const WIB_TZ_OFFSET_MS = 7 * 3600 * 1000;
