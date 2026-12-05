@@ -1,16 +1,46 @@
 import { fastFormatJakarta, type SensorDate } from "@/lib/FetchingSensorData";
+import { computeCumulativeRainDeltaStep, type RainStepInput } from "@/lib/rainCounterUtils";
 import type { AWSRawObservation } from "@/lib/bias-correction/types";
+
+/**
+ * Computes median positive step spacing in milliseconds to distinguish
+ * sub-hourly cumulative counter streams from pre-aggregated hourly records.
+ */
+function medianPositiveDtMs(sorted: SensorDate[]): number {
+  const diffs: number[] = [];
+  for (let i = 1; i < sorted.length && diffs.length < 120; i++) {
+    const dt = sorted[i].timestamp - sorted[i - 1].timestamp;
+    if (dt > 0) diffs.push(dt);
+  }
+  if (diffs.length === 0) return 3600000;
+  diffs.sort((a, b) => a - b);
+  return diffs[Math.floor(diffs.length / 2)];
+}
 
 /**
  * Aggregates high-frequency sub-minute station sensor data into hourly bins.
  * Uses meteorological standards:
  * - Scalar means for temperature, humidity, pressure, dew point, voltage, lux, soil temp.
  * - Circular vector decomposition (sin/cos) for wind direction.
- * - Cumulative sum for rainfall.
+ * - Positive UTC-reset-aware counter increments for sub-hourly cumulative rainfall.
  * - Max value for rain rate.
  */
 export function aggregateSensorToHourly(records: SensorDate[]): SensorDate[] {
   if (!records || records.length === 0) return [];
+
+  const validRecords = records
+    .filter((r): r is SensorDate => Boolean(r && Number.isFinite(r.timestamp)))
+    .slice()
+    .sort((a, b) => a.timestamp - b.timestamp);
+  if (validRecords.length === 0) return [];
+
+  const isSubHourly = medianPositiveDtMs(validRecords) <= 1800 * 1000;
+  const rainInputs: RainStepInput[] = validRecords.map(r => ({
+    tsMs: r.timestamp,
+    rainfall: r.rainfall,
+    rainrate: r.rainrate,
+  }));
+  let prevValidRainfall: number | null = null;
 
   const buckets = new Map<number, {
     tempSum: number; tempCount: number;
@@ -32,9 +62,8 @@ export function aggregateSensorToHourly(records: SensorDate[]): SensorDate[] {
     windSinSum: number; windCosSum: number; windDirCount: number;
   }>();
 
-  for (let i = 0; i < records.length; i++) {
-    const r = records[i];
-    if (!r || !r.timestamp) continue;
+  for (let i = 0; i < validRecords.length; i++) {
+    const r = validRecords[i];
     // Floor to nearest hour (3600 * 1000 ms)
     const hourTs = Math.floor(r.timestamp / 3600000) * 3600000;
     let b = buckets.get(hourTs);
@@ -94,8 +123,18 @@ export function aggregateSensorToHourly(records: SensorDate[]): SensorDate[] {
       b.voltSum += Number(r.volt);
       b.voltCount++;
     }
-    if (r.rainfall != null && Number.isFinite(Number(r.rainfall))) {
-      b.rainTotal += Number(r.rainfall);
+    if (isSubHourly) {
+      const deltaSec = i > 0 ? Math.max(0, (r.timestamp - validRecords[i - 1].timestamp) / 1000) : 60;
+      const { delta, nextPrevValidRainfall } = computeCumulativeRainDeltaStep(
+        rainInputs,
+        i,
+        prevValidRainfall,
+        deltaSec
+      );
+      b.rainTotal += delta;
+      prevValidRainfall = nextPrevValidRainfall;
+    } else if (r.rainfall != null && Number.isFinite(Number(r.rainfall))) {
+      b.rainTotal += Math.max(0, Number(r.rainfall));
     }
     if (r.rainrate != null && Number.isFinite(Number(r.rainrate))) {
       if (Number(r.rainrate) > b.rainRateMax) b.rainRateMax = Number(r.rainrate);

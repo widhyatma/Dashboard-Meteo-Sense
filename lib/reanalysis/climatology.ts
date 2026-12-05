@@ -120,6 +120,8 @@ export interface ClimatologySummary {
   };
   hourly: {
     times: string[];
+    time?: string[];
+    timestamps?: number[];
     temperature: number[];
     humidity: number[];
     pressure: number[];
@@ -135,6 +137,11 @@ export function processERA5Hourly(rawJson: any): ClimatologySummary {
   const longitude = rawJson.longitude || 0;
   const elevation = rawJson.elevation || 0;
   const timezone = rawJson.timezone || "GMT";
+  const utcOffsetSeconds = Number.isFinite(Number(rawJson.utc_offset_seconds))
+    ? Number(rawJson.utc_offset_seconds)
+    : timezone === "Asia/Jakarta" || timezone === "Asia/Bangkok"
+      ? 25200
+      : 0;
 
   const rawHourly = rawJson.hourly || {};
   const times: string[] = rawHourly.time || [];
@@ -172,6 +179,11 @@ export function processERA5Hourly(rawJson: any): ClimatologySummary {
   }
 
   const validTimes = lastValidIdx >= firstValidIdx ? times.slice(firstValidIdx, lastValidIdx + 1) : [];
+  const validExplicitTimestamps: number[] | null = Array.isArray(rawJson.hourlyTimestamps)
+    ? rawJson.hourlyTimestamps.slice(firstValidIdx, lastValidIdx + 1)
+    : Array.isArray(rawHourly.timestamps)
+      ? rawHourly.timestamps.slice(firstValidIdx, lastValidIdx + 1)
+      : null;
   const validLen = validTimes.length;
 
   // Extract lists with priority on ERA5-Land (9km high resolution)
@@ -247,11 +259,45 @@ export function processERA5Hourly(rawJson: any): ClimatologySummary {
 
   // 1. Map to structured timeline array
   const points: ReanalysisDataPoint[] = [];
+  const validTimestamps: number[] = [];
+  const normalizedTimes: string[] = [];
   for (let i = 0; i < validLen; i++) {
     const timeStr = validTimes[i];
-    
+    const explicitTs = validExplicitTimestamps?.[i];
+    let tsMs = Number.isFinite(explicitTs) ? Number(explicitTs) : NaN;
+    if (!Number.isFinite(tsMs)) {
+      const s = String(timeStr || "").trim().replace(" ", "T");
+      if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(s)) {
+        tsMs = Date.parse(s);
+      } else {
+        const bareUtcIso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s)
+          ? `${s}:00.000Z`
+          : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(s)
+            ? `${s}.000Z`
+            : s;
+        const parsedUtc = Date.parse(bareUtcIso);
+        tsMs = Number.isFinite(parsedUtc) ? parsedUtc - utcOffsetSeconds * 1000 : NaN;
+      }
+    }
+    validTimestamps.push(tsMs);
+
+    if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(String(timeStr || ""))) {
+      normalizedTimes.push(timeStr);
+    } else if (Number.isFinite(tsMs) && utcOffsetSeconds === 25200) {
+      const wibD = new Date(tsMs + 7 * 3600 * 1000);
+      const y = wibD.getUTCFullYear();
+      const m = String(wibD.getUTCMonth() + 1).padStart(2, "0");
+      const day = String(wibD.getUTCDate()).padStart(2, "0");
+      const hh = String(wibD.getUTCHours()).padStart(2, "0");
+      normalizedTimes.push(`${y}-${m}-${day}T${hh}:00+07:00`);
+    } else if (Number.isFinite(tsMs) && utcOffsetSeconds === 0) {
+      normalizedTimes.push(`${new Date(tsMs).toISOString().slice(0, 16)}Z`);
+    } else {
+      normalizedTimes.push(timeStr);
+    }
+
     points.push({
-      timestamp: new Date(timeStr + ":00.000Z").getTime(), // Treat time key as UTC epoch source
+      timestamp: tsMs,
       temperature: rawTemp[i],
       humidity: rawHum[i],
       dewPoint: rawDew[i],
@@ -662,8 +708,9 @@ export function processERA5Hourly(rawJson: any): ClimatologySummary {
   };
 
   const hourly = {
-    times: validTimes,
-    time: validTimes,
+    times: normalizedTimes,
+    time: normalizedTimes,
+    timestamps: validTimestamps,
     temperature: rawTemp,
     humidity: rawHum,
     dewPoint: rawDew,
@@ -677,8 +724,8 @@ export function processERA5Hourly(rawJson: any): ClimatologySummary {
     radiation: rawShortwave
   };
 
-  const startDate = validTimes[0]?.substring(0, 10) || "";
-  const endDate = validTimes[validLen - 1]?.substring(0, 10) || "";
+  const startDate = normalizedTimes[0]?.substring(0, 10) || "";
+  const endDate = normalizedTimes[validLen - 1]?.substring(0, 10) || "";
 
   return {
     latitude,

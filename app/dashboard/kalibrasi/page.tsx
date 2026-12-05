@@ -52,6 +52,7 @@ import {
   HelpCircle,
   Activity,
   Zap,
+  AlertTriangle,
 } from "lucide-react";
 
 import {
@@ -237,6 +238,8 @@ function UnifiedCalibrationContent() {
   const [era5SourceMode, setEra5SourceMode] = useState<"auto" | "firestore" | "sqlite" | "online">("auto");
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
+  const [syntheticSources, setSyntheticSources] = useState<{ aws: boolean; era5: boolean }>({ aws: false, era5: false });
+
   // Staged multi-variable multi-station calibrations (Staging-to-Commit pattern)
   const [stagedCalibrations, setStagedCalibrations] = useState<Record<string, Record<string, StagedVariableCalibration>>>({});
 
@@ -335,11 +338,14 @@ function UnifiedCalibrationContent() {
     setError(null);
 
     try {
-      const startMs = new Date(dateRange.start).getTime();
-      const endMs = new Date(dateRange.end).getTime();
+      const parsedStart = Date.parse(`${dateRange.start}T00:00:00+07:00`);
+      const parsedEnd = Date.parse(`${dateRange.end}T23:59:59+07:00`);
+      const startMs = Number.isFinite(parsedStart) ? parsedStart : new Date(dateRange.start).getTime();
+      const endMs = Number.isFinite(parsedEnd) ? parsedEnd : new Date(dateRange.end).getTime();
 
       // 1. Fetch AWS Data (hourly resolution, raw uncalibrated readings)
       let awsRecords: AWSRawObservation[] = [];
+      let usedSyntheticAws = false;
       if (selectedStationId) {
         const rawSensor = await fetchSensorDataByDateRange(
           selectedStationId,
@@ -350,13 +356,27 @@ function UnifiedCalibrationContent() {
           "hourly"
         );
         if (rawSensor && rawSensor.length > 0) {
-          const processed = rawSensor.length > 1500 ? aggregateSensorToHourly(rawSensor) : rawSensor;
+          let isSubHourly = false;
+          if (rawSensor.length > 1) {
+            const diffs: number[] = [];
+            const sortedTs = rawSensor.map(r => r.timestamp).filter(t => Number.isFinite(t)).sort((a, b) => a - b);
+            for (let i = 1; i < sortedTs.length && diffs.length < 60; i++) {
+              const dt = sortedTs[i] - sortedTs[i - 1];
+              if (dt > 0) diffs.push(dt);
+            }
+            if (diffs.length > 0) {
+              diffs.sort((a, b) => a - b);
+              isSubHourly = diffs[Math.floor(diffs.length / 2)] <= 1800 * 1000;
+            }
+          }
+          const processed = isSubHourly || rawSensor.length > 1500 ? aggregateSensorToHourly(rawSensor) : rawSensor;
           awsRecords = mapSensorToAWSRawObservations(processed);
         }
       }
 
       // If no station records yet, generate synthetic ground reference based on physical diurnal cycles
       if (awsRecords.length === 0) {
+        usedSyntheticAws = true;
         const stepHours = 1;
         const totalSteps = Math.min(24 * 90, Math.floor((endMs - startMs) / (stepHours * 3600 * 1000)));
         for (let i = 0; i <= totalSteps; i++) {
@@ -386,6 +406,7 @@ function UnifiedCalibrationContent() {
 
       // 2. Fetch ERA5 Data via API
       const era5Records: ERA5RawObservation[] = [];
+      let usedSyntheticEra5 = false;
       const res = await fetch(
         `/api/reanalysis/data?latitude=${stationCoords.lat}&longitude=${stationCoords.lng}&startDate=${dateRange.start}&endDate=${dateRange.end}&model=era5_land&source=${era5SourceMode}&_t=${Date.now()}`
       );
@@ -399,7 +420,14 @@ function UnifiedCalibrationContent() {
           const h = json.hourly;
           const timeArray = h.times || h.time || [];
           for (let i = 0; i < timeArray.length; i++) {
-            const ts = Array.isArray(h.timestamps) && Number.isFinite(h.timestamps[i]) ? Number(h.timestamps[i]) : new Date(timeArray[i]).getTime();
+            let ts = Array.isArray(h.timestamps) && Number.isFinite(h.timestamps[i]) ? Number(h.timestamps[i]) : NaN;
+            if (!Number.isFinite(ts)) {
+              const tRaw = String(timeArray[i] || "").trim().replace(" ", "T");
+              ts = /[zZ]$|[+-]\d{2}:?\d{2}$/.test(tRaw)
+                ? Date.parse(tRaw)
+                : Date.parse(`${tRaw}${tRaw.length === 16 ? ":00" : ""}+07:00`);
+            }
+            if (!Number.isFinite(ts)) continue;
             era5Records.push({
               timestamp: ts,
               temperature_era5: h.temperature?.[i] ?? h.temperature_2m?.[i] ?? null,
@@ -416,6 +444,7 @@ function UnifiedCalibrationContent() {
 
       // Fallback synthetic model points with systematic bias if ERA5 API is unreachable
       if (era5Records.length === 0) {
+        usedSyntheticEra5 = true;
         awsRecords.forEach(a => {
           era5Records.push({
             timestamp: a.timestamp,
@@ -430,6 +459,7 @@ function UnifiedCalibrationContent() {
         });
       }
 
+      setSyntheticSources({ aws: usedSyntheticAws, era5: usedSyntheticEra5 });
       setAwsRawData(awsRecords);
       setEra5RawData(era5Records);
     } catch (err: any) {
@@ -534,6 +564,15 @@ function UnifiedCalibrationContent() {
 
   // Convert bias correction fit parameters to IoT Sensor calibration schema (AWS Raw -> ERA5 Reference)
   const handle1ClickApply = (method: CorrectionMethod, fitParams: any) => {
+    if (syntheticSources.aws || syntheticSources.era5) {
+      toast({
+        variant: "destructive",
+        title: "Simpan Draft Diblokir: Data Sintetis Terdeteksi",
+        description: `Data ${syntheticSources.aws ? "observasi AWS" : "reanalisis ERA5"} pada rentang tanggal ini kosong dan menggunakan simulasi sintetis. Pilih rentang tanggal yang memiliki data aktual sebelum menyimpan kalibrasi.`,
+      });
+      return;
+    }
+
     const sensorKey = activeVarConfig.sensorKey;
     const calPairs = matchedPairs
       .filter(p => p.split === "calibration" && p.aws_value != null && p.era5_value != null)
@@ -895,6 +934,21 @@ function UnifiedCalibrationContent() {
                 <p className="text-[11px] text-blue-600 dark:text-blue-300 mt-0.5">
                   Mengunduh observasi telemetri in-situ AWS dan menyandingkan dengan model reanalisis ECMWF ERA5 Land per jam.
                 </p>
+              </div>
+            </div>
+          )}
+
+          {!loading && (syntheticSources.aws || syntheticSources.era5) && (
+            <div className="flex items-start gap-3 p-3.5 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/90 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 text-xs">
+              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
+              <div>
+                <span className="font-bold">Mode Pratinjau Sintetis Aktif (Penyimpanan Kalibrasi Dinonaktifkan):</span>{" "}
+                {syntheticSources.aws && syntheticSources.era5
+                  ? "Data observasi AWS maupun reanalisis ERA5 kosong pada rentang ini."
+                  : syntheticSources.aws
+                    ? `Data observasi mentah stasiun ${selectedStationId} kosong pada rentang tanggal ini.`
+                    : "Data referensi ERA5 tidak tersedia untuk rentang ini."}{" "}
+                Grafik di bawah hanya menampilkan simulasi contoh; tombol &ldquo;Simpan Draft Kalibrasi&rdquo; diblokir untuk mencegah penimpaan parameter Firestore dengan data acak.
               </div>
             </div>
           )}

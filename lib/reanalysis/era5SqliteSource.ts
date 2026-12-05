@@ -28,9 +28,11 @@ export interface ERA5SqliteResponse {
   longitude: number;
   elevation: number;
   timezone: string;
+  utc_offset_seconds?: number;
   sourceModel: string;
   isLocalSqlite: boolean;
   totalRecords: number;
+  hourlyTimestamps?: number[];
   hourly: {
     time: string[];
     temperature_2m: (number | null)[];
@@ -130,6 +132,7 @@ export function fetchERA5FromSqlite(
 
     // Ekstraksi array sesuai format Open-Meteo hourly schema
     const times: string[] = [];
+    const hourlyTimestamps: number[] = [];
     const temp: (number | null)[] = [];
     const hum: (number | null)[] = [];
     const dew: (number | null)[] = [];
@@ -145,9 +148,17 @@ export function fetchERA5FromSqlite(
     const soilM: (number | null)[] = [];
 
     for (const r of rows) {
-      // Format datetime standar "YYYY-MM-DDTHH:00"
-      const timeClean = r.datetime.replace("+07:00", "").trim().replace(" ", "T");
-      times.push(timeClean);
+      // Gunakan unixtime (UTC epoch seconds) sebagai acuan primer -> format eksplisit WIB +07:00
+      const tsMs = Number.isFinite(Number(r.unixtime))
+        ? Number(r.unixtime) * 1000
+        : Date.parse(`${String(r.datetime).replace(" ", "T").replace(/\+07:00$/, "")}Z`);
+      const wibD = new Date(tsMs + 7 * 3600 * 1000);
+      const y = wibD.getUTCFullYear();
+      const m = String(wibD.getUTCMonth() + 1).padStart(2, "0");
+      const day = String(wibD.getUTCDate()).padStart(2, "0");
+      const hh = String(wibD.getUTCHours()).padStart(2, "0");
+      times.push(`${y}-${m}-${day}T${hh}:00+07:00`);
+      hourlyTimestamps.push(tsMs);
       temp.push(r.temperature_2m != null ? Number(r.temperature_2m.toFixed(2)) : null);
       hum.push(r.relative_humidity_2m != null ? Number(r.relative_humidity_2m.toFixed(1)) : null);
       dew.push(r.dew_point_2m != null ? Number(r.dew_point_2m.toFixed(2)) : null);
@@ -170,9 +181,11 @@ export function fetchERA5FromSqlite(
       longitude: targetLng,
       elevation: 23,
       timezone: "Asia/Jakarta",
+      utc_offset_seconds: 25200,
       sourceModel: "ECMWF ERA5-Land (SQLite Lokal: era5_data.db)",
       isLocalSqlite: true,
       totalRecords: rows.length,
+      hourlyTimestamps,
       hourly: {
         time: times,
         temperature_2m: temp,
