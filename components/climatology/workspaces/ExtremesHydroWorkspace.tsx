@@ -9,6 +9,7 @@ import {
   Flame,
   AlertTriangle,
   Waves,
+  CloudRain,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ClimatologyWorkspaceHook } from "@/hooks/climatology/useClimatologyWorkspace";
@@ -29,8 +30,12 @@ const ClimateExtremesCards = dynamic(
   () => import("@/components/climatology/ClimateExtremesCards").then((m) => m.ClimateExtremesCards),
   { ssr: false, loading: () => <Skeleton className="w-full h-36 rounded-xl" /> }
 );
+const ChcEarlyEstimatesViewer = dynamic(
+  () => import("@/components/climatology/ChcEarlyEstimatesViewer").then((m) => m.ChcEarlyEstimatesViewer),
+  { ssr: false, loading: () => <Skeleton className="w-full h-96 rounded-xl" /> }
+);
 
-export type ExtremesHydroSubTab = "hujan-rencana" | "etccdi" | "spi";
+export type ExtremesHydroSubTab = "hujan-rencana" | "etccdi" | "spi" | "satelit-chc";
 
 interface ExtremesHydroWorkspaceProps {
   ws: ClimatologyWorkspaceHook;
@@ -57,7 +62,7 @@ export default function ExtremesHydroWorkspace({ ws }: ExtremesHydroWorkspacePro
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
             activeSubTab === "hujan-rencana"
               ? "bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-xs font-bold"
-              : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+              : "text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
           }`}
         >
           <Droplets className="h-3.5 w-3.5 text-sky-500" />
@@ -69,7 +74,7 @@ export default function ExtremesHydroWorkspace({ ws }: ExtremesHydroWorkspacePro
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
             activeSubTab === "etccdi"
               ? "bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-xs font-bold"
-              : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+              : "text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
           }`}
         >
           <ShieldAlert className="h-3.5 w-3.5 text-rose-500" />
@@ -81,11 +86,23 @@ export default function ExtremesHydroWorkspace({ ws }: ExtremesHydroWorkspacePro
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
             activeSubTab === "spi"
               ? "bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-xs font-bold"
-              : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+              : "text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
           }`}
         >
           <Flame className="h-3.5 w-3.5 text-amber-500" />
           <span>Monitoring Kekeringan SPI WMO</span>
+        </button>
+
+        <button
+          onClick={() => setActiveSubTab("satelit-chc")}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
+            activeSubTab === "satelit-chc"
+              ? "bg-white dark:bg-slate-900 text-cyan-600 dark:text-cyan-400 shadow-xs font-bold"
+              : "text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+          }`}
+        >
+          <CloudRain className="h-3.5 w-3.5 text-cyan-500" />
+          <span>Satelit CHC CHIRPS</span>
         </button>
       </div>
 
@@ -133,6 +150,11 @@ export default function ExtremesHydroWorkspace({ ws }: ExtremesHydroWorkspacePro
             currentPeriodNormals={wmoNormalsData?.currentPeriodNormals || null}
             isDarkMode={isDarkMode}
           />
+        )}
+
+        {/* 4. CHC CHIRPS SATELLITE ESTIMATES */}
+        {activeSubTab === "satelit-chc" && (
+          <ChcEarlyEstimatesViewer />
         )}
       </div>
     </div>

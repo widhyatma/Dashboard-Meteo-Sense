@@ -114,35 +114,35 @@ function ClimatologyWorkspaceContent() {
             <TabsList className="bg-slate-200/70 dark:bg-slate-800/70 p-1 rounded-xl h-auto gap-1 inline-flex flex-nowrap sm:flex-wrap w-max sm:w-auto">
               <TabsTrigger
                 value="ringkasan"
-                className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:shadow-xs transition"
+                className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg text-slate-700 dark:text-slate-300 data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:text-slate-900 dark:data-[state=active]:text-slate-100 data-[state=active]:shadow-xs transition"
               >
                 <Sparkles className="h-3.5 w-3.5 text-amber-500" />
                 <span>Ringkasan</span>
               </TabsTrigger>
               <TabsTrigger
                 value="observasi"
-                className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:shadow-xs transition"
+                className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg text-slate-700 dark:text-slate-300 data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:text-slate-900 dark:data-[state=active]:text-slate-100 data-[state=active]:shadow-xs transition"
               >
                 <Activity className="h-3.5 w-3.5 text-teal-500" />
                 <span>Observasi</span>
               </TabsTrigger>
               <TabsTrigger
                 value="reanalisis"
-                className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:shadow-xs transition"
+                className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg text-slate-700 dark:text-slate-300 data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:text-slate-900 dark:data-[state=active]:text-slate-100 data-[state=active]:shadow-xs transition"
               >
                 <Globe className="h-3.5 w-3.5 text-sky-500" />
                 <span>Reanalisis ERA5</span>
               </TabsTrigger>
               <TabsTrigger
                 value="ekstrem-hidro"
-                className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:shadow-xs transition"
+                className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg text-slate-700 dark:text-slate-300 data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:text-slate-900 dark:data-[state=active]:text-slate-100 data-[state=active]:shadow-xs transition"
               >
                 <ShieldAlert className="h-3.5 w-3.5 text-rose-500" />
                 <span>Ekstrem & Hidrologi</span>
               </TabsTrigger>
               <TabsTrigger
                 value="agroklimat"
-                className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:shadow-xs transition"
+                className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg text-slate-700 dark:text-slate-300 data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:text-slate-900 dark:data-[state=active]:text-slate-100 data-[state=active]:shadow-xs transition"
               >
                 <Sprout className="h-3.5 w-3.5 text-emerald-500" />
                 <span>Agroklimat</span>

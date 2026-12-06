@@ -127,7 +127,7 @@ export default function PelaporanPage() {
                 <TabsTrigger value="hujan" className="text-xs">Curah Hujan Harian</TabsTrigger>
                 <TabsTrigger value="meteorologi" className="text-xs">Analisis Meteorologi</TabsTrigger>
                 <TabsTrigger value="klimatologi" className="text-xs">Analisis Klimatologi</TabsTrigger>
-                <TabsTrigger value="wow" className="text-xs font-semibold text-blue-600 dark:text-blue-400">WOW Met Office</TabsTrigger>
+                <TabsTrigger value="wow" className="text-xs font-semibold text-blue-700 dark:text-blue-400 data-[state=active]:text-blue-700 dark:data-[state=active]:text-blue-300">WOW Met Office</TabsTrigger>
               </TabsList>
             </div>
             <TabsContent value="harian" className="pt-4">

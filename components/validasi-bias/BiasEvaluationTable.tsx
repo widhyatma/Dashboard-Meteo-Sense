@@ -155,28 +155,28 @@ export const BiasEvaluationTable: React.FC<BiasEvaluationTableProps> = ({
           <TabsList className="grid grid-cols-2 sm:grid-cols-4 h-auto p-1 bg-slate-100 dark:bg-slate-800/80 rounded-lg gap-1">
             <TabsTrigger
               value="error_metrics"
-              className="text-xs py-1.5 px-2.5 data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:shadow-xs"
+              className="text-xs py-1.5 px-2.5 text-slate-700 dark:text-slate-300 data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:text-slate-900 dark:data-[state=active]:text-slate-100 data-[state=active]:shadow-xs"
             >
               <Activity className="w-3.5 h-3.5 mr-1 text-blue-500" />
               Error & Korelasi
             </TabsTrigger>
             <TabsTrigger
               value="hydrological"
-              className="text-xs py-1.5 px-2.5 data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:shadow-xs"
+              className="text-xs py-1.5 px-2.5 text-slate-700 dark:text-slate-300 data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:text-slate-900 dark:data-[state=active]:text-slate-100 data-[state=active]:shadow-xs"
             >
               <Layers className="w-3.5 h-3.5 mr-1 text-emerald-500" />
               Hidrometeorologi
             </TabsTrigger>
             <TabsTrigger
               value="categorical"
-              className="text-xs py-1.5 px-2.5 data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:shadow-xs"
+              className="text-xs py-1.5 px-2.5 text-slate-700 dark:text-slate-300 data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:text-slate-900 dark:data-[state=active]:text-slate-100 data-[state=active]:shadow-xs"
             >
               <BarChart2 className="w-3.5 h-3.5 mr-1 text-violet-500" />
               Kategorikal Hujan
             </TabsTrigger>
             <TabsTrigger
               value="homogeneity"
-              className="text-xs py-1.5 px-2.5 data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:shadow-xs"
+              className="text-xs py-1.5 px-2.5 text-slate-700 dark:text-slate-300 data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:text-slate-900 dark:data-[state=active]:text-slate-100 data-[state=active]:shadow-xs"
             >
               <SlidersHorizontal className="w-3.5 h-3.5 mr-1 text-amber-500" />
               Uji Kualitas Data

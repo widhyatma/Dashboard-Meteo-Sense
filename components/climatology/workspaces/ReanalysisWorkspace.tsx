@@ -7,7 +7,6 @@ import {
   Globe,
   Compass,
   CalendarDays,
-  CloudRain,
   Sparkles,
   Layers,
   Activity,
@@ -27,12 +26,7 @@ const ZomDynamicsSection = dynamic(
   () => import("@/components/climatology/ZomDynamicsSection").then((m) => m.ZomDynamicsSection),
   { ssr: false, loading: () => <Skeleton className="w-full h-80 rounded-xl" /> }
 );
-const ChcEarlyEstimatesViewer = dynamic(
-  () => import("@/components/climatology/ChcEarlyEstimatesViewer").then((m) => m.ChcEarlyEstimatesViewer),
-  { ssr: false, loading: () => <Skeleton className="w-full h-96 rounded-xl" /> }
-);
-
-export type ReanalysisSubTab = "grid-era5" | "diagnostik" | "zom-onset" | "satelit-chc";
+export type ReanalysisSubTab = "grid-era5" | "diagnostik" | "zom-onset";
 
 interface ReanalysisWorkspaceProps {
   ws: ClimatologyWorkspaceHook;
@@ -73,7 +67,7 @@ export default function ReanalysisWorkspace({ ws }: ReanalysisWorkspaceProps) {
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
             activeSubTab === "grid-era5"
               ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs font-bold"
-              : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+              : "text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
           }`}
         >
           <Globe className="h-3.5 w-3.5 text-indigo-500" />
@@ -85,7 +79,7 @@ export default function ReanalysisWorkspace({ ws }: ReanalysisWorkspaceProps) {
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
             activeSubTab === "diagnostik"
               ? "bg-white dark:bg-slate-900 text-purple-600 dark:text-purple-400 shadow-xs font-bold"
-              : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+              : "text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
           }`}
         >
           <Compass className="h-3.5 w-3.5 text-purple-500" />
@@ -97,23 +91,11 @@ export default function ReanalysisWorkspace({ ws }: ReanalysisWorkspaceProps) {
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
             activeSubTab === "zom-onset"
               ? "bg-white dark:bg-slate-900 text-teal-600 dark:text-teal-400 shadow-xs font-bold"
-              : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+              : "text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
           }`}
         >
           <CalendarDays className="h-3.5 w-3.5 text-teal-500" />
           <span>Dinamika 36 Dasarian &amp; ZOM BMKG</span>
-        </button>
-
-        <button
-          onClick={() => setActiveSubTab("satelit-chc")}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
-            activeSubTab === "satelit-chc"
-              ? "bg-white dark:bg-slate-900 text-cyan-600 dark:text-cyan-400 shadow-xs font-bold"
-              : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
-          }`}
-        >
-          <CloudRain className="h-3.5 w-3.5 text-cyan-500" />
-          <span>Satelit CHC CHIRPS</span>
         </button>
       </div>
 
@@ -164,11 +146,6 @@ export default function ReanalysisWorkspace({ ws }: ReanalysisWorkspaceProps) {
             seasonalDynamics={wmoNormalsData?.seasonalDynamics || null}
             isDarkMode={isDarkMode}
           />
-        )}
-
-        {/* 4. CHC CHIRPS SATELLITE ESTIMATES */}
-        {activeSubTab === "satelit-chc" && (
-          <ChcEarlyEstimatesViewer />
         )}
       </div>
     </div>
