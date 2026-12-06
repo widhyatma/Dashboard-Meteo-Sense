@@ -77,13 +77,15 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   - Under no circumstances should the agent execute `git commit` or `git push`.
   - Staging inspection (`git status`, `git diff`) is permitted for verification, but creating commits and pushing to remotes is strictly reserved for the user.
 
-### 9. Time-Series Anomaly Visualization & Anchor Ergonomics
+### 9. Time-Series Anomaly Visualization, QC Hysteresis & Anchor Ergonomics
 - **Anti-Clutter Pin Clustering**:
   - When visualizing sequential time-series anomalies (e.g. solar overheating or sensor spikes), never render individual full-sized `markPoint` pins at every timestamp step ($\le 3$ step intervals).
   - Cluster consecutive anomalies into a single representative peak marker (`symbolSize: 32` or smaller) and use a soft, translucent `markArea` duration band in the background to avoid text overlap towers.
-- **Shoulder Buffer Relaxation for Baseline Interpolation**:
-  - When reconstructing anomaly segments via diurnal patterns (`solar_cosine_hermite`), expand the anomaly window dynamically until excess over baseline relaxes ($\Delta T \le 0.25^\circ\text{C}$).
-  - Boundary anchors $(t_A, y_A)$ and $(t_B, y_B)$ must never be sampled from already-heated transition flanks.
+- **Dual-Threshold Hysteresis, Baseline Malam & Solar Reconstruction (`useCorrectionData` / `useAnomalyQC` / `useCorrectionEngine`)**:
+  - Hitung `baselineNightOffset` menggunakan **median** pada jendela **22:00–05:00 WIB** dengan pemangkasan outlier 3×IQR agar tahan terhadap hujan malam / *cold pool*.
+  - Gunakan **dual-threshold hysteresis** ($\theta_{\text{high}}$ pemicu dan $\theta_{\text{low}}$ pelepas pada 07:00–18:00 WIB) agar fluktuasi awan sesaat tidak memecah jendela overheating.
+  - Rekonstruksi `temperature` & `dew` memakai `interpolateSolarCosineHermite()` dengan pembatas *overshoot* monoton pada jangkar batas $(\Delta = 0.00)$, jaga $T_d \le T$, rekalkulasi RH via WMO **August-Roche-Magnus (`17.625`, `243.04`)** ter-clamp `[10%, 100%]`, dan gerbang terpisah untuk `pressure` (`|P - P_nom| >= 0.6 hPa`).
+  - Sertakan grafik diagnostik **`Excess_ΔT(t)`** ($\theta_{\text{high}}, \theta_{\text{low}}, \text{baseline\_night}$) serta ekspor `CSV`/`JSON` berstandar `qc_flag (0..3)` & `qc_reasons`.
 
 ### 10. Chart Library Preservation, Bundler Native Modules, & Windows Launcher Invariants
 - **Preserve Existing Chart Engines on Migration**:
@@ -104,3 +106,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **Invarian `firestore.indexes.json` & `firestore.rules`**:
   - `firestore.indexes.json` wajib mempertahankan `fieldOverrides` `"indexes": []` pada `collectionGroup: "reanalysis_monthly"` untuk field `t`, `ta`, `rh`, `p`, `td`, `r`, `rr`, `ws`, `wd`, dan `sr` agar penulisan dokumen bulanan 30-menit tidak memicu batas index Firestore.
   - `firestore.rules` wajib menjaga `match /reanalysis_monthly/{docId} { allow read: if true; allow write: if isAdmin(); }` (penulisan produksi melalui Admin SDK / `sync_id11_reanalysis.py`).
+
+### 12. Integritas Kalibrasi ERA5–AWS & Proteksi Data Sintetis (`/dashboard/kalibrasi`)
+- **Acuan Epoch UTC (`timestamps` -> WIB)**: `era5SqliteSource.ts` dan `climatology.ts` wajib menyertakan `hourly.timestamps` (UTC epoch ms) dan offset zona waktu eksplisit (`+07:00` atau `Z`) sesuai `utc_offset_seconds`.
+- **Agregasi Counter Hujan Kumulatif**: `aggregateSensorToHourly()` wajib memeriksa **median interval waktu (`dt <= 1800s`)** (bukan hanya `length > 1500`) dan menggunakan `computeCumulativeRainDeltaStep()` agar curah hujan tidak terkalikan 60x.
+- **Blokir Simpan Sintetis**: Jika fallback sintetis aktif di `/dashboard/kalibrasi`, UI wajib menampilkan banner peringatan dan memblokir penyimpanan draft/commit ke Firestore.

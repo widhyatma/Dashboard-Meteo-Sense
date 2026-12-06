@@ -324,25 +324,27 @@ export function interpolateModelGuided(
  */
 export function calculateSaturationVaporPressure(tempC: number): number {
   if (!Number.isFinite(tempC)) return NaN;
-  return 6.112 * Math.exp((17.67 * tempC) / (tempC + 243.5));
+  return 6.112 * Math.exp((17.625 * tempC) / (tempC + 243.04));
 }
 
 /**
  * 6. Rekalkulasi Termodinamika Kelembapan Relatif (RH) via Magnus-Tetens
  * Menghitung ulang RH fisik berdasarkan Titik Embun (Tdew) dan Suhu Terkoreksi (Tclean).
- * Menjamin invarian termodinamika massa uap air di udara tetap terjaga.
- *
- * @param tempC Suhu udara terkoreksi (°C)
- * @param dewPointC Titik embun observasi (°C)
- * @returns Kelembapan relatif terkoreksi (%) [0.0 s/d 100.0%]
+ * Menjamin invarian termodinamika massa uap air di udara tetap terjaga (Td <= T, RH in [rhMin, rhMax]).
  */
-export function recalculateRHMagnus(tempC: number, dewPointC: number): number {
+export function recalculateRHMagnus(
+  tempC: number,
+  dewPointC: number,
+  rhMin: number = 10.0,
+  rhMax: number = 100.0
+): number {
   if (!Number.isFinite(tempC) || !Number.isFinite(dewPointC)) return NaN;
+  const clampedDew = Math.min(dewPointC, tempC);
   const esT = calculateSaturationVaporPressure(tempC);
-  const esTd = calculateSaturationVaporPressure(dewPointC);
-  if (esT <= 0) return 100.0;
+  const esTd = calculateSaturationVaporPressure(clampedDew);
+  if (esT <= 0) return rhMax;
   const rh = (esTd / esT) * 100.0;
-  return Math.min(100.0, Math.max(0.0, rh));
+  return Math.min(rhMax, Math.max(rhMin, rh));
 }
 
 /**
@@ -390,6 +392,14 @@ export function interpolateSolarCosineHermite(
   const deltaA = yStart - tNominalA;
   const deltaB = yEnd - tNominalB;
 
-  return tNominalT + ((1.0 - w) * deltaA + w * deltaB);
+  const resMin = Math.min(deltaA, deltaB);
+  const resMax = Math.max(deltaA, deltaB);
+  const resBlend = Math.min(resMax, Math.max(resMin, (1.0 - w) * deltaA + w * deltaB));
+  const candidate = tNominalT + resBlend;
+
+  // Monotone envelope guard untuk mencegah overshoot di luar rentang tepi & nominal
+  const envLow = Math.min(yStart, yEnd, tNominalT + resMin);
+  const envHigh = Math.max(yStart, yEnd, tNominalT + resMax);
+  return Math.min(envHigh, Math.max(envLow, candidate));
 }
 

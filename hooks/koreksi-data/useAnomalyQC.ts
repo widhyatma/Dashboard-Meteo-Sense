@@ -49,12 +49,16 @@ export function useAnomalyQC({
     let lastCleanTs: number | null = null;
     let lastWasSpike = false;
     let prevSpikeVal = NaN;
+    const thetaHigh = Number.isFinite(solarThreshold) ? solarThreshold : 0.7;
+    const thetaLow = Math.max(0.25, Math.min(thetaHigh * 0.6, thetaHigh * 0.45));
+    let inSolarHysteresis = false;
 
     for (let i = 0; i < rawRecords.length; i++) {
       const rec = rawRecords[i];
       const numVal = readFiniteField(rec, varKey);
 
       if (numVal === null) {
+        inSolarHysteresis = false;
         flags.push({
           index: i,
           timestamp: rec.timestamp,
@@ -67,6 +71,7 @@ export function useAnomalyQC({
 
       // 1. Cek Batas Fisik WMO
       if (numVal < selectedVar.wmoMin || numVal > selectedVar.wmoMax) {
+        inSolarHysteresis = false;
         flags.push({
           index: i,
           timestamp: rec.timestamp,
@@ -77,18 +82,22 @@ export function useAnomalyQC({
         continue;
       }
 
-      // 2. Deteksi Anomali Radiasi Surya (berbasis ekses suhu siang hari untuk T, RH, Tekanan, & Titik Embun)
+      // 2. Deteksi Anomali Radiasi Surya dengan Dual-Threshold Hysteresis (07:00-18:00 WIB)
       if (isSolarActive) {
         const tempVal = varKey === "temperature" ? numVal : readFiniteField(rec, "temperature");
         const refTemp = getUnifiedRefValAtTimestamp(rec.timestamp, "temperature");
         if (tempVal !== null && refTemp !== null && Number.isFinite(refTemp)) {
           const { hourFrac } = getWibTimeComponents(rec.timestamp);
-          if (hourFrac >= 8.5 && hourFrac <= 18.0) {
+          if (hourFrac >= 7.0 && hourFrac <= 18.0) {
             const rawExcess = tempVal - refTemp;
             const excessT = rawExcess - baselineNightOffset;
             const hasNodeScaleRef =
               solarRefSource === "self_history" || activeNodeAdapter !== null;
-            if (excessT >= solarThreshold && (!hasNodeScaleRef || rawExcess > 0)) {
+            const triggerHit = !inSolarHysteresis
+              ? excessT >= thetaHigh
+              : excessT >= thetaLow;
+            if (triggerHit && (!hasNodeScaleRef || rawExcess > 0)) {
+              inSolarHysteresis = true;
               flags.push({
                 index: i,
                 timestamp: rec.timestamp,
@@ -96,13 +105,19 @@ export function useAnomalyQC({
                 type: "solar_overheating",
                 reason:
                   varKey === "temperature"
-                    ? `Paparan radiasi surya siang: +${excessT.toFixed(2)}°C di atas acuan (${refTemp.toFixed(2)}°C, offset malam: ${baselineNightOffset >= 0 ? "+" : ""}${baselineNightOffset.toFixed(2)}°C)`
+                    ? `Paparan radiasi surya siang (hysteresis θH=${thetaHigh.toFixed(2)}/θL=${thetaLow.toFixed(2)}): +${excessT.toFixed(2)}°C di atas acuan (${refTemp.toFixed(2)}°C, baseline malam: ${baselineNightOffset >= 0 ? "+" : ""}${baselineNightOffset.toFixed(2)}°C)`
                     : `Anomali terinduksi radiasi surya siang (ΔT=+${excessT.toFixed(2)}°C di atas acuan ${refTemp.toFixed(2)}°C)`,
               });
               lastWasSpike = false;
               continue;
+            } else {
+              inSolarHysteresis = false;
             }
+          } else {
+            inSolarHysteresis = false;
           }
+        } else {
+          inSolarHysteresis = false;
         }
       }
 

@@ -425,7 +425,8 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
 
       for (const rec of rawRecords) {
         const hour = Math.floor(getWibTimeComponents(rec.timestamp).hourFrac);
-        if (hour <= 5 || hour >= 20) {
+        // Jendela malam resmi 22:00-05:00 WIB untuk stabilitas terhadap sisa panas senja
+        if (hour >= 22 || hour <= 5) {
           const tVal = readFiniteField(rec, varKey);
           const rVal = getUnifiedRefValAtTimestamp(rec.timestamp, varKey);
           if (
@@ -442,8 +443,19 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
 
       if (nightDiffs.length === 0) return 0;
       nightDiffs.sort((a, b) => a - b);
-      const mid = Math.floor(nightDiffs.length / 2);
-      return nightDiffs.length % 2 !== 0 ? nightDiffs[mid] : (nightDiffs[mid - 1] + nightDiffs[mid]) / 2;
+      // Pangkas outlier dingin lokal / cold-pool ekstrem (3xIQR guard) sebelum mengambil median
+      let trimmed = nightDiffs;
+      if (nightDiffs.length >= 12) {
+        const q1 = nightDiffs[Math.floor(nightDiffs.length * 0.25)];
+        const q3 = nightDiffs[Math.floor(nightDiffs.length * 0.75)];
+        const iqr = q3 - q1;
+        if (iqr > 1e-6) {
+          const filtered = nightDiffs.filter((v) => v >= q1 - 3 * iqr && v <= q3 + 3 * iqr);
+          if (filtered.length > 0) trimmed = filtered;
+        }
+      }
+      const mid = Math.floor(trimmed.length / 2);
+      return trimmed.length % 2 !== 0 ? trimmed[mid] : (trimmed[mid - 1] + trimmed[mid]) / 2;
     },
     [rawRecords, getUnifiedRefValAtTimestamp]
   );

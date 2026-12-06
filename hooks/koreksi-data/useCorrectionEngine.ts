@@ -79,6 +79,7 @@ export function useCorrectionEngine({
   const [enableSolarAnomalyCheck, setEnableSolarAnomalyCheck] = useState<boolean>(false);
   const [interpolationSubMethod, setInterpolationSubMethod] = useState<InterpolationSubMethod>("solar_cosine_hermite");
   const [solarThreshold, setSolarThreshold] = useState<number>(0.7);
+  const [pressureDriftThreshold, setPressureDriftThreshold] = useState<number>(0.6);
   const [syncRhRecovery, setSyncRhRecovery] = useState<boolean>(false);
   const [syncDewRecovery, setSyncDewRecovery] = useState<boolean>(false);
   const [syncPressureRecovery, setSyncPressureRecovery] = useState<boolean>(false);
@@ -417,9 +418,9 @@ export function useCorrectionEngine({
         if (rawRh !== null) rawRhVal = rawRh;
 
         if (effectiveDew !== null && effectiveDew !== undefined) {
-          const calcRh = recalculateRHMagnus(roundedVal, Math.min(effectiveDew, roundedVal));
+          const calcRh = recalculateRHMagnus(roundedVal, Math.min(effectiveDew, roundedVal), 10.0, 100.0);
           if (Number.isFinite(calcRh)) {
-            recoveredRhVal = Number(Math.min(100, Math.max(0, calcRh)).toFixed(1));
+            recoveredRhVal = Number(Math.min(100, Math.max(10, calcRh)).toFixed(1));
             if (rawRh !== null) {
               diffRh = Number((recoveredRhVal - rawRh).toFixed(1));
               isRhModified = Math.abs(diffRh) > 0.1;
@@ -428,18 +429,23 @@ export function useCorrectionEngine({
         }
       }
 
-      // 3. Simultaneous Barometric Pressure Reconstruction (Thermal Drift Recovery)
+      // 3. Gated Barometric Pressure Reconstruction (hanya jika deviasi terhadap acuan melampaui thermal drift gate)
       let recoveredPressureVal: number | undefined = undefined;
       let rawPressureVal: number | undefined = readFiniteField(rec, "pressure") ?? undefined;
       let diffPressure = 0;
       let isPressureModified = false;
 
-      if (selectedVar.key === "temperature" && syncPressureRecovery) {
-        const pRes = reconstructSecondarySolarVar("pressure", 2);
-        rawPressureVal = pRes.raw;
-        recoveredPressureVal = pRes.recovered;
-        diffPressure = pRes.diff;
-        isPressureModified = pRes.modified;
+      if (selectedVar.key === "temperature" && syncPressureRecovery && rawPressureVal != null) {
+        const refP = getUnifiedRefValAtTimestamp(rec.timestamp, "pressure");
+        const offP = getBaselineNightOffset ? getBaselineNightOffset("pressure") : 0;
+        const pDev = refP !== null && Number.isFinite(refP) ? Math.abs(rawPressureVal - (refP + offP)) : 0;
+        if (pDev >= pressureDriftThreshold) {
+          const pRes = reconstructSecondarySolarVar("pressure", 2);
+          rawPressureVal = pRes.raw;
+          recoveredPressureVal = pRes.recovered;
+          diffPressure = pRes.diff;
+          isPressureModified = pRes.modified;
+        }
       }
 
       return {
@@ -482,6 +488,7 @@ export function useCorrectionEngine({
     syncRhRecovery,
     syncDewRecovery,
     syncPressureRecovery,
+    pressureDriftThreshold,
   ]);
 
   const modifiedItems = useMemo(() => {
@@ -973,18 +980,138 @@ export function useCorrectionEngine({
       count,
       modifiedCount,
       modifiedPercent: ((modifiedCount / count) * 100).toFixed(1),
+      rawMin: rawVals.length > 0 ? Math.min(...rawVals).toFixed(selectedVar.decimals) : "0",
+      rawMax: rawVals.length > 0 ? Math.max(...rawVals).toFixed(selectedVar.decimals) : "0",
       rawMean: rawMean.toFixed(selectedVar.decimals),
       corrMean: corrMean.toFixed(selectedVar.decimals),
       rawStd: rawStd.toFixed(selectedVar.decimals),
       corrStd: corrStd.toFixed(selectedVar.decimals),
       corrMin: corrVals.length > 0 ? Math.min(...corrVals).toFixed(selectedVar.decimals) : "0",
       corrMax: corrVals.length > 0 ? Math.max(...corrVals).toFixed(selectedVar.decimals) : "0",
+      rawDiurnalRange: rawVals.length > 0 ? (Math.max(...rawVals) - Math.min(...rawVals)).toFixed(selectedVar.decimals) : "0",
+      corrDiurnalRange: corrVals.length > 0 ? (Math.max(...corrVals) - Math.min(...corrVals)).toFixed(selectedVar.decimals) : "0",
       rhModifiedCount: rhModifiedItems.length,
       meanRhRecovery: meanRhRecovery.toFixed(1),
       dewModifiedCount: dewModifiedItems.length,
       pressureModifiedCount: pressureModifiedItems.length,
     };
   }, [correctedResults, modifiedItems, selectedVar]);
+
+  // Residual & Transition Diagnostic Plot: Excess_ΔT(t) = (T_target - T_ref) - baseline_night_offset
+  const excessChartOptions = useMemo(() => {
+    if (correctedResults.length === 0) return null;
+    const labels: string[] = [];
+    const excessSeries: (number | null)[] = [];
+    let hasFinite = false;
+
+    for (let i = 0; i < correctedResults.length; i++) {
+      const r = correctedResults[i];
+      labels.push(formatWibShortDateTime(r.timestamp));
+      const tVal = readFiniteField(r.record, "temperature");
+      const refT = getUnifiedRefValAtTimestamp(r.timestamp, "temperature");
+      if (tVal !== null && refT !== null && Number.isFinite(refT)) {
+        const ex = Number((tVal - refT - baselineNightOffset).toFixed(3));
+        excessSeries.push(ex);
+        hasFinite = true;
+      } else {
+        excessSeries.push(null);
+      }
+    }
+    if (!hasFinite) return null;
+
+    const thetaHigh = Number.isFinite(solarThreshold) ? solarThreshold : 0.7;
+    const thetaLow = Math.max(0.25, Math.min(thetaHigh * 0.6, thetaHigh * 0.45));
+
+    return {
+      backgroundColor: "transparent",
+      tooltip: { trigger: "axis" },
+      grid: { left: 48, right: 20, top: 32, bottom: 32 },
+      xAxis: {
+        type: "category",
+        data: labels,
+        axisLabel: { color: isDarkMode ? "#94A3B8" : "#64748B", fontSize: 10 },
+      },
+      yAxis: {
+        type: "value",
+        name: "Excess ΔT (°C)",
+        nameTextStyle: { color: isDarkMode ? "#94A3B8" : "#64748B", fontSize: 10 },
+        axisLabel: { color: isDarkMode ? "#94A3B8" : "#64748B", fontSize: 10 },
+        splitLine: { lineStyle: { color: isDarkMode ? "#1E293B" : "#F1F5F9" } },
+      },
+      series: [
+        {
+          name: "Excess_ΔT(t)",
+          type: "line",
+          data: excessSeries,
+          showSymbol: false,
+          lineStyle: { width: 2, color: "#D97706" },
+          itemStyle: { color: "#D97706" },
+          areaStyle: { color: "rgba(217, 119, 6, 0.14)" },
+          markLine: {
+            silent: true,
+            symbol: "none",
+            label: { formatter: "{b}: {c}°C", fontSize: 10 },
+            data: [
+              { yAxis: thetaHigh, name: "θ_high", lineStyle: { color: "#EF4444", type: "dashed" } },
+              { yAxis: Number(thetaLow.toFixed(2)), name: "θ_low", lineStyle: { color: "#F59E0B", type: "dashed" } },
+              { yAxis: 0, name: "Baseline Mlm (0.00)", lineStyle: { color: "#10B981", type: "solid" } },
+            ],
+          },
+        },
+      ],
+    };
+  }, [correctedResults, getUnifiedRefValAtTimestamp, baselineNightOffset, solarThreshold, isDarkMode]);
+
+  // Standardized qc_flag (0..3) & export rows
+  const qcFlagReport = useMemo(() => {
+    const anomByIdx = new Map<number, AnomalyFlag[]>();
+    for (const a of anomalies) {
+      const arr = anomByIdx.get(a.index) || [];
+      arr.push(a);
+      anomByIdx.set(a.index, arr);
+    }
+    const counts = { 0: 0, 1: 0, 2: 0, 3: 0 };
+    const rows = correctedResults.map((r, idx) => {
+      const idxAnoms = anomByIdx.get(idx) || [];
+      const refVal = refSeries[idx] ?? null;
+      let qf: 0 | 1 | 2 | 3 = 0;
+      const reasons = idxAnoms.map((a) => `${a.type}: ${a.reason}`);
+      if (!r.isModified) {
+        if (idxAnoms.some((a) => a.type === "wmo_boundary" || a.type === "flatline" || a.type === "spike_jump")) {
+          qf = 3;
+        } else {
+          qf = 0;
+        }
+      } else if (solarRefSource === "station_aws") {
+        qf = 1;
+      } else if (solarRefSource === "model_ecmwf") {
+        qf = 2;
+      } else {
+        qf = 3;
+      }
+      counts[qf]++;
+      return {
+        timestamp: r.timestamp,
+        timeWib: formatWibShortDateTime(r.timestamp),
+        raw: r.rawVal,
+        clean: r.correctedVal,
+        reference: refVal,
+        qc_flag: qf,
+        qc_reasons: reasons.length > 0 ? reasons.join(" | ") : r.isModified ? "CORRECTED" : "GOOD",
+      };
+    });
+    const total = Math.max(1, rows.length);
+    return {
+      rows,
+      counts,
+      pct: {
+        0: ((counts[0] / total) * 100).toFixed(1),
+        1: ((counts[1] / total) * 100).toFixed(1),
+        2: ((counts[2] / total) * 100).toFixed(1),
+        3: ((counts[3] / total) * 100).toFixed(1),
+      },
+    };
+  }, [correctedResults, anomalies, refSeries, solarRefSource]);
 
   return {
     correctionMethod,
@@ -1009,6 +1136,8 @@ export function useCorrectionEngine({
     setInterpolationSubMethod,
     solarThreshold,
     setSolarThreshold,
+    pressureDriftThreshold,
+    setPressureDriftThreshold,
     syncRhRecovery,
     setSyncRhRecovery,
     syncDewRecovery,
@@ -1018,6 +1147,8 @@ export function useCorrectionEngine({
     correctedResults,
     modifiedItems,
     chartOptions,
+    excessChartOptions,
+    qcFlagReport,
     stats,
     isApplying,
     showConfirmModal,

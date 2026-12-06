@@ -404,6 +404,11 @@ export default function KoreksiDataPage() {
               {/* Before vs After Interactive ECharts Visualizer */}
               <CorrectionChartPanel
                 chartOptions={engine.chartOptions}
+                excessChartOptions={engine.excessChartOptions}
+                qcFlagReport={engine.qcFlagReport}
+                baselineNightOffset={data.baselineNightOffset}
+                solarThreshold={engine.solarThreshold}
+                sensorId={data.sensorId}
                 rawRecords={data.rawRecords}
                 selectedVar={selectedVar}
                 showReferenceGuide={data.showReferenceGuide}
