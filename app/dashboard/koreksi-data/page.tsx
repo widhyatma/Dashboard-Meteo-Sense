@@ -9,6 +9,7 @@ import {
   AlertTriangle,
   RefreshCw,
   Info,
+  ShieldCheck,
 } from "lucide-react";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -38,6 +39,7 @@ import { CorrectionChartPanel } from "@/components/koreksi-data/CorrectionChartP
 import { CorrectionPreviewTable } from "@/components/koreksi-data/CorrectionPreviewTable";
 import { GapImputationPanel } from "@/components/koreksi-data/GapImputationPanel";
 import { CorrectionAuditTab } from "@/components/koreksi-data/CorrectionAuditTab";
+import { QcInspectionView } from "@/components/koreksi-data/QcInspectionView";
 import { CorrectionConfirmModal } from "@/components/koreksi-data/CorrectionConfirmModal";
 import { ImputationConfirmModal } from "@/components/koreksi-data/ImputationConfirmModal";
 
@@ -48,7 +50,7 @@ export default function KoreksiDataPage() {
   const { user } = useAuth();
 
   // Top-Level Tab State
-  const [activeTab, setActiveTab] = useState<"workspace" | "audit">("workspace");
+  const [activeTab, setActiveTab] = useState<"workspace" | "qc_inspection" | "audit">("workspace");
   const [operationMode, setOperationMode] = useState<"point_correction" | "gap_imputation">(
     "point_correction"
   );
@@ -263,14 +265,17 @@ export default function KoreksiDataPage() {
         </Alert>
       )}
 
-      {/* Main Tabs Navigation (Workspace vs Audit Trail) */}
+      {/* Main Tabs Navigation (Workspace vs 4-Var QC Inspection vs Audit Trail) */}
       <Tabs
         value={activeTab}
-        onValueChange={(v) => setActiveTab(v as "workspace" | "audit")}
+        onValueChange={(v) => setActiveTab(v as "workspace" | "qc_inspection" | "audit")}
       >
-        <TabsList className="grid grid-cols-2 max-w-xs bg-slate-100 dark:bg-slate-800 p-1">
+        <TabsList className="grid grid-cols-3 max-w-lg bg-slate-100 dark:bg-slate-800 p-1">
           <TabsTrigger value="workspace" className="text-xs flex items-center gap-1.5">
             <Wrench className="h-3.5 w-3.5" /> Area Koreksi
+          </TabsTrigger>
+          <TabsTrigger value="qc_inspection" className="text-xs flex items-center gap-1.5">
+            <ShieldCheck className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" /> Inspeksi QC 4-Var
           </TabsTrigger>
           <TabsTrigger value="audit" className="text-xs flex items-center gap-1.5">
             <History className="h-3.5 w-3.5" /> Riwayat Audit ({data.auditLogs.length})
@@ -472,7 +477,51 @@ export default function KoreksiDataPage() {
           )}
         </TabsContent>
 
-        {/* ================= TAB 2: AUDIT TRAIL HISTORI ================= */}
+        {/* ================= TAB 2: INSPEKSI QC 4-VARIABEL (WEB WORKER) ================= */}
+        <TabsContent value="qc_inspection" className="space-y-4 mt-4">
+          <QcInspectionView
+            mode="client_worker"
+            defaultStationId={data.sensorId || "id-05"}
+            defaultRefStationId={data.solarRefStationId || "id-03"}
+            stationOptions={data.devices
+              .filter((d) => d.authToken || d.id)
+              .map((d) => ({
+                id: (d.authToken || d.id) as string,
+                label: `${d.name} (${d.location})`,
+                lat: d.coordinates?.lat,
+                lng: d.coordinates?.lng,
+              }))}
+            initialRawRecords={data.rawRecords.map((r) => ({
+              timestampMs: r.timestamp,
+              temperature: r.temperature ?? null,
+              dew: r.dew ?? null,
+              humidity: r.humidity ?? null,
+              pressure: r.pressure ?? null,
+              rainfall: r.rainfall ?? null,
+              rainrate: r.rainrate ?? null,
+              windSpeed: r.windSpeed ?? null,
+              solarRadiation: r.lux != null ? Number((r.lux / 126.7).toFixed(2)) : null,
+            }))}
+            initialNeighborRecords={data.refStationRecords.map((r) => ({
+              timestampMs: r.timestamp,
+              temperature: r.temperature ?? null,
+              dew: r.dew ?? null,
+              humidity: r.humidity ?? null,
+              pressure: r.pressure ?? null,
+            }))}
+            initialNeighborLabel={`AWS Tetangga (${data.solarRefStationId || "id-03"})`}
+            initialEra5Records={data.referenceGuidePoints.map((pt) => ({
+              timestampMs: pt.timestamp,
+              temperature: pt.temperature ?? null,
+              dew: pt.dew ?? null,
+              humidity: pt.humidity ?? null,
+              pressure: pt.pressure ?? null,
+            }))}
+            initialEra5Label={data.referenceModelName}
+          />
+        </TabsContent>
+
+        {/* ================= TAB 3: AUDIT TRAIL HISTORI ================= */}
         <TabsContent value="audit" className="space-y-4 mt-4">
           <CorrectionAuditTab
             selectedStationName={data.selectedStationName}

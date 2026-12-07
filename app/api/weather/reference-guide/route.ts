@@ -66,8 +66,12 @@ export async function GET(request: Request) {
     }
   }
 
-  // Tentukan apakah menggunakan Forecast API (ECMWF IFS) atau Archive API (ERA5-Land)
-  const isArchive = startMs < ninetyDaysAgoMs || model === "era5";
+  const sevenDaysAgoMs = nowMs - 7 * 86400 * 1000;
+  // Seamless routing: Archive ERA5-Land for historical dates (> 7d), Forecast ECMWF IFS for recent <= 7d
+  const isArchive =
+    model === "era5_land" || model === "era5_seamless"
+      ? endMs < sevenDaysAgoMs
+      : startMs < ninetyDaysAgoMs || model === "era5";
 
   const hourlyVars = [
     "temperature_2m",
@@ -90,7 +94,9 @@ export async function GET(request: Request) {
     wind_speed_unit: "ms",
   });
 
-  if (!isArchive) {
+  if (isArchive) {
+    params.set("models", model === "era5" ? "era5" : "era5_land");
+  } else {
     params.set("models", "ecmwf_ifs");
   }
 
@@ -104,7 +110,7 @@ export async function GET(request: Request) {
         "User-Agent": "MeteoSense-Dashboard/4.0 (QC-Reference-Guide)",
         Accept: "application/json",
       },
-      next: { revalidate: 300 },
+      next: { revalidate: 900 },
     });
 
     if (!res.ok) {
@@ -128,14 +134,14 @@ export async function GET(request: Request) {
 
     const times: string[] = hourly.time;
     const points: ReferenceGuidePoint[] = times.map((tStr: string, idx: number) => {
-      // tStr format: "2026-11-05T00:00"
+      // Deterministic UTC+7 parsing (safe on UTC Vercel serverless runtime)
       const timestamp = new Date(`${tStr}:00+07:00`).getTime();
-      const d = new Date(timestamp);
-      const hh = String(d.getHours()).padStart(2, "0");
-      const mm = String(d.getMinutes()).padStart(2, "0");
-      const day = String(d.getDate()).padStart(2, "0");
-      const month = String(d.getMonth() + 1).padStart(2, "0");
-      const year = d.getFullYear();
+      const dWib = new Date(timestamp + 7 * 3600 * 1000);
+      const hh = String(dWib.getUTCHours()).padStart(2, "0");
+      const mm = String(dWib.getUTCMinutes()).padStart(2, "0");
+      const day = String(dWib.getUTCDate()).padStart(2, "0");
+      const month = String(dWib.getUTCMonth() + 1).padStart(2, "0");
+      const year = dWib.getUTCFullYear();
 
       const tempVal = hourly.temperature_2m?.[idx];
       const humVal = hourly.relative_humidity_2m?.[idx];
@@ -157,19 +163,26 @@ export async function GET(request: Request) {
         rainfall: rainVal != null && Number.isFinite(Number(rainVal)) ? Number(Number(rainVal).toFixed(2)) : 0,
         rainrate: rainVal != null && Number.isFinite(Number(rainVal)) ? Number(Number(rainVal).toFixed(2)) : 0,
         windSpeed: windVal != null && Number.isFinite(Number(windVal)) ? Number(Number(windVal).toFixed(2)) : undefined,
-        lux: radVal != null && Number.isFinite(Number(radVal)) ? Math.round(Number(radVal) * 126.7) : 0, // Approx conversion W/m² to Lux
+        lux: radVal != null && Number.isFinite(Number(radVal)) ? Math.round(Number(radVal) * 126.7) : 0,
         soil_temp: soilVal != null && Number.isFinite(Number(soilVal)) ? Number(Number(soilVal).toFixed(2)) : undefined,
       };
     });
 
-    return NextResponse.json({
-      modelName: isArchive ? "ECMWF ERA5-Land (Reanalisis)" : "ECMWF IFS (9 km Operasional)",
-      source: isArchive ? "era5_archive" : "ecmwf_ifs_forecast",
-      startDate,
-      endDate,
-      pointCount: points.length,
-      points,
-    });
+    return NextResponse.json(
+      {
+        modelName: isArchive ? "ECMWF ERA5-Land (Reanalisis)" : "ECMWF IFS (9 km Operasional)",
+        source: isArchive ? "era5_archive" : "ecmwf_ifs_forecast",
+        startDate,
+        endDate,
+        pointCount: points.length,
+        points,
+      },
+      {
+        headers: {
+          "Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600",
+        },
+      }
+    );
   } catch (error: any) {
     console.error("Error in GET /api/weather/reference-guide:", error);
     return NextResponse.json(

@@ -162,11 +162,12 @@ export function useCorrectionEngine({
         const rawRh = readFiniteField(rec, "humidity") ?? undefined;
         const rawDew = readFiniteField(rec, "dew") ?? undefined;
         const rawPressure = readFiniteField(rec, "pressure") ?? undefined;
+        const safeVal = Number.isFinite(rawVal) ? rawVal : null;
         return {
           record: rec,
           timestamp: rec.timestamp,
-          rawVal: Number.isFinite(rawVal) ? rawVal : 0,
-          correctedVal: Number.isFinite(rawVal) ? rawVal : 0,
+          rawVal: safeVal,
+          correctedVal: safeVal,
           diff: 0,
           isModified: false,
           recoveredRhVal: rawRh,
@@ -182,6 +183,25 @@ export function useCorrectionEngine({
           diffPressure: 0,
           isPressureModified: false,
         };
+      }
+
+      // Preserve long-gap missing values as null (do not fabricate data across > 15 min gaps)
+      if (!Number.isFinite(rawVal)) {
+        const pair = findSurroundingAnchors(idx);
+        const spanMs =
+          pair.leftPos !== -1 && pair.rightPos !== -1
+            ? validAnchors[pair.rightPos].timestamp - validAnchors[pair.leftPos].timestamp
+            : Infinity;
+        if (spanMs > 15 * 60_000) {
+          return {
+            record: rec,
+            timestamp: rec.timestamp,
+            rawVal: null,
+            correctedVal: null,
+            diff: 0,
+            isModified: false,
+          };
+        }
       }
 
       let targetVal = Number.isFinite(rawVal) ? rawVal : firstValidVal;
@@ -451,7 +471,7 @@ export function useCorrectionEngine({
       return {
         record: rec,
         timestamp: rec.timestamp,
-        rawVal: Number.isFinite(rawVal) ? rawVal : 0,
+        rawVal: Number.isFinite(rawVal) ? rawVal : null,
         correctedVal: roundedVal,
         diff: Number(diff.toFixed(selectedVar.decimals)),
         isModified,
@@ -519,24 +539,23 @@ export function useCorrectionEngine({
     if (allVals.length > 0) {
       const minVal = Math.min(...allVals);
       const maxVal = Math.max(...allVals);
+      const spanVal = Math.max(0.5, maxVal - minVal);
+      const pad = spanVal * 0.08;
 
       if (selectedVar.key === "rainfall" || selectedVar.key === "rainrate") {
         yMin = 0;
-        yMax = maxVal > 0 ? Math.ceil(maxVal * 1.1) : 10;
+        yMax = maxVal > 0 ? Number((maxVal * 1.1).toFixed(2)) : 10;
       } else if (selectedVar.key === "humidity") {
-        yMin = Math.max(0, Math.floor(minVal));
-        yMax = Math.min(100, Math.ceil(maxVal));
-      } else if (selectedVar.key === "windSpeed") {
-        yMin = Math.max(0, Math.floor(minVal));
-        yMax = Math.ceil(maxVal);
+        yMin = Number(Math.max(0, minVal - pad).toFixed(1));
+        yMax = Number(Math.min(100, maxVal + pad).toFixed(1));
       } else {
-        yMin = Math.floor(minVal);
-        yMax = Math.ceil(maxVal);
+        yMin = Number((minVal - pad).toFixed(2));
+        yMax = Number((maxVal + pad).toFixed(2));
       }
 
       if (yMin === yMax) {
-        yMin = yMin - 1;
-        yMax = yMax + 1;
+        yMin = Number((yMin - 1).toFixed(2));
+        yMax = Number((yMax + 1).toFixed(2));
       }
     }
 

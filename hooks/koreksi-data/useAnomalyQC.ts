@@ -50,7 +50,7 @@ export function useAnomalyQC({
     let lastWasSpike = false;
     let prevSpikeVal = NaN;
     const thetaHigh = Number.isFinite(solarThreshold) ? solarThreshold : 0.7;
-    const thetaLow = Math.max(0.25, Math.min(thetaHigh * 0.6, thetaHigh * 0.45));
+    const thetaLow = Math.min(thetaHigh, Math.max(0.25, thetaHigh * 0.45));
     let inSolarHysteresis = false;
 
     for (let i = 0; i < rawRecords.length; i++) {
@@ -218,12 +218,12 @@ export function useAnomalyQC({
 
     const shoulderRelaxationThreshold = 0.25;
     for (const sIdx of solarIndices) {
-      // Walk backward along rising heating flank
+      // Walk backward along rising heating flank (full 07:00-18:00 WIB solar window)
       let left = sIdx - 1;
       while (left >= 0 && !set.has(left)) {
         const rec = rawRecords[left];
         const { hourFrac } = getWibTimeComponents(rec.timestamp);
-        if (hourFrac < 8.5 || hourFrac > 17.5) break;
+        if (hourFrac < 7.0 || hourFrac > 18.0) break;
         const val = readFiniteField(rec, "temperature");
         const ref = getUnifiedRefValAtTimestamp(rec.timestamp, "temperature");
         if (val === null || ref === null) break;
@@ -236,12 +236,12 @@ export function useAnomalyQC({
         }
       }
 
-      // Walk forward along falling cooling flank
+      // Walk forward along falling cooling flank (full 07:00-18:00 WIB solar window)
       let right = sIdx + 1;
       while (right < rawRecords.length && !set.has(right)) {
         const rec = rawRecords[right];
         const { hourFrac } = getWibTimeComponents(rec.timestamp);
-        if (hourFrac < 8.5 || hourFrac > 17.5) break;
+        if (hourFrac < 7.0 || hourFrac > 18.0) break;
         const val = readFiniteField(rec, "temperature");
         const ref = getUnifiedRefValAtTimestamp(rec.timestamp, "temperature");
         if (val === null || ref === null) break;

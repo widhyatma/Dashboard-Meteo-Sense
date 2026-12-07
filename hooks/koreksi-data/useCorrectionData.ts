@@ -54,8 +54,8 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
   const [endTimeStr, setEndTimeStr] = useState<string>("23:59");
   const [loadedContext, setLoadedContext] = useState<LoadedDataContext | null>(null);
 
-  // Unified Reference State
-  const [solarRefSource, setSolarRefSource] = useState<"self_history" | "station_aws" | "model_ecmwf">("self_history");
+  // Unified Reference State (prioritize nearest valid AWS station, fallback to ERA5/Open-Meteo)
+  const [solarRefSource, setSolarRefSource] = useState<"self_history" | "station_aws" | "model_ecmwf">("station_aws");
   const [historyLookbackDays, setHistoryLookbackDays] = useState<1 | 3 | 7>(3);
   const [selfHistoryRecords, setSelfHistoryRecords] = useState<SensorDate[]>([]);
   const [loadingSelfHistory, setLoadingSelfHistory] = useState<boolean>(false);
@@ -87,19 +87,12 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
     );
   }, [loadedContext, sensorId, startDateStr, startTimeStr, endDateStr, endTimeStr]);
 
-  // Continuous lookup helper for reference model values at timestamp ts
+  // Continuous lookup helper for reference model values at timestamp ts (bounded inside coverage, max gap 120m)
   const getModelValAtTimestamp = useCallback(
     (ts: number, varKey: string): number | null => {
       if (referenceGuidePoints.length === 0) return null;
-
-      if (ts <= referenceGuidePoints[0].timestamp) {
-        const val = (referenceGuidePoints[0] as any)[varKey];
-        return typeof val === "number" && Number.isFinite(val) ? val : null;
-      }
-      if (ts >= referenceGuidePoints[referenceGuidePoints.length - 1].timestamp) {
-        const last = referenceGuidePoints[referenceGuidePoints.length - 1];
-        const val = (last as any)[varKey];
-        return typeof val === "number" && Number.isFinite(val) ? val : null;
+      if (ts < referenceGuidePoints[0].timestamp || ts > referenceGuidePoints[referenceGuidePoints.length - 1].timestamp) {
+        return null;
       }
 
       let low = 0;
@@ -116,14 +109,17 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
       const p1 = referenceGuidePoints[Math.min(referenceGuidePoints.length - 1, low)];
       if (!p0 || !p1) return null;
 
+      const dt = p1.timestamp - p0.timestamp;
+      if (dt > 120 * 60_000) return null;
+
       const v0 = Number((p0 as any)[varKey]);
       const v1 = Number((p1 as any)[varKey]);
       if (!Number.isFinite(v0) || !Number.isFinite(v1)) {
-        return Number.isFinite(v0) ? v0 : Number.isFinite(v1) ? v1 : null;
+        return null;
       }
 
-      if (p1.timestamp === p0.timestamp) return v0;
-      const ratio = (ts - p0.timestamp) / (p1.timestamp - p0.timestamp);
+      if (dt === 0) return v0;
+      const ratio = (ts - p0.timestamp) / dt;
       return v0 + ratio * (v1 - v0);
     },
     [referenceGuidePoints]
@@ -248,19 +244,12 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
     [solarRefStationId, sensorId, loadedContext, startDateStr, startTimeStr, endDateStr, endTimeStr, historyLookbackDays]
   );
 
-  // Continuous lookup helper for reference AWS station values at timestamp ts
+  // Continuous lookup helper for reference AWS station values at timestamp ts (bounded inside coverage, max gap 90m)
   const getRefStationValAtTimestamp = useCallback(
     (ts: number, varKey: string): number | null => {
       if (refStationRecords.length === 0) return null;
-
-      if (ts <= refStationRecords[0].timestamp) {
-        const val = Number((refStationRecords[0] as any)[varKey]);
-        return Number.isFinite(val) ? val : null;
-      }
-      if (ts >= refStationRecords[refStationRecords.length - 1].timestamp) {
-        const last = refStationRecords[refStationRecords.length - 1];
-        const val = Number((last as any)[varKey]);
-        return Number.isFinite(val) ? val : null;
+      if (ts < refStationRecords[0].timestamp || ts > refStationRecords[refStationRecords.length - 1].timestamp) {
+        return null;
       }
 
       let low = 0;
@@ -277,14 +266,17 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
       const p1 = refStationRecords[Math.min(refStationRecords.length - 1, low)];
       if (!p0 || !p1) return null;
 
+      const dt = p1.timestamp - p0.timestamp;
+      if (dt > 90 * 60_000) return null;
+
       const v0 = Number((p0 as any)[varKey]);
       const v1 = Number((p1 as any)[varKey]);
       if (!Number.isFinite(v0) || !Number.isFinite(v1)) {
-        return Number.isFinite(v0) ? v0 : Number.isFinite(v1) ? v1 : null;
+        return null;
       }
 
-      if (p1.timestamp === p0.timestamp) return v0;
-      const ratio = (ts - p0.timestamp) / (p1.timestamp - p0.timestamp);
+      if (dt === 0) return v0;
+      const ratio = (ts - p0.timestamp) / dt;
       return v0 + ratio * (v1 - v0);
     },
     [refStationRecords]
