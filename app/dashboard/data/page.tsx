@@ -229,7 +229,14 @@ export default function DataPage() {
 
   // State untuk sensor dan jumlah data
   const [sensorOptions, setSensorOptions] = useState<SensorOption[]>([]);
-  const [sensorId, setSensorId] = useState<string>(() => getStoredActiveSensorId() || "");
+  const [sensorId, setSensorId] = useState<string>("");
+
+  useEffect(() => {
+    const stored = getStoredActiveSensorId();
+    if (stored) {
+      setSensorId((prev) => prev || stored);
+    }
+  }, []);
   const [selectedPeriod, setSelectedPeriod] = useState<Period>(periods[1]);
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const [isMobile, setIsMobile] = useState(false);

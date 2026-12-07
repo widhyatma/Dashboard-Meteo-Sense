@@ -71,7 +71,15 @@ export default function AnalisisDashboardPage() {
   
   // State variables
   const [devices, setDevices] = useState<DeviceOption[]>([]);
-  const [sensorId, setSensorId] = useState<string>(() => getStoredActiveSensorId() || "");
+  const [sensorId, setSensorId] = useState<string>("");
+
+  // Sync persisted active sensor after mount to avoid SSR/client hydration mismatch
+  useEffect(() => {
+    const stored = getStoredActiveSensorId();
+    if (stored) {
+      setSensorId((prev) => prev || stored);
+    }
+  }, []);
   const [activeTab, setActiveTab] = useState<string>("daily");
   const [timezone, setTimezone] = useState<"WIB" | "UTC">("WIB");
   const getCalendarDate = useCallback((tz: "WIB" | "UTC", timestamp = Date.now()) => {

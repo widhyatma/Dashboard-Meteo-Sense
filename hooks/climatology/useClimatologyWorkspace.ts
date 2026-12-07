@@ -147,8 +147,17 @@ export function useClimatologyWorkspace() {
   const [locationMode, setLocationMode] = useState<"station" | "region">("station");
   const [devices, setDevices] = useState<DeviceOption[]>([]);
   const [sensorId, setSensorId] = useState<string>(
-    () => (searchParams ? searchParams.get("sensorId") : null) || getStoredActiveSensorId() || ""
+    () => (searchParams ? searchParams.get("sensorId") : null) || ""
   );
+
+  useEffect(() => {
+    if (!searchParams?.get("sensorId")) {
+      const stored = getStoredActiveSensorId();
+      if (stored) {
+        setSensorId((prev) => prev || stored);
+      }
+    }
+  }, [searchParams]);
 
   const [customCoords, setCustomCoords] = useState<{ lat: number; lng: number }>({
     lat: -6.2146,

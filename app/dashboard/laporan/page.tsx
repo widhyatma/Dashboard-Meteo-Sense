@@ -27,7 +27,14 @@ export default function PelaporanPage() {
   const displayName = profile?.displayName || user?.displayName || "Pengamat Cuaca";
 
   const [sensorOptions, setSensorOptions] = useState<{ label: string; value: string; lat?: number; lng?: number }[]>([]);
-  const [sensorId, setSensorId] = useState<string>(() => getStoredActiveSensorId() || "");
+  const [sensorId, setSensorId] = useState<string>("");
+
+  useEffect(() => {
+    const stored = getStoredActiveSensorId();
+    if (stored) {
+      setSensorId((prev) => prev || stored);
+    }
+  }, []);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
