@@ -17,6 +17,7 @@ export interface AwsRawRecord {
   rainfall?: number | null;
   rainrate?: number | null;
   windSpeed?: number | null;
+  windGust?: number | null;
   solarRadiation?: number | null;
 }
 
@@ -36,9 +37,14 @@ export interface AwsQcConfig {
   expectedCadenceSec?: number;
   thetaHighC?: number;
   thetaLowC?: number;
+  era5ThetaHighFloorC?: number;
+  shoulderMinExcessC?: number;
   maxCloudBridgeMins?: number;
   minSolarWindowMins?: number;
+  dewDriftThresholdC?: number;
+  era5DewDriftFloorC?: number;
   pressureDriftThresholdHpa?: number;
+  rainProtectCooldownMins?: number;
   rhClampRange?: [number, number];
   maxRefInterpGapMins?: number;
   flatlineSteps?: number;
@@ -53,9 +59,14 @@ export interface ResolvedAwsQcConfig {
   expectedCadenceSec: number;
   thetaHighC: number;
   thetaLowC: number;
+  era5ThetaHighFloorC: number;
+  shoulderMinExcessC: number;
   maxCloudBridgeMins: number;
   minSolarWindowMins: number;
+  dewDriftThresholdC: number;
+  era5DewDriftFloorC: number;
   pressureDriftThresholdHpa: number;
+  rainProtectCooldownMins: number;
   rhClampRange: [number, number];
   maxRefInterpGapMins: number;
   flatlineSteps: number;
@@ -111,6 +122,8 @@ export interface AwsQcRow {
   raw: WeatherValuesSnapshot;
   clean: WeatherValuesSnapshot;
   reference: ReferenceValuesSnapshot;
+  rainrate?: number | null;
+  windGust?: number | null;
   excessDeltaT: number | null;
   inSolarWindow: boolean;
   qcFlag: QcFlag;
@@ -201,9 +214,29 @@ export function resolveAwsQcConfig(config: AwsQcConfig): ResolvedAwsQcConfig {
     expectedCadenceSec: config.expectedCadenceSec ?? 60,
     thetaHighC,
     thetaLowC,
+    era5ThetaHighFloorC:
+      config.era5ThetaHighFloorC !== undefined && Number.isFinite(config.era5ThetaHighFloorC)
+        ? Math.max(0.1, config.era5ThetaHighFloorC)
+        : 1.8,
+    shoulderMinExcessC:
+      config.shoulderMinExcessC !== undefined && Number.isFinite(config.shoulderMinExcessC)
+        ? Math.max(0.05, config.shoulderMinExcessC)
+        : 0.35,
     maxCloudBridgeMins: config.maxCloudBridgeMins ?? 20,
     minSolarWindowMins: config.minSolarWindowMins ?? 10,
+    dewDriftThresholdC:
+      config.dewDriftThresholdC !== undefined && Number.isFinite(config.dewDriftThresholdC)
+        ? Math.max(0.1, config.dewDriftThresholdC)
+        : 0.8,
+    era5DewDriftFloorC:
+      config.era5DewDriftFloorC !== undefined && Number.isFinite(config.era5DewDriftFloorC)
+        ? Math.max(0.1, config.era5DewDriftFloorC)
+        : 1.1,
     pressureDriftThresholdHpa: config.pressureDriftThresholdHpa ?? 0.6,
+    rainProtectCooldownMins:
+      config.rainProtectCooldownMins !== undefined && Number.isFinite(config.rainProtectCooldownMins)
+        ? Math.max(0, Math.round(config.rainProtectCooldownMins))
+        : 15,
     rhClampRange: config.rhClampRange ?? [10, 100],
     maxRefInterpGapMins: config.maxRefInterpGapMins ?? 90,
     flatlineSteps: config.flatlineSteps ?? 12,

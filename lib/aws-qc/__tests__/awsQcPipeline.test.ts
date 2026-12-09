@@ -243,3 +243,204 @@ test("Scenario 4: exact zero boundary step-jump (Delta=0.00), deduplication, lon
   assert.equal(missingRow.raw.temperature, null);
   assert.equal(missingRow.clean.temperature, null);
 });
+
+test("test_passthrough_preserves_valid_points", () => {
+  const { raw, neighbor, era5 } = buildSyntheticDay({
+    solarPeakC: 3.0,
+    dewHeatBiasC: 0.9,
+    pressureDriftHpa: 0.9,
+  });
+  for (let i = 0; i < raw.length; i++) {
+    raw[i] = {
+      ...raw[i],
+      windSpeed: Number((1.5 + 0.2 * (i % 5)).toFixed(2)),
+      solarRadiation:
+        raw[i].solarRadiation && raw[i].solarRadiation! > 0
+          ? Number((raw[i].solarRadiation! + (i % 9) * 5).toFixed(1))
+          : 0,
+    };
+  }
+  const edgeIdx = raw.findIndex((r) => Math.abs((r.timestampMs - DAY_BASE_MS) / 3600_000 - 11.0) < 0.05);
+  assert.ok(edgeIdx > 0);
+  raw[edgeIdx] = { ...raw[edgeIdx], temperature: null };
+
+  const res = runAwsQcPipeline(
+    raw,
+    { neighborRecords: neighbor, neighborLabel: "AWS id-03", era5Records: era5 },
+    { stationId: "id-05", thetaHighC: 0.8, nowMs: DAY_BASE_MS + 2 * 86400_000 }
+  );
+
+  const vars = [
+    "temperature",
+    "dew",
+    "humidity",
+    "pressure",
+    "rainfall",
+    "windSpeed",
+    "solarRadiation",
+  ] as const;
+
+  const validRows = res.rows.filter((r) => r.qcFlag === 0);
+  assert.ok(validRows.length > 150);
+
+  for (const varKey of vars) {
+    let sumAbs = 0;
+    let maxAbs = 0;
+    let cnt = 0;
+    for (const r of validRows) {
+      const rv = r.raw[varKey];
+      const cv = r.clean[varKey];
+      if (rv === null) {
+        assert.equal(cv, null, `Expected null pass-through for ${varKey} at ${r.wibTime}`);
+        continue;
+      }
+      assert.ok(cv !== null, `Expected non-null pass-through for ${varKey} at ${r.wibTime}`);
+      const d = Math.abs(cv! - rv);
+      sumAbs += d;
+      if (d > maxAbs) maxAbs = d;
+      cnt++;
+    }
+    const mae = cnt > 0 ? sumAbs / cnt : 0;
+    assert.equal(mae, 0, `MAE on qcFlag===0 must be 0 for ${varKey}, got ${mae}`);
+    assert.equal(maxAbs, 0, `MaxAbsDiff on qcFlag===0 must be 0 for ${varKey}, got ${maxAbs}`);
+  }
+});
+
+test("test_convective_rain_cooling_not_flagged_as_outlier", () => {
+  const raw: AwsRawRecord[] = [];
+  const neighbor: AwsReferenceRecord[] = [];
+  let cumRain = 0;
+
+  for (let m = 0; m < 1440; m += 1) {
+    const tsMs = DAY_BASE_MS + m * 60_000;
+    const h = m / 60;
+    const baseT = 26.5 + 3.5 * Math.sin(((h - 8) / 24) * 2 * Math.PI);
+    const baseTd = 23.0;
+    const nbT = m >= 920 && m <= 960 ? baseT - 2.2 : baseT;
+    let tRaw = baseT + 0.2;
+    let rhRaw = recalculateRhMagnus(tRaw, baseTd, 10, 100);
+    let rainRate = 0;
+
+    if (m >= 930 && m <= 960) {
+      rainRate = 12.0;
+      cumRain += 0.2;
+      if (m === 935) {
+        tRaw = baseT - 2.8;
+        rhRaw = 80;
+      } else if (m === 936) {
+        tRaw = baseT - 5.8;
+        rhRaw = 96;
+      } else if (m >= 937) {
+        tRaw = baseT - 6.0;
+        rhRaw = 99.5;
+      }
+    }
+
+    neighbor.push({
+      timestampMs: tsMs,
+      temperature: Number(nbT.toFixed(2)),
+      dew: baseTd,
+      humidity: Number(recalculateRhMagnus(nbT, baseTd, 10, 100).toFixed(2)),
+      pressure: 1010.0,
+    });
+
+    raw.push({
+      timestampMs: tsMs,
+      temperature: Number(tRaw.toFixed(2)),
+      dew: Number(Math.min(baseTd + 0.15 * Math.sin(m * 0.27), tRaw).toFixed(2)),
+      humidity: Number(rhRaw.toFixed(2)),
+      pressure: Number((1010.2 + 0.15 * Math.sin(m * 0.19)).toFixed(2)),
+      rainfall: Number(cumRain.toFixed(2)),
+      rainrate: rainRate,
+      windSpeed: Number(((rainRate > 0 ? 5.5 : 1.5) + 0.25 * (m % 5)).toFixed(2)),
+      windGust: rainRate > 0 ? 11.0 : 2.5,
+      solarRadiation:
+        h >= 6 && h <= 18
+          ? Number(((rainRate > 0 ? 80 : 420) + (m % 7) * 6).toFixed(1))
+          : 0,
+    });
+  }
+
+  const res = runAwsQcPipeline(
+    raw,
+    { neighborRecords: neighbor, neighborLabel: "AWS id-03" },
+    { stationId: "id-05", thetaHighC: 0.8, nowMs: DAY_BASE_MS + 2 * 86400_000 }
+  );
+
+  for (let m = 930; m <= 960; m++) {
+    const row = res.rows[m];
+    assert.equal(row.qcFlag, 0, `Rainy minute ${row.wibTime} falsely flagged: ${row.qcReasons.join(",")}`);
+    assert.equal(row.clean.temperature, row.raw.temperature);
+    assert.equal(row.clean.humidity, row.raw.humidity);
+  }
+});
+
+test("test_era5_floor_and_null_dew_inverse_magnus", () => {
+  // Part A: Tier-2 ERA5 with +1.2C normal local daytime warmth -> must NOT trigger solar overheating
+  const rawMild: AwsRawRecord[] = [];
+  const era5: AwsReferenceRecord[] = [];
+  for (let m = 0; m < 1440; m += 5) {
+    const tsMs = DAY_BASE_MS + m * 60_000;
+    const h = m / 60;
+    const refT = 26.0 + 3.2 * Math.sin(((h - 8) / 24) * 2 * Math.PI);
+    const refTd = 22.5 + 0.6 * Math.sin(((h - 10) / 24) * 2 * Math.PI);
+    const refRh = recalculateRhMagnus(refT, refTd, 10, 100);
+    if (m % 60 === 0) {
+      era5.push({
+        timestampMs: tsMs,
+        temperature: Number(refT.toFixed(2)),
+        dew: Number(refTd.toFixed(2)),
+        humidity: Number(refRh.toFixed(2)),
+        pressure: 1010.0,
+      });
+    }
+    const warmth = h >= 10 && h <= 15 ? 1.2 * Math.sin(((h - 10) / 5) * Math.PI) : 0;
+    const jitter = 0.25 * Math.sin(m * 0.41);
+    const tRaw = refT + 0.3 + warmth + jitter;
+    const tdRaw = Math.min(tRaw - 0.5, refTd + 0.2 + 0.15 * Math.cos(m * 0.33));
+    const rhRaw = recalculateRhMagnus(tRaw, tdRaw, 10, 100);
+    rawMild.push({
+      timestampMs: tsMs,
+      temperature: Number(tRaw.toFixed(2)),
+      dew: Number(tdRaw.toFixed(2)),
+      humidity: Number(rhRaw.toFixed(2)),
+      pressure: Number((1010.2 + 0.1 * Math.sin(m * 0.17)).toFixed(2)),
+      rainfall: 0,
+      windSpeed: Number((2.0 + 0.3 * ((m / 5) % 5)).toFixed(2)),
+      solarRadiation: h >= 6 && h <= 18 ? Number((600 + ((m / 5) % 7) * 8).toFixed(1)) : 0,
+    });
+  }
+
+  const resMild = runAwsQcPipeline(
+    rawMild,
+    { neighborRecords: [], era5Records: era5, era5Label: "ERA5 Open-Meteo" },
+    { stationId: "id-05", thetaHighC: 0.8, nowMs: DAY_BASE_MS + 2 * 86400_000 }
+  );
+  assert.equal(resMild.referenceSource, "era5_openmeteo");
+  assert.equal(resMild.windows.length, 0, "+1.2C over ERA5 must not trigger Tier-2 overheating");
+  assert.equal(resMild.flagCounts[0], resMild.rows.length);
+
+  // Part B: Tier-2 ERA5 with +5.0C real overheating & raw.dew === null -> caught, RH recalculated via gated inverse Magnus, clean.dew stays null
+  const hotDay = buildSyntheticDay({ solarPeakC: 5.0, dewHeatBiasC: 2.0, pressureDriftHpa: 0.2 });
+  const rawNullDew: AwsRawRecord[] = hotDay.raw.map((r) => ({ ...r, dew: null }));
+
+  const resHot = runAwsQcPipeline(
+    rawNullDew,
+    { neighborRecords: [], era5Records: hotDay.era5, era5Label: "ERA5 Open-Meteo" },
+    { stationId: "id-05", thetaHighC: 0.8, nowMs: DAY_BASE_MS + 2 * 86400_000 }
+  );
+  assert.equal(resHot.referenceSource, "era5_openmeteo");
+  assert.equal(resHot.windows.length, 1);
+  assert.ok(resHot.windows[0].correctedVars.includes("T"));
+  assert.ok(resHot.windows[0].correctedVars.includes("RH"));
+
+  const corrected = resHot.rows.filter((r) => r.inSolarWindow && r.qcFlag === 2);
+  assert.ok(corrected.length > 15);
+  for (const r of corrected) {
+    assert.equal(r.raw.dew, null);
+    assert.equal(r.clean.dew, null, "clean.dew must stay null when sensor did not report dew");
+    assert.ok(r.clean.temperature! < r.raw.temperature!);
+    assert.ok(r.clean.humidity !== null && r.clean.humidity >= 10 && r.clean.humidity <= 100);
+    assert.ok(r.clean.humidity! > r.raw.humidity!, "cooling overheated T must restore higher physical RH");
+  }
+});

@@ -30,6 +30,18 @@ export function recalculateRhMagnus(
   return Math.min(maxRh, Math.max(minRh, rh));
 }
 
+/** Derives dew point Td (C) from validated T (C) and RH (%) via inverse WMO Magnus. */
+export function dewPointFromTempRhMagnus(tempC: number, rhPct: number): number | null {
+  if (!Number.isFinite(tempC) || !Number.isFinite(rhPct)) return null;
+  if (rhPct < 1 || rhPct > 100) return null;
+  const rhSafe = Math.min(100, Math.max(1, rhPct));
+  const gamma = Math.log(rhSafe / 100) + (MAGNUS_A * tempC) / (MAGNUS_B + tempC);
+  const denom = MAGNUS_A - gamma;
+  if (!Number.isFinite(denom) || Math.abs(denom) < 1e-9) return null;
+  const td = (MAGNUS_B * gamma) / denom;
+  return Number.isFinite(td) ? enforceDewPointBound(tempC, td) : null;
+}
+
 /** Standard ISA barometric pressure (hPa) at station elevation z (meters). */
 export function standardBarometricPressureHpa(elevationM: number): number {
   const z = Number.isFinite(elevationM) ? Math.max(-200, Math.min(6000, elevationM)) : 25;

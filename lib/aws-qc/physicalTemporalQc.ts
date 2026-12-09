@@ -42,13 +42,28 @@ function getHardBounds(
   };
 }
 
-function isNightSolarWindow(hour: number, minute: number): boolean {
-  return (
-    hour >= 19 ||
-    hour < 5 ||
-    (hour === 18 && minute >= 30) ||
-    (hour === 5 && minute <= 30)
-  );
+function isNightSolarWindow(hour: number, _minute: number): boolean {
+  return hour >= 19 || hour < 5;
+}
+
+function buildActiveRainMask(rows: ReadonlyArray<AwsQcRow>): boolean[] {
+  const n = rows.length;
+  const mask = new Array<boolean>(n).fill(false);
+  let prevRain: number | null = null;
+  for (let i = 0; i < n; i++) {
+    const rr = rows[i].rainrate ?? null;
+    const curRain = rows[i].raw.rainfall;
+    const hasRate = rr !== null && rr > 0;
+    const hasInc =
+      curRain !== null && prevRain !== null && curRain > prevRain + 1e-6;
+    if (hasRate || hasInc) {
+      mask[i] = true;
+    }
+    if (curRain !== null) {
+      prevRain = curRain;
+    }
+  }
+  return mask;
 }
 
 /**
@@ -107,12 +122,16 @@ export function runPhysicalAndTemporalQc(
       raw: { ...snap },
       clean: { ...snap },
       reference: { temperature: null, dew: null, humidity: null, pressure: null },
+      rainrate: toFiniteOrNull(rec.rainrate),
+      windGust: toFiniteOrNull(rec.windGust),
       excessDeltaT: null,
       inSolarWindow: false,
       qcFlag: 0,
       qcReasons: reasons,
     };
   }
+
+  const activeRainMask = buildActiveRainMask(rows);
 
   for (let vIdx = 0; vIdx < allVars.length; vIdx++) {
     const varKey = allVars[vIdx];
@@ -168,9 +187,26 @@ export function runPhysicalAndTemporalQc(
         if (dtPrevMin > config.shortGapMaxMins || dtNextMin > config.shortGapMaxMins) {
           continue;
         }
-        const tolPrev = baseSpike * Math.sqrt(Math.min(dtPrevMin, 15));
-        const tolNext = baseSpike * Math.sqrt(Math.min(dtNextMin, 15));
-        if (Math.abs(cur - prev) > tolPrev && Math.abs(next - cur) > tolNext) {
+        const rainRelax =
+          activeRainMask[i] && (varKey === "temperature" || varKey === "humidity")
+            ? 1.5
+            : 1.0;
+        const tolPrev = baseSpike * rainRelax * Math.sqrt(Math.min(dtPrevMin, 15));
+        const tolNext = baseSpike * rainRelax * Math.sqrt(Math.min(dtNextMin, 15));
+        const dPrev = cur - prev;
+        const dNext = next - cur;
+        const isReversalSpike = dPrev * dNext < 0;
+        const wg = rows[i].windGust ?? null;
+        const corroboratedWindGust =
+          varKey === "windSpeed" &&
+          ((wg !== null && wg >= cur * 0.85) ||
+            (activeRainMask[i] && cur <= 30));
+        if (
+          isReversalSpike &&
+          !corroboratedWindGust &&
+          Math.abs(dPrev) > tolPrev &&
+          Math.abs(dNext) > tolNext
+        ) {
           badMask[varKey][i] = true;
           rows[i].clean[varKey] = null;
           rows[i].qcFlag = 3;
@@ -187,7 +223,8 @@ export function runPhysicalAndTemporalQc(
         const prev = rows[i - 1].clean[varKey];
         const isNaturalZero =
           (varKey === "windSpeed" && cur === 0) ||
-          (varKey === "solarRadiation" && cur === 0);
+          (varKey === "solarRadiation" && cur === 0) ||
+          (varKey === "humidity" && cur !== null && cur >= 99);
         if (
           cur !== null &&
           prev !== null &&

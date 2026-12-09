@@ -92,6 +92,7 @@ export function auditAndNormalizeTimestamps(
       rainfall: toFiniteOrNull(rec.rainfall),
       rainrate: toFiniteOrNull(rec.rainrate),
       windSpeed: toFiniteOrNull(rec.windSpeed),
+      windGust: toFiniteOrNull(rec.windGust),
       solarRadiation: toFiniteOrNull(rec.solarRadiation),
     });
   }
