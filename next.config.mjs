@@ -6,7 +6,7 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
-  serverExternalPackages: ['better-sqlite3'],
+  serverExternalPackages: ['better-sqlite3', 'firebase-admin'],
   outputFileTracingExcludes: {
     '*': [
       '**/*.db',
