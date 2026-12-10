@@ -1,60 +1,114 @@
 import { NextResponse } from "next/server";
-import { rtdb } from "@/lib/ConfigFirebase";
-import { getCachedDevicesFromFirestore } from "@/lib/firebaseDeviceCache";
 import { filterPhysicalDevices } from "@/lib/nodeRole";
-import { ref, get, set, query as rtdbQuery, orderByKey, limitToLast } from "firebase/database";
+import type { NodeAlertType, NodeHealthReport } from "@/lib/nodeHealthTypes";
+import {
+  getAdminOAuthAccessToken,
+  getAdminRtdbBaseUrl,
+} from "@/lib/pws-sync/firebaseAdmin";
+import { getAdminCachedDevicesFromFirestore } from "@/lib/server/adminDeviceCache";
+import { requireAdminOrCron } from "@/lib/server/nodeHealthAuth";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export type NodeAlertType =
-  | "offline"
-  | "battery_low"
-  | "battery_critical"
-  | "temp_rapid_rise"
-  | "temp_high_warning"
-  | "temp_extreme_high"
-  | "temp_extreme_low"
-  | "temp_sensor_error";
+export type { NodeAlertType, NodeHealthReport };
 
-export interface NodeHealthReport {
+interface RtdbLogPayload {
   deviceId: string;
-  deviceName: string;
-  location: string;
-  status: "online" | "offline";
-  lastUpdate: number | null;
-  volt: number | null;
-  batteryStatus: "normal" | "low" | "critical" | "unknown";
-  offlineDurationMinutes: number | null;
-  // Fitur Deteksi Suhu & Laju Perubahan
-  temperature: number | null;
-  tempRiseDelta: number | null;
-  tempRiseIntervalMinutes: number | null;
-  tempStatus: "normal" | "rapid_rise" | "high_warning" | "extreme_high" | "extreme_low" | "sensor_error";
-  alert?: {
-    type: NodeAlertType;
-    severity: "high" | "medium";
-    message: string;
-  };
+  type: "disconnection" | "connection" | "threshold";
+  message: string;
+  severity: "high" | "medium" | "low";
+  timestamp: number;
+  device: string;
+  userId: string;
+}
+
+interface NodeHealthStateRecord {
+  lastStatus?: string;
+  lastOfflineAlertTs?: number;
+  lastBatteryAlertTs?: number;
+  lastTempAlertTs?: number;
+  lastTempAlertType?: string;
+  lastCheckedTs?: number;
+}
+
+async function fetchRtdbJson<T>(
+  segments: string[],
+  queryParams?: Record<string, string | number>
+): Promise<T | null> {
+  const baseUrl = getAdminRtdbBaseUrl();
+  const accessToken = await getAdminOAuthAccessToken();
+  const path = segments.map((s) => encodeURIComponent(s)).join("/");
+  const url = new URL(`${baseUrl}/${path}.json`);
+  if (queryParams) {
+    for (const [k, v] of Object.entries(queryParams)) {
+      url.searchParams.set(k, String(v));
+    }
+  }
+
+  const res = await fetch(url.toString(), {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      Accept: "application/json",
+    },
+    cache: "no-store",
+    signal: AbortSignal.timeout(6000),
+  });
+
+  if (!res.ok) {
+    throw new Error(`RTDB GET HTTP ${res.status}`);
+  }
+  const data = (await res.json()) as T | null;
+  return data;
+}
+
+async function putRtdbJson(segments: string[], payload: unknown): Promise<void> {
+  const baseUrl = getAdminRtdbBaseUrl();
+  const accessToken = await getAdminOAuthAccessToken();
+  const path = segments.map((s) => encodeURIComponent(s)).join("/");
+  const res = await fetch(`${baseUrl}/${path}.json`, {
+    method: "PUT",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+    cache: "no-store",
+    signal: AbortSignal.timeout(6000),
+  });
+
+  if (!res.ok) {
+    throw new Error(`RTDB PUT HTTP ${res.status}`);
+  }
 }
 
 export async function POST(request: Request) {
+  const authResult = await requireAdminOrCron(request);
+  if (!authResult.ok) {
+    return authResult.response;
+  }
+
   try {
     let body: { userId?: string } = {};
     try {
-      body = await request.json();
+      body = (await request.json()) as { userId?: string };
     } catch {
       // Body may be empty in some requests
     }
 
     const { searchParams } = new URL(request.url);
-    const userId = body.userId || searchParams.get("userId");
+    const userId =
+      body.userId ||
+      searchParams.get("userId") ||
+      (authResult.mode === "firebase" ? authResult.uid : null);
 
     if (!userId) {
       return NextResponse.json({ error: "userId is required" }, { status: 400 });
     }
 
-    // 1. Fetch registered physical AWS devices from 15-min cached Firestore snapshot (exclude reanalysis validator nodes)
-    const allDevices = await getCachedDevicesFromFirestore();
+    // 1. Fetch registered physical AWS devices from 15-min Admin Firestore cache (exclude reanalysis validator nodes)
+    const allDevices = await getAdminCachedDevicesFromFirestore();
     const userDevices = filterPhysicalDevices(allDevices)
       .map((d) => ({
         id: d.id,
@@ -80,57 +134,66 @@ export async function POST(request: Request) {
     const now = Date.now();
     const threeMinutesMs = 3 * 60 * 1000;
 
-    // 2. Check each device in parallel
+    // 2. Check each device in parallel using Admin RTDB REST API
     const reports: NodeHealthReport[] = await Promise.all(
       userDevices.map(async (device) => {
         const sensorToken = device.authToken || device.id;
-        const sortedPoints: Array<{ ts: number; data: any }> = [];
+        const sortedPoints: Array<{ ts: number; data: Record<string, unknown> }> = [];
 
         try {
-          const dataQuery = rtdbQuery(
-            ref(rtdb, `auto_weather_stat/${sensorToken}/data`),
-            orderByKey(),
-            limitToLast(3)
+          const tailData = await fetchRtdbJson<Record<string, Record<string, unknown>>>(
+            ["auto_weather_stat", sensorToken, "data"],
+            {
+              orderBy: '"$key"',
+              limitToLast: 3,
+            }
           );
-          const dataSnap = await get(dataQuery);
 
-          if (dataSnap.exists()) {
-            dataSnap.forEach((child) => {
+          if (tailData && typeof tailData === "object") {
+            for (const [key, val] of Object.entries(tailData)) {
+              const sec = Number(key);
+              if (!Number.isFinite(sec) || !val || typeof val !== "object") continue;
               sortedPoints.push({
-                ts: Number(child.key) * 1000,
-                data: child.val(),
+                ts: sec * 1000,
+                data: val,
               });
-            });
+            }
           }
         } catch (err) {
-          console.warn(`[NodeHealth] Gagal query RTDB untuk ${sensorToken}:`, err);
+          console.warn(
+            `[NodeHealth] Gagal query RTDB untuk ${sensorToken}:`,
+            err instanceof Error ? err.message : err
+          );
         }
 
         sortedPoints.sort((a, b) => a.ts - b.ts);
-        const latestPoint = sortedPoints.length > 0 ? sortedPoints[sortedPoints.length - 1] : null;
-        const prevPoint = sortedPoints.length > 1 ? sortedPoints[sortedPoints.length - 2] : null;
+        const latestPoint =
+          sortedPoints.length > 0 ? sortedPoints[sortedPoints.length - 1] : null;
+        const prevPoint =
+          sortedPoints.length > 1 ? sortedPoints[sortedPoints.length - 2] : null;
 
         const latestTimestamp = latestPoint ? latestPoint.ts : null;
         const latestData = latestPoint ? latestPoint.data : null;
 
         const timeDiff = latestTimestamp ? now - latestTimestamp : null;
-        const isOffline = !latestTimestamp || (timeDiff !== null && timeDiff > threeMinutesMs);
-        const offlineMin = isOffline && timeDiff ? Math.floor(timeDiff / 60000) : null;
+        const isOffline =
+          !latestTimestamp || (timeDiff !== null && timeDiff > threeMinutesMs);
+        const offlineMin =
+          isOffline && timeDiff ? Math.floor(timeDiff / 60000) : null;
 
         // Battery Evaluation
         const voltVal = latestData ? latestData.volt : undefined;
-        const rawVolt = voltVal != null && Number.isFinite(Number(voltVal)) ? Number(voltVal) : null;
+        const rawVolt =
+          voltVal != null && Number.isFinite(Number(voltVal)) ? Number(voltVal) : null;
         let batteryStatus: "normal" | "low" | "critical" | "unknown" = "unknown";
 
         if (rawVolt !== null && rawVolt > 0) {
           if (rawVolt > 6.0) {
-            // 12V Battery Bank / Solar System
             if (rawVolt < 11.2) batteryStatus = "critical";
             else if (rawVolt < 11.8) batteryStatus = "low";
             else batteryStatus = "normal";
           } else {
-            // 3.7V / 4.2V Li-Ion 18650 System
-            if (rawVolt < 3.40) batteryStatus = "critical";
+            if (rawVolt < 3.4) batteryStatus = "critical";
             else if (rawVolt < 3.55) batteryStatus = "low";
             else batteryStatus = "normal";
           }
@@ -138,11 +201,15 @@ export async function POST(request: Request) {
 
         // Temperature & Rapid Rise Evaluation
         const rawTemp =
-          latestData && Number.isFinite(Number(latestData.temperature))
+          latestData &&
+          latestData.temperature != null &&
+          Number.isFinite(Number(latestData.temperature))
             ? Number(latestData.temperature)
             : null;
         const prevTemp =
-          prevPoint && Number.isFinite(Number(prevPoint.data?.temperature))
+          prevPoint &&
+          prevPoint.data?.temperature != null &&
+          Number.isFinite(Number(prevPoint.data.temperature))
             ? Number(prevPoint.data.temperature)
             : null;
 
@@ -151,26 +218,19 @@ export async function POST(request: Request) {
         let tempStatus: NodeHealthReport["tempStatus"] = "normal";
 
         if (rawTemp !== null) {
-          // 1. Cek Anomali Batas Fisik Sensor (Error / Rusak / Korsleting)
           if (rawTemp > 50.0 || rawTemp < 5.0) {
             tempStatus = "sensor_error";
-          }
-          // 2. Cek Panas Ekstrem (WMO / Standar Iklim Tropis BMKG)
-          else if (rawTemp >= 37.0) {
+          } else if (rawTemp >= 37.0) {
             tempStatus = "extreme_high";
           } else if (rawTemp >= 35.0) {
             tempStatus = "high_warning";
-          }
-          // 3. Cek Anomali Dingin Tropis (Bediding)
-          else if (rawTemp <= 18.0) {
+          } else if (rawTemp <= 18.0) {
             tempStatus = "extreme_low";
           }
 
-          // 4. Cek Laju Kenaikan Suhu Cepat (Rapid Rise) terhadap titik sebelumnya
           if (prevTemp !== null && latestTimestamp && prevPoint) {
             const dtMin = Math.max(0.5, (latestTimestamp - prevPoint.ts) / 60000);
             const deltaT = rawTemp - prevTemp;
-            // Jika lonjakan suhu >= 2.0°C dalam rentang waktu <= 15 menit
             if (dtMin <= 15 && deltaT >= 2.0) {
               tempRiseDelta = Number(deltaT.toFixed(2));
               tempRiseIntervalMinutes = Number(dtMin.toFixed(0));
@@ -184,9 +244,13 @@ export async function POST(request: Request) {
         // Deduplicated State Check
         let alert: NodeHealthReport["alert"] = undefined;
         try {
-          const stateRef = ref(rtdb, `system/node_health_state/${userId}/${device.id}`);
-          const stateSnap = await get(stateRef);
-          const state = stateSnap.exists() ? stateSnap.val() : {};
+          const existingState = await fetchRtdbJson<NodeHealthStateRecord>([
+            "system",
+            "node_health_state",
+            userId,
+            device.id,
+          ]);
+          const state: NodeHealthStateRecord = existingState ? { ...existingState } : {};
 
           const lastStatus = state.lastStatus || "unknown";
           const lastOfflineAlertTs = state.lastOfflineAlertTs || 0;
@@ -196,19 +260,20 @@ export async function POST(request: Request) {
 
           // 1. Offline Alert Handling
           if (isOffline) {
-            const timeDesc = offlineMin !== null && offlineMin > 0 ? `${offlineMin} menit` : "beberapa waktu";
+            const timeDesc =
+              offlineMin !== null && offlineMin > 0
+                ? `${offlineMin} menit`
+                : "beberapa waktu";
             const offlineMsg = `Stasiun ${device.name} terputus (Offline). Tidak ada data masuk selama ${timeDesc}.`;
-            
+
             alert = {
               type: "offline",
               severity: "high",
               message: offlineMsg,
             };
 
-            // Trigger log if status changed from online, or reminder every 6 hours
             if (lastStatus !== "offline" || now - lastOfflineAlertTs > 6 * 3600 * 1000) {
-              const logRef = ref(rtdb, `logs/${userId}/${now}`);
-              await set(logRef, {
+              const payload: RtdbLogPayload = {
                 deviceId: device.id,
                 type: "disconnection",
                 message: offlineMsg,
@@ -216,15 +281,14 @@ export async function POST(request: Request) {
                 timestamp: now,
                 device: device.name,
                 userId,
-              });
+              };
+              await putRtdbJson(["logs", userId, String(now)], payload);
               state.lastOfflineAlertTs = now;
             }
             state.lastStatus = "offline";
           } else {
-            // Online Recovery
             if (lastStatus === "offline") {
-              const recoveryRef = ref(rtdb, `logs/${userId}/${now}`);
-              await set(recoveryRef, {
+              const payload: RtdbLogPayload = {
                 deviceId: device.id,
                 type: "connection",
                 message: `Stasiun ${device.name} kembali terhubung (Online).`,
@@ -232,7 +296,8 @@ export async function POST(request: Request) {
                 timestamp: now,
                 device: device.name,
                 userId,
-              });
+              };
+              await putRtdbJson(["logs", userId, String(now)], payload);
             }
             state.lastStatus = "online";
           }
@@ -248,8 +313,7 @@ export async function POST(request: Request) {
               };
             }
             if (now - lastBatteryAlertTs > 3 * 3600 * 1000) {
-              const logRef = ref(rtdb, `logs/${userId}/${now + 1}`);
-              await set(logRef, {
+              const payload: RtdbLogPayload = {
                 deviceId: device.id,
                 type: "threshold",
                 message: critMsg,
@@ -257,7 +321,8 @@ export async function POST(request: Request) {
                 timestamp: now,
                 device: device.name,
                 userId,
-              });
+              };
+              await putRtdbJson(["logs", userId, String(now + 1)], payload);
               state.lastBatteryAlertTs = now;
             }
           } else if (batteryStatus === "low") {
@@ -270,8 +335,7 @@ export async function POST(request: Request) {
               };
             }
             if (now - lastBatteryAlertTs > 6 * 3600 * 1000) {
-              const logRef = ref(rtdb, `logs/${userId}/${now + 1}`);
-              await set(logRef, {
+              const payload: RtdbLogPayload = {
                 deviceId: device.id,
                 type: "threshold",
                 message: lowMsg,
@@ -279,7 +343,8 @@ export async function POST(request: Request) {
                 timestamp: now,
                 device: device.name,
                 userId,
-              });
+              };
+              await putRtdbJson(["logs", userId, String(now + 1)], payload);
               state.lastBatteryAlertTs = now;
             }
           }
@@ -297,7 +362,11 @@ export async function POST(request: Request) {
             tempAlertTyp = "temp_extreme_high";
             tempAlertSev = "high";
             tempAlertMsg = `Bahaya Panas Ekstrem: Suhu stasiun ${device.name} mencapai ${rawTemp.toFixed(1)}°C (Melampaui batas aman BMKG)!`;
-          } else if (tempStatus === "rapid_rise" && rawTemp !== null && tempRiseDelta !== null) {
+          } else if (
+            tempStatus === "rapid_rise" &&
+            rawTemp !== null &&
+            tempRiseDelta !== null
+          ) {
             tempAlertTyp = "temp_rapid_rise";
             tempAlertSev = tempRiseDelta >= 3.0 ? "high" : "medium";
             tempAlertMsg = `Lonjakan Suhu Cepat: Stasiun ${device.name} naik +${tempRiseDelta.toFixed(1)}°C dalam ${tempRiseIntervalMinutes || 5} menit (Suhu: ${rawTemp.toFixed(1)}°C).`;
@@ -312,7 +381,6 @@ export async function POST(request: Request) {
           }
 
           if (tempAlertMsg && tempAlertTyp) {
-            // Priority: if no alert yet, or if temp alert is high severity
             if (!alert || tempAlertSev === "high") {
               alert = {
                 type: tempAlertTyp,
@@ -321,10 +389,8 @@ export async function POST(request: Request) {
               };
             }
 
-            // Deduplication log in RTDB: log once per alert type or every 2 hours
             if (lastTempAlertType !== tempAlertTyp || now - lastTempAlertTs > 2 * 3600 * 1000) {
-              const logRef = ref(rtdb, `logs/${userId}/${now + 2}`);
-              await set(logRef, {
+              const payload: RtdbLogPayload = {
                 deviceId: device.id,
                 type: "threshold",
                 message: tempAlertMsg,
@@ -332,7 +398,8 @@ export async function POST(request: Request) {
                 timestamp: now,
                 device: device.name,
                 userId,
-              });
+              };
+              await putRtdbJson(["logs", userId, String(now + 2)], payload);
               state.lastTempAlertTs = now;
               state.lastTempAlertType = tempAlertTyp;
             }
@@ -341,9 +408,12 @@ export async function POST(request: Request) {
           }
 
           state.lastCheckedTs = now;
-          await set(stateRef, state);
+          await putRtdbJson(["system", "node_health_state", userId, device.id], state);
         } catch (err) {
-          console.warn(`[NodeHealth] Gagal memproses deduplikasi log untuk ${device.id}:`, err);
+          console.warn(
+            `[NodeHealth] Gagal memproses deduplikasi log untuk ${device.id}:`,
+            err instanceof Error ? err.message : err
+          );
         }
 
         return {
@@ -366,10 +436,16 @@ export async function POST(request: Request) {
 
     const offlineCount = reports.filter((r) => r.status === "offline").length;
     const lowBatteryCount = reports.filter((r) => r.batteryStatus === "low").length;
-    const criticalBatteryCount = reports.filter((r) => r.batteryStatus === "critical").length;
-    const abnormalTempCount = reports.filter((r) => r.tempStatus && r.tempStatus !== "normal").length;
+    const criticalBatteryCount = reports.filter(
+      (r) => r.batteryStatus === "critical"
+    ).length;
+    const abnormalTempCount = reports.filter(
+      (r) => r.tempStatus && r.tempStatus !== "normal"
+    ).length;
     const rapidRiseCount = reports.filter((r) => r.tempStatus === "rapid_rise").length;
-    const extremeHeatCount = reports.filter((r) => r.tempStatus === "extreme_high" || r.tempStatus === "high_warning").length;
+    const extremeHeatCount = reports.filter(
+      (r) => r.tempStatus === "extreme_high" || r.tempStatus === "high_warning"
+    ).length;
 
     return NextResponse.json({
       success: true,
@@ -383,10 +459,14 @@ export async function POST(request: Request) {
       extremeHeatCount,
       reports,
     });
-  } catch (error: any) {
-    console.error("[NodeHealth] Error running health check:", error);
+  } catch (error: unknown) {
+    const details =
+      error instanceof Error
+        ? error.message.replace(/-----BEGIN[\s\S]*?-----END[^-]+-----/g, "[REDACTED_KEY]")
+        : "Unknown error";
+    console.error("[NodeHealth] Error running health check:", details);
     return NextResponse.json(
-      { error: "Gagal memeriksa kesehatan node", details: error.message },
+      { error: "Gagal memeriksa kesehatan node", details },
       { status: 500 }
     );
   }

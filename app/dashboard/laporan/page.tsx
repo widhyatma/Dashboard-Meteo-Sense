@@ -12,7 +12,6 @@ import LaporanCurahHujan from "@/components/pelaporan/LaporanCurahHujan"
 import LaporanMeteorologi from "@/components/pelaporan/LaporanMeteorologi"
 import LaporanKlimatologi from "@/components/pelaporan/LaporanKlimatologi"
 import LaporanHarian from "@/components/pelaporan/LaporanHarian"
-import ExportWOWMetOffice from "@/components/pelaporan/ExportWOWMetOffice"
 import { FileText } from "lucide-react"
 import { PageHeaderBanner } from "@/components/ui/PageHeaderBanner"
 import {
@@ -96,7 +95,7 @@ export default function PelaporanPage() {
           gradient="blue"
           icon={FileText}
           title="Pelaporan & Ekspor Data"
-          subtitle="Buat dan cetak laporan data sensor harian, bulanan, klimatologi, serta ekspor observasi global WOW Met Office."
+          subtitle="Buat dan cetak laporan data sensor harian, bulanan, curah hujan, meteorologi, dan analisis klimatologi."
           actions={
             <div className="flex items-center gap-2">
               <Select
@@ -128,13 +127,12 @@ export default function PelaporanPage() {
         {!loading && !error && sensorId && (
           <Tabs defaultValue="harian" className="w-full">
             <div className="overflow-x-auto pb-1">
-              <TabsList className="flex w-max min-w-full sm:grid sm:grid-cols-6 max-w-5xl">
+              <TabsList className="flex w-max min-w-full sm:grid sm:grid-cols-5 max-w-4xl">
                 <TabsTrigger value="harian" className="text-xs">Laporan Harian</TabsTrigger>
                 <TabsTrigger value="bulanan" className="text-xs">Ringkasan Bulanan</TabsTrigger>
                 <TabsTrigger value="hujan" className="text-xs">Curah Hujan Harian</TabsTrigger>
                 <TabsTrigger value="meteorologi" className="text-xs">Analisis Meteorologi</TabsTrigger>
                 <TabsTrigger value="klimatologi" className="text-xs">Analisis Klimatologi</TabsTrigger>
-                <TabsTrigger value="wow" className="text-xs font-semibold text-blue-700 dark:text-blue-400 data-[state=active]:text-blue-700 dark:data-[state=active]:text-blue-300">WOW Met Office</TabsTrigger>
               </TabsList>
             </div>
             <TabsContent value="harian" className="pt-4">
@@ -163,9 +161,6 @@ export default function PelaporanPage() {
                 lat={selectedLat}
                 lng={selectedLng}
               />
-            </TabsContent>
-            <TabsContent value="wow" className="pt-4">
-              <ExportWOWMetOffice sensorId={sensorId} sensorName={selectedSensorName} displayName={displayName} />
             </TabsContent>
           </Tabs>
         )}

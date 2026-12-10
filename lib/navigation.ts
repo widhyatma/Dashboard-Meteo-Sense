@@ -20,6 +20,7 @@ import {
   Waves,
   Wrench,
   CalendarDays,
+  UploadCloud,
   LucideIcon
 } from "lucide-react"
 
@@ -49,6 +50,7 @@ export const dashboardNavigation: NavigationItem[] = [
   { name: "Basis Data", href: "/dashboard/data", icon: Database, roles: ['Admin'] },
   { name: "Koreksi Data", href: "/dashboard/koreksi-data", icon: Wrench, badge: "QC", roles: ['Admin'] },
   { name: "Laporan Cuaca", href: "/dashboard/laporan", icon: FileText, badge: "Warga", roles: ['Admin'] },
+  { name: "Sinkronisasi PWS", href: "/dashboard/laporan/pws", icon: UploadCloud, badge: "PWS", roles: ['Admin'] },
   { name: "Prakirawan Cuaca", href: "/dashboard/prakirawan", icon: CloudRain, roles: ['Admin'] },
   { name: "Profil", href: "/dashboard/profil", icon: User, roles: ['Admin', 'User'] },
   { name: "Manajemen", href: "/dashboard/manager", icon: UsersRound, roles: ['Admin'] },

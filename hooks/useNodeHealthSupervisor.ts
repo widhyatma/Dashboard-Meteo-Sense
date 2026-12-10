@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { isReanalysisNode } from "@/lib/nodeRole";
-import type { NodeHealthReport } from "@/app/api/system/node-health/route";
+import type { NodeHealthReport } from "@/lib/nodeHealthTypes";
 
 interface UseNodeHealthSupervisorOptions {
   enabled?: boolean;
@@ -14,8 +14,9 @@ interface UseNodeHealthSupervisorOptions {
 
 export function useNodeHealthSupervisor(options: UseNodeHealthSupervisorOptions = {}) {
   const { enabled = true, intervalMs = 120000, notifyToast = true } = options;
-  const { user } = useAuth();
+  const { user, profile, loading } = useAuth();
   const { toast } = useToast();
+  const isAdmin = !loading && Boolean(user) && profile?.role === "Admin";
 
   const [reports, setReports] = useState<NodeHealthReport[]>([]);
   const [lastChecked, setLastChecked] = useState<Date | null>(null);
@@ -27,7 +28,7 @@ export function useNodeHealthSupervisor(options: UseNodeHealthSupervisorOptions 
   const lastCheckTimeRef = useRef<number>(0);
 
   const runHealthCheck = useCallback(async () => {
-    if (!user?.uid || !enabled) return;
+    if (!user?.uid || !enabled || !isAdmin) return;
 
     // Skip if page is hidden in background
     if (typeof document !== "undefined" && document.visibilityState !== "visible") {
@@ -38,9 +39,13 @@ export function useNodeHealthSupervisor(options: UseNodeHealthSupervisorOptions 
     setError(null);
 
     try {
+      const idToken = await user.getIdToken();
       const res = await fetch("/api/system/node-health", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${idToken}`,
+        },
         body: JSON.stringify({ userId: user.uid }),
       });
 
@@ -139,11 +144,11 @@ export function useNodeHealthSupervisor(options: UseNodeHealthSupervisorOptions 
     } finally {
       setIsChecking(false);
     }
-  }, [user?.uid, enabled, notifyToast, toast]);
+  }, [user, isAdmin, enabled, notifyToast, toast]);
 
   // Initial check and periodic interval
   useEffect(() => {
-    if (!user?.uid || !enabled) return;
+    if (!user?.uid || !enabled || !isAdmin) return;
 
     // Initial check on mount
     runHealthCheck();
@@ -167,7 +172,7 @@ export function useNodeHealthSupervisor(options: UseNodeHealthSupervisorOptions 
       clearInterval(intervalId);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [user?.uid, enabled, intervalMs, runHealthCheck]);
+  }, [user?.uid, enabled, isAdmin, intervalMs, runHealthCheck]);
 
   const offlineNodes = reports.filter((r) => r.status === "offline");
   const lowBatteryNodes = reports.filter((r) => r.batteryStatus === "low" || r.batteryStatus === "critical");

@@ -1,22 +1,51 @@
-import { NextResponse } from 'next/server';
-import { getCachedDevicesFromFirestore } from '@/lib/firebaseDeviceCache';
+import { NextResponse } from "next/server";
+import { getAdminCachedDevicesFromFirestore } from "@/lib/server/adminDeviceCache";
+import { requireAuthenticatedOrCron } from "@/lib/server/nodeHealthAuth";
 
-export const revalidate = 60;
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
+  const authResult = await requireAuthenticatedOrCron(request);
+  if (!authResult.ok) {
+    return authResult.response;
+  }
+
   const { searchParams } = new URL(request.url);
-  const userId = searchParams.get('userId');
-  const forceRefresh = searchParams.get('refresh') === 'true';
+  const requestedUserId = searchParams.get("userId");
+  const userId =
+    requestedUserId || (authResult.mode === "firebase" ? authResult.uid : null);
+  const forceRefresh = searchParams.get("refresh") === "true";
 
   if (!userId) {
-    return NextResponse.json({ error: 'userId is required' }, { status: 400 });
+    return NextResponse.json({ error: "userId is required" }, { status: 400 });
+  }
+
+  if (
+    authResult.mode === "firebase" &&
+    !authResult.isAdmin &&
+    requestedUserId &&
+    requestedUserId !== authResult.uid
+  ) {
+    return NextResponse.json(
+      { error: "Forbidden: tidak diizinkan membaca perangkat pengguna lain." },
+      { status: 403 }
+    );
   }
 
   try {
-    const devices = await getCachedDevicesFromFirestore(forceRefresh);
-    return NextResponse.json(devices);
-  } catch (error: any) {
-    console.error("Error in GET /api/devices:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    const devices = await getAdminCachedDevicesFromFirestore(forceRefresh);
+    if (authResult.isAdmin) {
+      return NextResponse.json(devices);
+    }
+
+    const scoped = devices
+      .filter((d) => !d.userId || d.userId === userId)
+      .map(({ authToken: _omitted, ...safeDevice }) => safeDevice);
+    return NextResponse.json(scoped);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Gagal memuat daftar perangkat.";
+    console.error("Error in GET /api/devices:", message);
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

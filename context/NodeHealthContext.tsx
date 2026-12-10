@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext } from "react";
 import { useNodeHealthSupervisor } from "@/hooks/useNodeHealthSupervisor";
-import type { NodeHealthReport } from "@/app/api/system/node-health/route";
+import type { NodeHealthReport } from "@/lib/nodeHealthTypes";
 
 export interface NodeHealthContextValue {
   reports: NodeHealthReport[];
