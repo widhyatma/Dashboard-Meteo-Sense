@@ -145,6 +145,7 @@ export const PageHeaderBanner: React.FC<PageHeaderBannerProps> = ({
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 opacity-[0.07]"
         style={{
+          opacity: 0.07,
           backgroundImage:
             "linear-gradient(to right, rgba(255,255,255,0.6) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.6) 1px, transparent 1px)",
           backgroundSize: "32px 32px",
@@ -157,6 +158,7 @@ export const PageHeaderBanner: React.FC<PageHeaderBannerProps> = ({
       <svg
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.035] mix-blend-overlay"
+        style={{ opacity: 0.035, mixBlendMode: "overlay" }}
       >
         <filter id="banner-noise">
           <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3" stitchTiles="stitch" />
@@ -169,6 +171,7 @@ export const PageHeaderBanner: React.FC<PageHeaderBannerProps> = ({
         <MainIcon
           aria-hidden="true"
           className="pointer-events-none absolute -right-5 -bottom-7 h-36 w-36 -rotate-12 text-white/[0.04] transition-transform duration-500 group-hover:-rotate-6 group-hover:scale-105"
+          style={{ right: "-1.25rem", bottom: "-1.75rem", color: "rgba(255,255,255,0.04)" }}
           strokeWidth={1.2}
         />
       )}

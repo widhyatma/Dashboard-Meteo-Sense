@@ -746,7 +746,10 @@ function applyTier2SmoothExcessSubtraction(
           let rhCand = recalculateRhMagnus(tClean, tdCand, rhMin, rhMax);
           if (tClean < tRaw && rhCand < rhRaw!) {
             rhCand = Math.min(rhMax, Math.max(rhMin, rhRaw!));
-            tdCand = Math.min(tClean, dewPointFromTempRhMagnus(tClean, rhCand));
+            const tdFromRh = dewPointFromTempRhMagnus(tClean, rhCand);
+            if (tdFromRh !== null) {
+              tdCand = Math.min(tClean, tdFromRh);
+            }
           }
         }
         const tdRounded = Number(tdCand.toFixed(2));
