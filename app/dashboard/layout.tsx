@@ -4,16 +4,13 @@ import type React from "react"
 import { useEffect, useState } from "react"
 import { useRouter, usePathname } from "next/navigation"
 import { Inter } from "next/font/google"
-import { LayoutDashboard, Network, FileText, Database, Earth, Sprout, ChartNoAxesCombined, User, CloudRain } from "lucide-react"
 import { useAuth } from "@/hooks/useAuth"
-import { signOutUser } from "@/lib/FetchingAuth"
 import { Sidebar } from "@/components/dashboard/Sidebar"
 import { Topbar } from "@/components/dashboard/Topbar"
 import { dashboardNavigation } from "@/lib/navigation"
 import { NodeHealthProvider } from "@/context/NodeHealthContext"
 import Loading from "@/app/loading"
 import { cn } from "@/lib/utils"
-const inter = Inter({ subsets: ["latin"] });
 
 const SIDEBAR_COLLAPSE_KEY = "meteo_dash_sidebar_collapsed"
 
@@ -32,7 +29,7 @@ export default function DashboardLayout({
     try {
       const saved = window.localStorage.getItem(SIDEBAR_COLLAPSE_KEY)
       if (saved === "true") setSidebarCollapsed(true)
-    } catch {}
+    } catch { }
   }, [])
 
   const handleToggleCollapse = () => {
@@ -40,7 +37,7 @@ export default function DashboardLayout({
       const next = !prev
       try {
         window.localStorage.setItem(SIDEBAR_COLLAPSE_KEY, String(next))
-      } catch {}
+      } catch { }
       return next
     })
   }
@@ -86,7 +83,7 @@ export default function DashboardLayout({
   }
 
   if (loading) {
-    return <Loading/>
+    return <Loading />
   }
 
   if (!user || !profile) {
@@ -100,10 +97,10 @@ export default function DashboardLayout({
     <NodeHealthProvider>
       <div className="min-h-screen bg-gray-100 dark:bg-gray-950">
         {/* Topbar now spans full width */}
-        <Topbar 
-          user={user} 
-          profile={profile} 
-          setSidebarOpen={setSidebarOpen} 
+        <Topbar
+          user={user}
+          profile={profile}
+          setSidebarOpen={setSidebarOpen}
           handleLogout={handleLogout}
           navigation={navigation}
           sidebarCollapsed={sidebarCollapsed}
@@ -112,7 +109,7 @@ export default function DashboardLayout({
 
         {/* Mobile Drawer (active on small screens) */}
         <div className="lg:hidden">
-          <Sidebar 
+          <Sidebar
             navigation={navigation}
             sidebarOpen={sidebarOpen}
             setSidebarOpen={setSidebarOpen}
@@ -128,7 +125,7 @@ export default function DashboardLayout({
               sidebarCollapsed ? "lg:w-[5.25rem]" : "lg:w-64"
             )}
           >
-            <Sidebar 
+            <Sidebar
               navigation={navigation}
               sidebarOpen={false}
               setSidebarOpen={setSidebarOpen}

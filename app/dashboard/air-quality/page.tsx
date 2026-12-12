@@ -6,7 +6,6 @@ import { Wind, Flame, Sparkles, MapPin, Activity } from "lucide-react";
 import { GasPollutantsViewer } from "@/components/air-quality/GasPollutantsViewer";
 import { EcmwfAerosolViewer } from "@/components/air-quality/EcmwfAerosolViewer";
 import { ClimateGlossary } from "@/components/climate-drivers/ClimateGlossary";
-
 import { PageHeaderBanner } from "@/components/ui/PageHeaderBanner";
 
 export default function AirQualityPage() {

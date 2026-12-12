@@ -1,8 +1,8 @@
 // components/ui/PageHeaderBanner.tsx
 "use client";
 
-import React, { useRef } from "react";
-import { LucideIcon } from "lucide-react";
+import React, { useId, useRef } from "react";
+import { ArrowLeft, LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface PageHeaderBannerProps {
@@ -10,6 +10,7 @@ export interface PageHeaderBannerProps {
   subtitle?: React.ReactNode;
   icon?: LucideIcon;
   gradient?: "indigo" | "teal" | "sky" | "purple" | "emerald" | "blue" | "slate";
+  onBack?: () => void;
   actions?: React.ReactNode;
   children?: React.ReactNode;
   className?: string;
@@ -86,11 +87,14 @@ export const PageHeaderBanner: React.FC<PageHeaderBannerProps> = ({
   subtitle,
   icon: MainIcon,
   gradient = "indigo",
+  onBack,
   actions,
   children,
   className,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const rawId = useId();
+  const noiseFilterId = `banner-noise-${rawId.replace(/:/g, "")}`;
   const theme = GRADIENT_THEMES[gradient] || GRADIENT_THEMES.indigo;
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -160,10 +164,10 @@ export const PageHeaderBanner: React.FC<PageHeaderBannerProps> = ({
         className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.035] mix-blend-overlay"
         style={{ opacity: 0.035, mixBlendMode: "overlay" }}
       >
-        <filter id="banner-noise">
+        <filter id={noiseFilterId}>
           <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3" stitchTiles="stitch" />
         </filter>
-        <rect width="100%" height="100%" filter="url(#banner-noise)" />
+        <rect width="100%" height="100%" filter={`url(#${noiseFilterId})`} />
       </svg>
 
       {/* Subtle Watermark Icon */}
@@ -178,7 +182,19 @@ export const PageHeaderBanner: React.FC<PageHeaderBannerProps> = ({
 
       {/* Main Content */}
       <div className="relative z-10 flex flex-col justify-between gap-4 p-4 sm:p-5 md:flex-row md:items-center">
-        <div className="flex min-w-0 items-start gap-3.5">
+        <div className="flex min-w-0 items-start gap-3">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Kembali"
+              title="Kembali"
+              className="mt-0.5 flex h-11 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/15 bg-white/5 text-slate-200 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+          )}
+
           {MainIcon && (
             <div
               className={cn(
