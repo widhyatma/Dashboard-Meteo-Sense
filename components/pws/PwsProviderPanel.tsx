@@ -152,18 +152,16 @@ export function PwsProviderPanel({
     <div className="space-y-4">
       {/* Status Summary & Actions Card */}
       <Card
-        className={`rounded-xl border border-slate-200 border-t-2 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs overflow-hidden ${
-          isWindy
+        className={`rounded-xl border border-slate-200 border-t-2 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs overflow-hidden ${isWindy
             ? "border-t-sky-500 dark:border-t-sky-500"
             : "border-t-indigo-500 dark:border-t-indigo-500"
-        }`}
+          }`}
       >
         <CardHeader
-          className={`pb-3 border-b border-slate-100 dark:border-slate-800 ${
-            isWindy
+          className={`pb-3 border-b border-slate-100 dark:border-slate-800 ${isWindy
               ? "bg-sky-50/35 dark:bg-sky-950/15"
               : "bg-indigo-50/35 dark:bg-indigo-950/15"
-          }`}
+            }`}
         >
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="space-y-1">
@@ -198,7 +196,7 @@ export function PwsProviderPanel({
                   onClick={onImportWindy}
                 >
                   <DownloadCloud className={`h-3.5 w-3.5 ${importingWindy ? "animate-pulse" : ""}`} />
-                  {importingWindy ? "Menarik dari Windy..." : "Tarik Daftar Stasiun dari Windy"}
+                  {importingWindy ? "Menarik dari Windy..." : "Sinkronasi Daftar Stasiun Windy"}
                 </Button>
               )}
               <Button

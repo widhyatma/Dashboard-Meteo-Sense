@@ -2,45 +2,178 @@
 "use client";
 
 import React from "react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Wind, Compass, CloudRain, ShieldAlert, Sparkles, Activity, Globe, Waves, Zap, Layers } from "lucide-react";
+import {
+  Wind,
+  Compass,
+  CloudRain,
+  ShieldAlert,
+  Activity,
+  Globe,
+  Waves,
+  Zap,
+  ArrowDown,
+  Snowflake,
+  ArrowLeftRight,
+  Navigation,
+  AlertTriangle,
+  CheckCircle2,
+} from "lucide-react";
 
-interface MonsoonIndicesSummaryCardsProps {
+export interface MonsoonIndexMetric {
+  value: number;
+  unit: string;
+  status: string;
+  description: string;
+  isActive?: boolean;
+}
+
+export interface IndonesiaMonsoonSummary {
+  monsoonRegime: "Muson Barat (Baratan)" | "Muson Timur (Timuran)" | "Transisi / Netral";
+  surgeStatus:
+    | "Seruakan Lintas Ekuator Aktif"
+    | "Seruakan Dingin SCS Aktif"
+    | "Waspada Seruakan"
+    | "Normal";
+  isSurgeActive: boolean;
+  isCensActive: boolean;
+  indonesiaImpact: string;
+  ausmi: number;
+  csi: number;
+  cens: number;
+  eawmi: number;
+}
+
+export interface MonsoonIndicesSummaryCardsProps {
   current: {
-    ausmi: { value: number; unit: string; status: string; description: string };
-    wnpmi: { value: number; unit: string; status: string; description: string };
-    scsmi: { value: number; unit: string; status: string; description: string };
-    csi: { value: number; unit: string; status: string; isSurgeActive: boolean; description: string };
-    wyi: { value: number; unit: string; status: string; description: string };
-    sasmi: { value: number; unit: string; status: string; description: string };
-    easmi: { value: number; unit: string; status: string; description: string };
-    bsiso1: { value: number; unit: string; status: string; description: string };
-    bsiso2: { value: number; unit: string; status: string; description: string };
-    bsiso: { phase: number; amplitude: number; status: string; name: string; activeRegion: string; indonesiaImpact: string };
+    ausmi: MonsoonIndexMetric;
+    wnpmi: MonsoonIndexMetric;
+    scsmi: MonsoonIndexMetric;
+    csi: MonsoonIndexMetric & { isSurgeActive: boolean };
+    cens: MonsoonIndexMetric & { isCensActive: boolean };
+    wyi: MonsoonIndexMetric;
+    sasmi: MonsoonIndexMetric;
+    easmi: MonsoonIndexMetric;
+    imi: MonsoonIndexMetric;
+    eawmi: MonsoonIndexMetric;
+    wci: MonsoonIndexMetric;
+    indonesiaSummary?: IndonesiaMonsoonSummary;
   };
 }
 
 const getStatusBadgeClass = (status: string) => {
-  if (status === "Seruakan Aktif") {
+  if (
+    status === "Seruakan Aktif" ||
+    status === "CENS Aktif" ||
+    status === "Seruakan Lintas Ekuator Aktif" ||
+    status === "Seruakan Dingin SCS Aktif"
+  ) {
     return "bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-200 border-rose-500 font-bold animate-pulse shadow-sm";
   }
-  if (status === "Positif") {
+  if (
+    status === "Positif" ||
+    status === "Baratan Aktif" ||
+    status === "Baratan" ||
+    status === "Walker Kuat" ||
+    status === "Aktif"
+  ) {
     return "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/80 font-semibold";
   }
-  if (status === "Negatif") {
+  if (status === "Monsun Dingin Kuat") {
+    return "bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-300 dark:border-sky-800/80 font-bold";
+  }
+  if (
+    status === "Negatif" ||
+    status === "Timuran Aktif" ||
+    status === "Timuran" ||
+    status === "Walker Melemah"
+  ) {
     return "bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800/80 font-semibold";
   }
-  if (status === "Waspada") {
+  if (status === "Waspada" || status === "Waspada Seruakan") {
     return "bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-200 border-amber-400 font-bold";
   }
   return "bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 font-medium";
 };
 
+const formatSigned = (val: number) => {
+  if (!Number.isFinite(val)) return "0.00";
+  return val > 0 ? `+${val.toFixed(2)}` : val.toFixed(2);
+};
+
 export const MonsoonIndicesSummaryCards: React.FC<MonsoonIndicesSummaryCardsProps> = ({ current }) => {
+  const summary = current.indonesiaSummary;
+
   return (
     <div className="space-y-7">
-      {/* 1. Kategori: 4 Indeks Pengaruh Langsung ke Indonesia */}
+      {/* 0. Ringkasan Operasional Monsun & Seruakan Indonesia */}
+      {summary && (
+        <Card
+          className={`rounded-2xl shadow-sm overflow-hidden transition-all ${
+            summary.isCensActive || summary.isSurgeActive
+              ? "border-2 border-rose-500/80 bg-rose-50/40 dark:bg-rose-950/20"
+              : "border border-teal-200/80 dark:border-teal-900/60 bg-teal-50/30 dark:bg-teal-950/15"
+          }`}
+        >
+          <CardContent className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <span
+                className={`p-2.5 rounded-xl shrink-0 ${
+                  summary.isCensActive || summary.isSurgeActive
+                    ? "bg-rose-500 text-white animate-pulse"
+                    : "bg-teal-500/15 text-teal-600 dark:text-teal-400"
+                }`}
+              >
+                {summary.isCensActive || summary.isSurgeActive ? (
+                  <AlertTriangle className="h-5 w-5" />
+                ) : (
+                  <CheckCircle2 className="h-5 w-5" />
+                )}
+              </span>
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-slate-900 dark:text-slate-100">
+                    Status Sirkulasi Indonesia
+                  </span>
+                  <Badge variant="outline" className="text-[11px] font-semibold bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700">
+                    {summary.monsoonRegime}
+                  </Badge>
+                  <Badge variant="outline" className={`text-[11px] px-2 py-0.5 rounded-full ${getStatusBadgeClass(summary.surgeStatus)}`}>
+                    {summary.surgeStatus}
+                  </Badge>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {summary.indonesiaImpact}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-4 gap-2 shrink-0">
+              {[
+                { label: "EAWMI", val: summary.eawmi },
+                { label: "CSI", val: summary.csi },
+                { label: "CENS", val: summary.cens },
+                { label: "AUSMI", val: summary.ausmi },
+              ].map((item) => (
+                <div
+                  key={item.label}
+                  className="px-2.5 py-2 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 text-center"
+                >
+                  <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400 block">
+                    {item.label}
+                  </span>
+                  <span className="text-xs sm:text-sm font-extrabold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                    {formatSigned(item.val)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* 1. Kategori: 5 Indeks Pengaruh Langsung ke Indonesia */}
       <div className="space-y-3.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -52,25 +185,25 @@ export const MonsoonIndicesSummaryCards: React.FC<MonsoonIndicesSummaryCardsProp
                 Wilayah Maritim Indonesia
               </span>
               <h3 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
-                4 Indeks Monsun Berpengaruh Langsung
+                Indeks Monsun &amp; Seruakan Berpengaruh Langsung
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 font-normal">
-                Indikator pendorong utama musim hujan, kemarau, dan risiko seruakan dingin ekstrem
+                Indikator utama rezim hujan/kemarau dan penjalaran seruakan dingin lintas ekuator (CSI → CENS)
               </p>
             </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           {/* 1. AUSMI Card */}
           <Card className="flex flex-col justify-between border-slate-200/80 dark:border-slate-800 shadow-sm hover:shadow-md transition-all duration-300 dark:bg-slate-900 bg-white group overflow-hidden relative rounded-2xl">
             <div className="absolute top-0 right-0 w-24 h-24 bg-cyan-500/10 rounded-full blur-2xl group-hover:bg-cyan-500/20 transition-all pointer-events-none" />
             <CardHeader className="pb-2.5">
-              <div className="flex items-center justify-between">
-                <div className="p-2 bg-cyan-50 dark:bg-cyan-950/60 rounded-xl text-cyan-600 dark:text-cyan-400">
+              <div className="flex items-center justify-between gap-2">
+                <div className="p-2 bg-cyan-50 dark:bg-cyan-950/60 rounded-xl text-cyan-600 dark:text-cyan-400 shrink-0">
                   <Wind className="h-5 w-5" />
                 </div>
-                <Badge variant="outline" className={`text-xs px-2.5 py-0.5 rounded-full ${getStatusBadgeClass(current.ausmi.status)}`}>
+                <Badge variant="outline" className={`text-[11px] px-2 py-0.5 rounded-full ${getStatusBadgeClass(current.ausmi.status)}`}>
                   {current.ausmi.status}
                 </Badge>
               </div>
@@ -84,26 +217,27 @@ export const MonsoonIndicesSummaryCards: React.FC<MonsoonIndicesSummaryCardsProp
                   </span>
                 </div>
                 <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                  Australian Monsoon Index
+                  Australian–Indonesian Monsoon
                 </p>
                 <p className="text-[11px] font-mono text-slate-400 dark:text-slate-500 pt-0.5">
-                  5°S–15°S, 110°E–130°E
+                  5°–15°S, 110°–130°E
                 </p>
               </div>
             </CardHeader>
 
             <CardContent className="space-y-3 flex-1 pt-1">
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
                 <div>
                   <span className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 block font-semibold">
-                    Nilai U850
+                    U850 Spasial
                   </span>
-                  <span className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 font-mono tracking-tight tabular-nums">
-                    {current.ausmi.value > 0 ? `+${current.ausmi.value}` : current.ausmi.value} <span className="text-xs font-sans font-medium text-slate-500">m/s</span>
+                  <span className="text-xl font-extrabold text-slate-900 dark:text-slate-100 font-mono tracking-tight tabular-nums">
+                    {formatSigned(current.ausmi.value)}{" "}
+                    <span className="text-xs font-sans font-medium text-slate-500">m/s</span>
                   </span>
                 </div>
-                <span className="text-[11px] font-semibold text-cyan-700 dark:text-cyan-300 text-right bg-cyan-50 dark:bg-cyan-950/60 px-2.5 py-1 rounded-lg border border-cyan-200/80 dark:border-cyan-800/60">
-                  {current.ausmi.value > 0 ? "Baratan (Hujan)" : current.ausmi.value < 0 ? "Timuran (Kemarau)" : "Netral"}
+                <span className="text-[10px] font-semibold text-cyan-700 dark:text-cyan-300 text-right bg-cyan-50 dark:bg-cyan-950/60 px-2 py-1 rounded-lg border border-cyan-200/80 dark:border-cyan-800/60">
+                  {current.ausmi.value > 2 ? "Muson Barat" : current.ausmi.value < -2 ? "Muson Timur" : "Transisi"}
                 </span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed font-normal">
@@ -116,11 +250,11 @@ export const MonsoonIndicesSummaryCards: React.FC<MonsoonIndicesSummaryCardsProp
           <Card className="flex flex-col justify-between border-slate-200/80 dark:border-slate-800 shadow-sm hover:shadow-md transition-all duration-300 dark:bg-slate-900 bg-white group overflow-hidden relative rounded-2xl">
             <div className="absolute top-0 right-0 w-24 h-24 bg-amber-500/10 rounded-full blur-2xl group-hover:bg-amber-500/20 transition-all pointer-events-none" />
             <CardHeader className="pb-2.5">
-              <div className="flex items-center justify-between">
-                <div className="p-2 bg-amber-50 dark:bg-amber-950/60 rounded-xl text-amber-600 dark:text-amber-400">
+              <div className="flex items-center justify-between gap-2">
+                <div className="p-2 bg-amber-50 dark:bg-amber-950/60 rounded-xl text-amber-600 dark:text-amber-400 shrink-0">
                   <Compass className="h-5 w-5" />
                 </div>
-                <Badge variant="outline" className={`text-xs px-2.5 py-0.5 rounded-full ${getStatusBadgeClass(current.wnpmi.status)}`}>
+                <Badge variant="outline" className={`text-[11px] px-2 py-0.5 rounded-full ${getStatusBadgeClass(current.wnpmi.status)}`}>
                   {current.wnpmi.status}
                 </Badge>
               </div>
@@ -143,17 +277,18 @@ export const MonsoonIndicesSummaryCards: React.FC<MonsoonIndicesSummaryCardsProp
             </CardHeader>
 
             <CardContent className="space-y-3 flex-1 pt-1">
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
                 <div>
                   <span className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 block font-semibold">
-                    Geser Zonal
+                    Shear U850
                   </span>
-                  <span className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 font-mono tracking-tight tabular-nums">
-                    {current.wnpmi.value > 0 ? `+${current.wnpmi.value}` : current.wnpmi.value} <span className="text-xs font-sans font-medium text-slate-500">m/s</span>
+                  <span className="text-xl font-extrabold text-slate-900 dark:text-slate-100 font-mono tracking-tight tabular-nums">
+                    {formatSigned(current.wnpmi.value)}{" "}
+                    <span className="text-xs font-sans font-medium text-slate-500">m/s</span>
                   </span>
                 </div>
-                <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 text-right bg-amber-50 dark:bg-amber-950/60 px-2.5 py-1 rounded-lg border border-amber-200/80 dark:border-amber-800/60">
-                  {current.wnpmi.value > 0 ? "Palung Kuat" : "Palung Tenang"}
+                <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-300 text-right bg-amber-50 dark:bg-amber-950/60 px-2 py-1 rounded-lg border border-amber-200/80 dark:border-amber-800/60">
+                  {current.wnpmi.value > 2 ? "Palung Kuat" : "Tenang"}
                 </span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed font-normal">
@@ -166,11 +301,11 @@ export const MonsoonIndicesSummaryCards: React.FC<MonsoonIndicesSummaryCardsProp
           <Card className="flex flex-col justify-between border-slate-200/80 dark:border-slate-800 shadow-sm hover:shadow-md transition-all duration-300 dark:bg-slate-900 bg-white group overflow-hidden relative rounded-2xl">
             <div className="absolute top-0 right-0 w-24 h-24 bg-teal-500/10 rounded-full blur-2xl group-hover:bg-teal-500/20 transition-all pointer-events-none" />
             <CardHeader className="pb-2.5">
-              <div className="flex items-center justify-between">
-                <div className="p-2 bg-teal-50 dark:bg-teal-950/60 rounded-xl text-teal-600 dark:text-teal-400">
+              <div className="flex items-center justify-between gap-2">
+                <div className="p-2 bg-teal-50 dark:bg-teal-950/60 rounded-xl text-teal-600 dark:text-teal-400 shrink-0">
                   <Activity className="h-5 w-5" />
                 </div>
-                <Badge variant="outline" className={`text-xs px-2.5 py-0.5 rounded-full ${getStatusBadgeClass(current.scsmi.status)}`}>
+                <Badge variant="outline" className={`text-[11px] px-2 py-0.5 rounded-full ${getStatusBadgeClass(current.scsmi.status)}`}>
                   {current.scsmi.status}
                 </Badge>
               </div>
@@ -187,23 +322,24 @@ export const MonsoonIndicesSummaryCards: React.FC<MonsoonIndicesSummaryCardsProp
                   South China Sea Monsoon
                 </p>
                 <p className="text-[11px] font-mono text-slate-400 dark:text-slate-500 pt-0.5">
-                  5°N–15°N, 110°E–120°E
+                  5°–15°N, 110°–120°E
                 </p>
               </div>
             </CardHeader>
 
             <CardContent className="space-y-3 flex-1 pt-1">
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
                 <div>
                   <span className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 block font-semibold">
-                    Angin Baratan LCS
+                    U850 LCS
                   </span>
-                  <span className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 font-mono tracking-tight tabular-nums">
-                    {current.scsmi.value > 0 ? `+${current.scsmi.value}` : current.scsmi.value} <span className="text-xs font-sans font-medium text-slate-500">m/s</span>
+                  <span className="text-xl font-extrabold text-slate-900 dark:text-slate-100 font-mono tracking-tight tabular-nums">
+                    {formatSigned(current.scsmi.value)}{" "}
+                    <span className="text-xs font-sans font-medium text-slate-500">m/s</span>
                   </span>
                 </div>
-                <span className="text-[11px] font-semibold text-teal-700 dark:text-teal-300 text-right bg-teal-50 dark:bg-teal-950/60 px-2.5 py-1 rounded-lg border border-teal-200/80 dark:border-teal-800/60">
-                  {current.scsmi.value > 2 ? "Onset Aktif" : "Pra-Onset"}
+                <span className="text-[10px] font-semibold text-teal-700 dark:text-teal-300 text-right bg-teal-50 dark:bg-teal-950/60 px-2 py-1 rounded-lg border border-teal-200/80 dark:border-teal-800/60">
+                  {current.scsmi.value > 2 ? "Onset Aktif" : "Timuran/Pra"}
                 </span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed font-normal">
@@ -213,18 +349,26 @@ export const MonsoonIndicesSummaryCards: React.FC<MonsoonIndicesSummaryCardsProp
           </Card>
 
           {/* 4. Cold Surge Index (CSI) Card */}
-          <Card className={`flex flex-col justify-between shadow-sm hover:shadow-md transition-all duration-300 dark:bg-slate-900 bg-white group overflow-hidden relative rounded-2xl ${
-            current.csi.isSurgeActive
-              ? "border-2 border-rose-500 shadow-rose-500/20"
-              : "border border-slate-200/80 dark:border-slate-800"
-          }`}>
+          <Card
+            className={`flex flex-col justify-between shadow-sm hover:shadow-md transition-all duration-300 dark:bg-slate-900 bg-white group overflow-hidden relative rounded-2xl ${
+              current.csi.isSurgeActive
+                ? "border-2 border-rose-500 shadow-rose-500/20"
+                : "border border-slate-200/80 dark:border-slate-800"
+            }`}
+          >
             <div className="absolute top-0 right-0 w-24 h-24 bg-rose-500/10 rounded-full blur-2xl group-hover:bg-rose-500/20 transition-all pointer-events-none" />
             <CardHeader className="pb-2.5">
-              <div className="flex items-center justify-between">
-                <div className={`p-2 rounded-xl ${current.csi.isSurgeActive ? "bg-rose-500 text-white animate-pulse" : "bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400"}`}>
+              <div className="flex items-center justify-between gap-2">
+                <div
+                  className={`p-2 rounded-xl shrink-0 ${
+                    current.csi.isSurgeActive
+                      ? "bg-rose-500 text-white animate-pulse"
+                      : "bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400"
+                  }`}
+                >
                   <ShieldAlert className="h-5 w-5" />
                 </div>
-                <Badge variant="outline" className={`text-xs px-2.5 py-0.5 rounded-full ${getStatusBadgeClass(current.csi.status)}`}>
+                <Badge variant="outline" className={`text-[11px] px-2 py-0.5 rounded-full ${getStatusBadgeClass(current.csi.status)}`}>
                   {current.csi.status}
                 </Badge>
               </div>
@@ -238,26 +382,27 @@ export const MonsoonIndicesSummaryCards: React.FC<MonsoonIndicesSummaryCardsProp
                   </span>
                 </div>
                 <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                  Cold Surge Index
+                  Cold Surge Index (SCS)
                 </p>
                 <p className="text-[11px] font-mono text-slate-400 dark:text-slate-500 pt-0.5">
-                  Angin Utara V di 12.5°N
+                  V925: 10°–15°N, 110°–115°E
                 </p>
               </div>
             </CardHeader>
 
             <CardContent className="space-y-3 flex-1 pt-1">
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
                 <div>
                   <span className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 block font-semibold">
-                    Angin Utara (V)
+                    V925 Utara
                   </span>
-                  <span className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 font-mono tracking-tight tabular-nums">
-                    {current.csi.value} <span className="text-xs font-sans font-medium text-slate-500">m/s</span>
+                  <span className="text-xl font-extrabold text-slate-900 dark:text-slate-100 font-mono tracking-tight tabular-nums">
+                    {formatSigned(current.csi.value)}{" "}
+                    <span className="text-xs font-sans font-medium text-slate-500">m/s</span>
                   </span>
                 </div>
-                <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-300 text-right bg-rose-50 dark:bg-rose-950/60 px-2.5 py-1 rounded-lg border border-rose-200/80 dark:border-rose-800/60">
-                  {current.csi.isSurgeActive ? "⚠️ Seruakan Aktif" : "Aliran Tenang"}
+                <span className="text-[10px] font-semibold text-rose-700 dark:text-rose-300 text-right bg-rose-50 dark:bg-rose-950/60 px-2 py-1 rounded-lg border border-rose-200/80 dark:border-rose-800/60">
+                  {current.csi.isSurgeActive ? "≤ -8 m/s" : "Normal"}
                 </span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed font-normal">
@@ -265,10 +410,73 @@ export const MonsoonIndicesSummaryCards: React.FC<MonsoonIndicesSummaryCardsProp
               </p>
             </CardContent>
           </Card>
+
+          {/* 5. CENS Card */}
+          <Card
+            className={`flex flex-col justify-between shadow-sm hover:shadow-md transition-all duration-300 dark:bg-slate-900 bg-white group overflow-hidden relative rounded-2xl ${
+              current.cens.isCensActive
+                ? "border-2 border-rose-500 shadow-rose-500/20"
+                : "border border-slate-200/80 dark:border-slate-800"
+            }`}
+          >
+            <div className="absolute top-0 right-0 w-24 h-24 bg-orange-500/10 rounded-full blur-2xl group-hover:bg-orange-500/20 transition-all pointer-events-none" />
+            <CardHeader className="pb-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div
+                  className={`p-2 rounded-xl shrink-0 ${
+                    current.cens.isCensActive
+                      ? "bg-rose-500 text-white animate-pulse"
+                      : "bg-orange-50 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400"
+                  }`}
+                >
+                  <ArrowDown className="h-5 w-5" />
+                </div>
+                <Badge variant="outline" className={`text-[11px] px-2 py-0.5 rounded-full ${getStatusBadgeClass(current.cens.status)}`}>
+                  {current.cens.status}
+                </Badge>
+              </div>
+              <div className="mt-2.5 space-y-0.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
+                    CENS
+                  </span>
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 font-semibold">
+                    #5
+                  </span>
+                </div>
+                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Cross-Equatorial Northerly Surge
+                </p>
+                <p className="text-[11px] font-mono text-slate-400 dark:text-slate-500 pt-0.5">
+                  V925: 5°S–0°, 105°–115°E
+                </p>
+              </div>
+            </CardHeader>
+
+            <CardContent className="space-y-3 flex-1 pt-1">
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 block font-semibold">
+                    V925 Ekuator
+                  </span>
+                  <span className="text-xl font-extrabold text-slate-900 dark:text-slate-100 font-mono tracking-tight tabular-nums">
+                    {formatSigned(current.cens.value)}{" "}
+                    <span className="text-xs font-sans font-medium text-slate-500">m/s</span>
+                  </span>
+                </div>
+                <span className="text-[10px] font-semibold text-orange-700 dark:text-orange-300 text-right bg-orange-50 dark:bg-orange-950/60 px-2 py-1 rounded-lg border border-orange-200/80 dark:border-orange-800/60">
+                  {current.cens.isCensActive ? "≤ -5 m/s" : "Laut Jawa"}
+                </span>
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed font-normal">
+                {current.cens.description}
+              </p>
+            </CardContent>
+          </Card>
         </div>
       </div>
 
-      {/* 2. Kategori: 3 Indeks Sirkulasi Skala Luas Asia & 2 Modus BSISO */}
+      {/* 2. Kategori: 6 Indeks Sirkulasi Skala Luas Asia–Pasifik */}
       <div className="space-y-3.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -277,20 +485,20 @@ export const MonsoonIndicesSummaryCards: React.FC<MonsoonIndicesSummaryCardsProp
             </span>
             <div>
               <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 font-mono block">
-                Skala Luas Asia &amp; Intraseasonal
+                Skala Luas Asia–Hindia–Pasifik
               </span>
               <h3 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
-                3 Indeks Makro Asia &amp; 2 Modus BSISO
+                Indeks Makro Monsun &amp; Sirkulasi Walker
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 font-normal">
-                Sirkulasi benua Asia–Samudra Hindia dan propagasi konveksi intraseasonal 30–60 &amp; 10–23 hari
+                Monsun musim panas &amp; musim dingin Asia (WYI, SASMI, EASMI, IMI, EAWMI) serta proksi shear Sirkulasi Walker (WCI)
               </p>
             </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-          {/* 5. WYI Card */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {/* 6. WYI Card */}
           <Card className="flex flex-col justify-between border-slate-200/80 dark:border-slate-800 shadow-sm hover:shadow-md transition-all duration-300 dark:bg-slate-900 bg-white group overflow-hidden relative rounded-2xl">
             <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-500/10 rounded-full blur-2xl group-hover:bg-indigo-500/20 transition-all pointer-events-none" />
             <CardHeader className="pb-2.5">
@@ -308,14 +516,14 @@ export const MonsoonIndicesSummaryCards: React.FC<MonsoonIndicesSummaryCardsProp
                     WYI
                   </span>
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 font-semibold">
-                    #5
+                    #6
                   </span>
                 </div>
                 <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                  Webster-Yang Monsoon Index
+                  Webster–Yang Monsoon Index
                 </p>
                 <p className="text-[11px] font-mono text-slate-400 dark:text-slate-500 pt-0.5">
-                  Asia Selatan–Samudra Hindia
+                  U850 − U200 (0°–20°N, 40°–110°E)
                 </p>
               </div>
             </CardHeader>
@@ -324,10 +532,11 @@ export const MonsoonIndicesSummaryCards: React.FC<MonsoonIndicesSummaryCardsProp
               <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between">
                 <div>
                   <span className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 block font-semibold">
-                    Geser Zonal
+                    Shear Zonal Vertikal
                   </span>
                   <span className="text-xl font-extrabold text-slate-900 dark:text-slate-100 font-mono tracking-tight tabular-nums">
-                    {current.wyi.value > 0 ? `+${current.wyi.value}` : current.wyi.value} <span className="text-xs font-sans font-medium text-slate-500">m/s</span>
+                    {formatSigned(current.wyi.value)}{" "}
+                    <span className="text-xs font-sans font-medium text-slate-500">m/s</span>
                   </span>
                 </div>
                 <span className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 text-right bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-1 rounded-lg border border-indigo-200/80 dark:border-indigo-800/60">
@@ -340,7 +549,7 @@ export const MonsoonIndicesSummaryCards: React.FC<MonsoonIndicesSummaryCardsProp
             </CardContent>
           </Card>
 
-          {/* 6. SASMI Card */}
+          {/* 7. SASMI Card */}
           <Card className="flex flex-col justify-between border-slate-200/80 dark:border-slate-800 shadow-sm hover:shadow-md transition-all duration-300 dark:bg-slate-900 bg-white group overflow-hidden relative rounded-2xl">
             <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/10 rounded-full blur-2xl group-hover:bg-emerald-500/20 transition-all pointer-events-none" />
             <CardHeader className="pb-2.5">
@@ -358,14 +567,14 @@ export const MonsoonIndicesSummaryCards: React.FC<MonsoonIndicesSummaryCardsProp
                     SASMI
                   </span>
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 font-semibold">
-                    #6
+                    #7
                   </span>
                 </div>
                 <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                   South Asian Summer Monsoon
                 </p>
                 <p className="text-[11px] font-mono text-slate-400 dark:text-slate-500 pt-0.5">
-                  Teluk Benggala–India
+                  V850 − V200 (10°–30°N, 70°–110°E)
                 </p>
               </div>
             </CardHeader>
@@ -374,14 +583,15 @@ export const MonsoonIndicesSummaryCards: React.FC<MonsoonIndicesSummaryCardsProp
               <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between">
                 <div>
                   <span className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 block font-semibold">
-                    Komponen V
+                    Shear Meridional V
                   </span>
                   <span className="text-xl font-extrabold text-slate-900 dark:text-slate-100 font-mono tracking-tight tabular-nums">
-                    {current.sasmi.value > 0 ? `+${current.sasmi.value}` : current.sasmi.value} <span className="text-xs font-sans font-medium text-slate-500">m/s</span>
+                    {formatSigned(current.sasmi.value)}{" "}
+                    <span className="text-xs font-sans font-medium text-slate-500">m/s</span>
                   </span>
                 </div>
                 <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 text-right bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1 rounded-lg border border-emerald-200/80 dark:border-emerald-800/60">
-                  Sumatra Utara
+                  Teluk Benggala
                 </span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed font-normal">
@@ -390,7 +600,7 @@ export const MonsoonIndicesSummaryCards: React.FC<MonsoonIndicesSummaryCardsProp
             </CardContent>
           </Card>
 
-          {/* 7. EASMI Card */}
+          {/* 8. EASMI Card */}
           <Card className="flex flex-col justify-between border-slate-200/80 dark:border-slate-800 shadow-sm hover:shadow-md transition-all duration-300 dark:bg-slate-900 bg-white group overflow-hidden relative rounded-2xl">
             <div className="absolute top-0 right-0 w-24 h-24 bg-purple-500/10 rounded-full blur-2xl group-hover:bg-purple-500/20 transition-all pointer-events-none" />
             <CardHeader className="pb-2.5">
@@ -408,14 +618,14 @@ export const MonsoonIndicesSummaryCards: React.FC<MonsoonIndicesSummaryCardsProp
                     EASMI
                   </span>
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 font-semibold">
-                    #7
+                    #8
                   </span>
                 </div>
                 <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                   East Asian Summer Monsoon
                 </p>
                 <p className="text-[11px] font-mono text-slate-400 dark:text-slate-500 pt-0.5">
-                  Laut Cina Timur &amp; Front Meiyu
+                  Shear U850 (10°–20°N vs 25°–35°N)
                 </p>
               </div>
             </CardHeader>
@@ -424,14 +634,15 @@ export const MonsoonIndicesSummaryCards: React.FC<MonsoonIndicesSummaryCardsProp
               <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between">
                 <div>
                   <span className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 block font-semibold">
-                    Angin Musiman
+                    Shear Horizontal U850
                   </span>
                   <span className="text-xl font-extrabold text-slate-900 dark:text-slate-100 font-mono tracking-tight tabular-nums">
-                    {current.easmi.value > 0 ? `+${current.easmi.value}` : current.easmi.value} <span className="text-xs font-sans font-medium text-slate-500">m/s</span>
+                    {formatSigned(current.easmi.value)}{" "}
+                    <span className="text-xs font-sans font-medium text-slate-500">m/s</span>
                   </span>
                 </div>
                 <span className="text-[11px] font-semibold text-purple-700 dark:text-purple-300 text-right bg-purple-50 dark:bg-purple-950/60 px-2.5 py-1 rounded-lg border border-purple-200/80 dark:border-purple-800/60">
-                  Front Meiyu-Baiu
+                  Meiyu–Baiu
                 </span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed font-normal">
@@ -440,82 +651,32 @@ export const MonsoonIndicesSummaryCards: React.FC<MonsoonIndicesSummaryCardsProp
             </CardContent>
           </Card>
 
-          {/* 8. BSISO1 Card */}
+          {/* 9. IMI Card */}
           <Card className="flex flex-col justify-between border-slate-200/80 dark:border-slate-800 shadow-sm hover:shadow-md transition-all duration-300 dark:bg-slate-900 bg-white group overflow-hidden relative rounded-2xl">
-            <div className="absolute top-0 right-0 w-24 h-24 bg-blue-500/10 rounded-full blur-2xl group-hover:bg-blue-500/20 transition-all pointer-events-none" />
+            <div className="absolute top-0 right-0 w-24 h-24 bg-lime-500/10 rounded-full blur-2xl group-hover:bg-lime-500/20 transition-all pointer-events-none" />
             <CardHeader className="pb-2.5">
               <div className="flex items-center justify-between">
-                <div className="p-2 bg-blue-50 dark:bg-blue-950/60 rounded-xl text-blue-600 dark:text-blue-400">
-                  <Layers className="h-5 w-5" />
+                <div className="p-2 bg-lime-50 dark:bg-lime-950/60 rounded-xl text-lime-600 dark:text-lime-400">
+                  <Navigation className="h-5 w-5" />
                 </div>
-                <Badge variant="outline" className={`text-xs px-2.5 py-0.5 rounded-full ${getStatusBadgeClass(current.bsiso1.status)}`}>
-                  {current.bsiso1.status}
+                <Badge variant="outline" className={`text-xs px-2.5 py-0.5 rounded-full ${getStatusBadgeClass(current.imi.status)}`}>
+                  {current.imi.status}
                 </Badge>
               </div>
               <div className="mt-2.5 space-y-0.5">
                 <div className="flex items-center justify-between">
                   <span className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
-                    BSISO1
-                  </span>
-                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 font-semibold">
-                    #8
-                  </span>
-                </div>
-                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                  Boreal Summer Intraseasonal 1
-                </p>
-                <p className="text-[11px] font-mono text-slate-400 dark:text-slate-500 pt-0.5">
-                  Siklus Panjang 30–60 Hari
-                </p>
-              </div>
-            </CardHeader>
-
-            <CardContent className="space-y-3 flex-1 pt-1">
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 block font-semibold">
-                    Nilai Indeks
-                  </span>
-                  <span className="text-xl font-extrabold text-slate-900 dark:text-slate-100 font-mono tracking-tight tabular-nums">
-                    {current.bsiso1.value > 0 ? `+${current.bsiso1.value}` : current.bsiso1.value}
-                  </span>
-                </div>
-                <span className="text-[11px] font-semibold text-blue-700 dark:text-blue-300 text-right bg-blue-50 dark:bg-blue-950/60 px-2.5 py-1 rounded-lg border border-blue-200/80 dark:border-blue-800/60">
-                  30–60 Hari
-                </span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed font-normal">
-                {current.bsiso1.description}
-              </p>
-            </CardContent>
-          </Card>
-
-          {/* 9. BSISO2 Card */}
-          <Card className="flex flex-col justify-between border-slate-200/80 dark:border-slate-800 shadow-sm hover:shadow-md transition-all duration-300 dark:bg-slate-900 bg-white group overflow-hidden relative rounded-2xl">
-            <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-500/10 rounded-full blur-2xl group-hover:bg-indigo-500/20 transition-all pointer-events-none" />
-            <CardHeader className="pb-2.5">
-              <div className="flex items-center justify-between">
-                <div className="p-2 bg-indigo-50 dark:bg-indigo-950/60 rounded-xl text-indigo-600 dark:text-indigo-400">
-                  <Sparkles className="h-5 w-5" />
-                </div>
-                <Badge variant="outline" className={`text-xs px-2.5 py-0.5 rounded-full ${getStatusBadgeClass(current.bsiso2.status)}`}>
-                  {current.bsiso2.status}
-                </Badge>
-              </div>
-              <div className="mt-2.5 space-y-0.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
-                    BSISO2
+                    IMI
                   </span>
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 font-semibold">
                     #9
                   </span>
                 </div>
                 <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                  Boreal Summer Intraseasonal 2
+                  Indian Monsoon Index
                 </p>
                 <p className="text-[11px] font-mono text-slate-400 dark:text-slate-500 pt-0.5">
-                  Kuasi Dua-Mingguan 10–23 Hari
+                  U850 (5°–15°N vs 20°–30°N)
                 </p>
               </div>
             </CardHeader>
@@ -524,18 +685,121 @@ export const MonsoonIndicesSummaryCards: React.FC<MonsoonIndicesSummaryCardsProp
               <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between">
                 <div>
                   <span className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 block font-semibold">
-                    Nilai Indeks
+                    Shear U850 Hindia
                   </span>
                   <span className="text-xl font-extrabold text-slate-900 dark:text-slate-100 font-mono tracking-tight tabular-nums">
-                    {current.bsiso2.value > 0 ? `+${current.bsiso2.value}` : current.bsiso2.value}
+                    {formatSigned(current.imi.value)}{" "}
+                    <span className="text-xs font-sans font-medium text-slate-500">m/s</span>
                   </span>
                 </div>
-                <span className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 text-right bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-1 rounded-lg border border-indigo-200/80 dark:border-indigo-800/60">
-                  10–23 Hari
+                <span className="text-[11px] font-semibold text-lime-700 dark:text-lime-300 text-right bg-lime-50 dark:bg-lime-950/60 px-2.5 py-1 rounded-lg border border-lime-200/80 dark:border-lime-800/60">
+                  Laut Arab
                 </span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed font-normal">
-                {current.bsiso2.description}
+                {current.imi.description}
+              </p>
+            </CardContent>
+          </Card>
+
+          {/* 10. EAWMI Card */}
+          <Card className="flex flex-col justify-between border-slate-200/80 dark:border-slate-800 shadow-sm hover:shadow-md transition-all duration-300 dark:bg-slate-900 bg-white group overflow-hidden relative rounded-2xl">
+            <div className="absolute top-0 right-0 w-24 h-24 bg-sky-500/10 rounded-full blur-2xl group-hover:bg-sky-500/20 transition-all pointer-events-none" />
+            <CardHeader className="pb-2.5">
+              <div className="flex items-center justify-between">
+                <div className="p-2 bg-sky-50 dark:bg-sky-950/60 rounded-xl text-sky-600 dark:text-sky-400">
+                  <Snowflake className="h-5 w-5" />
+                </div>
+                <Badge variant="outline" className={`text-xs px-2.5 py-0.5 rounded-full ${getStatusBadgeClass(current.eawmi.status)}`}>
+                  {current.eawmi.status}
+                </Badge>
+              </div>
+              <div className="mt-2.5 space-y-0.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
+                    EAWMI
+                  </span>
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 font-semibold">
+                    #10
+                  </span>
+                </div>
+                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  East Asian Winter Monsoon
+                </p>
+                <p className="text-[11px] font-mono text-slate-400 dark:text-slate-500 pt-0.5">
+                  Shear U300 (27.5°–37.5°N vs 50°–60°N)
+                </p>
+              </div>
+            </CardHeader>
+
+            <CardContent className="space-y-3 flex-1 pt-1">
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 block font-semibold">
+                    Jet Shear U300
+                  </span>
+                  <span className="text-xl font-extrabold text-slate-900 dark:text-slate-100 font-mono tracking-tight tabular-nums">
+                    {formatSigned(current.eawmi.value)}{" "}
+                    <span className="text-xs font-sans font-medium text-slate-500">m/s</span>
+                  </span>
+                </div>
+                <span className="text-[11px] font-semibold text-sky-700 dark:text-sky-300 text-right bg-sky-50 dark:bg-sky-950/60 px-2.5 py-1 rounded-lg border border-sky-200/80 dark:border-sky-800/60">
+                  Hulu Seruakan
+                </span>
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed font-normal">
+                {current.eawmi.description}
+              </p>
+            </CardContent>
+          </Card>
+
+          {/* 11. WCI Card */}
+          <Card className="flex flex-col justify-between border-slate-200/80 dark:border-slate-800 shadow-sm hover:shadow-md transition-all duration-300 dark:bg-slate-900 bg-white group overflow-hidden relative rounded-2xl">
+            <div className="absolute top-0 right-0 w-24 h-24 bg-blue-500/10 rounded-full blur-2xl group-hover:bg-blue-500/20 transition-all pointer-events-none" />
+            <CardHeader className="pb-2.5">
+              <div className="flex items-center justify-between">
+                <div className="p-2 bg-blue-50 dark:bg-blue-950/60 rounded-xl text-blue-600 dark:text-blue-400">
+                  <ArrowLeftRight className="h-5 w-5" />
+                </div>
+                <Badge variant="outline" className={`text-xs px-2.5 py-0.5 rounded-full ${getStatusBadgeClass(current.wci.status)}`}>
+                  {current.wci.status}
+                </Badge>
+              </div>
+              <div className="mt-2.5 space-y-0.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
+                    WCI
+                  </span>
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 font-semibold">
+                    #11
+                  </span>
+                </div>
+                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Walker Circulation Wind Proxy
+                </p>
+                <p className="text-[11px] font-mono text-slate-400 dark:text-slate-500 pt-0.5">
+                  U200 − U850 (5°S–5°N, 150°E–170°W)
+                </p>
+              </div>
+            </CardHeader>
+
+            <CardContent className="space-y-3 flex-1 pt-1">
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 block font-semibold">
+                    Shear Vertikal Pasifik
+                  </span>
+                  <span className="text-xl font-extrabold text-slate-900 dark:text-slate-100 font-mono tracking-tight tabular-nums">
+                    {formatSigned(current.wci.value)}{" "}
+                    <span className="text-xs font-sans font-medium text-slate-500">m/s</span>
+                  </span>
+                </div>
+                <span className="text-[11px] font-semibold text-blue-700 dark:text-blue-300 text-right bg-blue-50 dark:bg-blue-950/60 px-2.5 py-1 rounded-lg border border-blue-200/80 dark:border-blue-800/60">
+                  {current.wci.value > 8 ? "Basah (Kuat)" : current.wci.value < -2 ? "Melemah" : "Netral"}
+                </span>
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed font-normal">
+                {current.wci.description}
               </p>
             </CardContent>
           </Card>

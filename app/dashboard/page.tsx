@@ -1,3 +1,4 @@
+// app/dashboard/page.tsx
 "use client"
 
 import { useState, useEffect, useCallback, useRef, useMemo, type KeyboardEvent } from "react"

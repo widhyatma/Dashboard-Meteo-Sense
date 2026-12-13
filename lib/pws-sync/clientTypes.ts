@@ -297,8 +297,7 @@ export const PWS_PROVIDER_META: Record<
     title: "Windy Stations",
     shortName: "Windy",
     apiLabel: "Windy Stations API v2.0",
-    description:
-      "Sinkronisasi observasi permukaan AWS ke jaringan stasiun Windy menggunakan API v2.0.",
+    description:"Sinkronisasi observasi permukaan AWS ke jaringan stasiun Windy menggunakan API v2.0.",
     stationIdLabel: "Station ID Windy (Wajib)",
     stationIdPlaceholder: "mis. 0 atau ID stasiun Windy (dari daftar import)",
     stationIdRequired: true,

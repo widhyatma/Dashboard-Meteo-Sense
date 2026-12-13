@@ -15,24 +15,48 @@ import {
   Globe,
   CloudRain,
   Waves,
-  Sparkles,
-  Layers,
+  ArrowDown,
+  Navigation,
+  Snowflake,
+  ArrowLeftRight,
 } from "lucide-react";
 
+interface GuidePolarity {
+  tag: string;
+  title: string;
+  badge: string;
+  badgeColor: string;
+  points: string[];
+}
+
+interface GuideItem {
+  id: string;
+  number: string;
+  name: string;
+  author: string;
+  formula: string;
+  icon: React.ComponentType<{ className?: string }>;
+  badgeText: string;
+  positiveState: GuidePolarity;
+  negativeState: GuidePolarity;
+}
+
 export const MonsoonScientificGuide: React.FC = () => {
-  const guideItems = [
+  const guideItems: GuideItem[] = [
     {
       id: "ausmi",
       number: "1",
-      name: "AUSMI (Australian Monsoon Index)",
-      author: "Kajikawa et al. (2010) / Wang & Fan (2001)",
-      formula: "U850 pada koordinat 5°S–15°S, 110°E–130°E (selatan Jawa–Bali–Nusa Tenggara–Laut Timor)",
+      name: "AUSMI (Australian–Indonesian Monsoon Index)",
+      author: "Kajikawa et al. (2010)",
+      formula: "Rata-rata spasial U850 pada 5°S–15°S, 110°E–130°E (selatan Jawa–Bali–Nusa Tenggara–Laut Timor)",
       icon: Wind,
       badgeText: "Belahan Bumi Selatan",
       positiveState: {
-        title: "KONDISI POSITIF: Saat U > +2.0 m/s (Aliran Angin Baratan Aktif Kuat)",
-        badge: "Positif",
-        badgeColor: "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 font-bold",
+        tag: "Fase Positif (+)",
+        title: "Saat U850 > +2.0 m/s (Aliran Angin Baratan Aktif Kuat)",
+        badge: "Baratan Aktif",
+        badgeColor:
+          "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 font-bold",
         points: [
           "Massa udara basah dari Samudra Hindia dan Asia ditarik kuat melintasi Laut Jawa dan kepulauan Nusa Tenggara.",
           "Menandai Puncak Musim Hujan di Jawa, Bali, NTB, dan NTT pada periode Desember–Februari (DJF).",
@@ -40,13 +64,15 @@ export const MonsoonScientificGuide: React.FC = () => {
         ],
       },
       negativeState: {
-        title: "KONDISI NEGATIF: Saat U < -2.0 m/s (Aliran Angin Pasat Timuran)",
-        badge: "Negatif",
-        badgeColor: "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 font-bold",
+        tag: "Fase Negatif (-)",
+        title: "Saat U850 < -2.0 m/s (Aliran Angin Pasat Timuran)",
+        badge: "Timuran Aktif",
+        badgeColor:
+          "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 font-bold",
         points: [
-          "Monsun Australia berganti menjadi aliran angin pasat timuran dari daratan benua Australia yang kering dan dingin.",
+          "Aliran berganti menjadi angin pasat timuran dari daratan benua Australia yang lebih kering dan sejuk.",
           "Memicu Musim Kemarau di Jawa hingga Nusa Tenggara pada periode Juni–September (JJA).",
-          "Pembentukan awan hujan tertekan drastis, kelembapan udara turun tajam, dan suhu malam hari terasa dingin menyengat (fenomena bediding).",
+          "Pertumbuhan awan hujan tertekan, kelembapan menurun, dan suhu malam di Jawa–Bali terasa lebih dingin (bediding).",
         ],
       },
     },
@@ -54,27 +80,31 @@ export const MonsoonScientificGuide: React.FC = () => {
       id: "wnpmi",
       number: "2",
       name: "WNPMI (Western North Pacific Monsoon Index)",
-      author: "Wang, Wu, Lau (2001) / Wang & Fan (2001)",
+      author: "Wang & Fan (1999) / Wang et al. (2001)",
       formula: "U850 (5°N–15°N, 100°E–130°E) dikurangi U850 (20°N–30°N, 110°E–140°E)",
       icon: Compass,
       badgeText: "Pasifik Barat Laut & Filipina",
       positiveState: {
-        title: "KONDISI POSITIF: Saat Nilai > +2.0 m/s (Palung Monsun Aktif Kuat)",
+        tag: "Fase Positif (+)",
+        title: "Saat Nilai > +2.0 m/s (Palung Monsun Pasifik Barat Aktif)",
         badge: "Positif",
-        badgeColor: "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 font-bold",
+        badgeColor:
+          "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 font-bold",
         points: [
-          "Sirkulasi siklonik berskala sinoptik terbentuk di Laut Filipina dan Pasifik Barat Laut (periode puncak Juli–September).",
-          "Menciptakan gradien tekanan yang menarik aliran massa udara lintas ekuator (cross-equatorial flow) dari belahan selatan ke utara, memperkuat angin timuran kering di Indonesia selatan.",
-          "Sering memicu pembentukan bibit siklon tropis di utara Filipina yang menimbulkan angin kencang di Sulawesi Utara dan Maluku Utara.",
+          "Sirkulasi siklonik skala sinoptik terbentuk di Laut Filipina dan Pasifik Barat Laut (puncak Juli–September).",
+          "Gradien tekanan menarik aliran udara lintas ekuator dari selatan ke utara sehingga memperkuat angin timuran kering di Indonesia selatan.",
+          "Sering bersamaan dengan aktivitas bibit siklon tropis di utara Filipina yang berdampak pada angin kencang di Sulawesi Utara dan Maluku Utara.",
         ],
       },
       negativeState: {
-        title: "KONDISI NEGATIF: Saat Nilai < -2.0 m/s (Palung Melemah / Sirkulasi Tenang)",
+        tag: "Fase Negatif (-)",
+        title: "Saat Nilai < -2.0 m/s (Palung Melemah / Antisiklonik)",
         badge: "Negatif",
-        badgeColor: "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 font-bold",
+        badgeColor:
+          "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 font-bold",
         points: [
-          "Palung monsun Pasifik Barat Laut melemah atau menghilang (periode musim dingin belahan utara).",
-          "Tarikan aliran udara ke utara mereda, memungkinkan zona konvektif ITCZ/DKAT bergeser kembali ke selatan menuju kepulauan Indonesia.",
+          "Palung monsun Pasifik Barat Laut melemah atau tergantikan sirkulasi antisiklonik.",
+          "Tarikan massa udara ke utara mereda sehingga zona konvergensi ITCZ/DKAT lebih leluasa bergeser kembali ke selatan.",
         ],
       },
     },
@@ -83,187 +113,275 @@ export const MonsoonScientificGuide: React.FC = () => {
       number: "3",
       name: "SCSMI (South China Sea Monsoon Index)",
       author: "Wang et al. (2004)",
-      formula: "U850 pada koordinat 5°N–15°N, 110°E–120°E (Laut Cina Selatan)",
+      formula: "Rata-rata spasial U850 pada 5°N–15°N, 110°E–120°E (Laut Cina Selatan)",
       icon: Activity,
       badgeText: "Laut Cina Selatan",
       positiveState: {
-        title: "KONDISI POSITIF: Saat U > +2.0 m/s (Aliran Angin Baratan LCS)",
-        badge: "Positif",
-        badgeColor: "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 font-bold",
+        tag: "Fase Positif (+)",
+        title: "Saat U850 > +2.0 m/s (Aliran Baratan Laut Cina Selatan)",
+        badge: "Baratan",
+        badgeColor:
+          "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 font-bold",
         points: [
-          "Pembalikan arah angin dari timuran menjadi baratan di Laut Cina Selatan menandai Onset Resmi Monsun Musim Panas Asia Tenggara (pertengahan Mei).",
-          "Pasokan uap air meningkat pesat di wilayah Natuna, Selat Karimata, dan Kalimantan Barat.",
+          "Pembalikan arah angin dari timuran menjadi baratan di Laut Cina Selatan menandai onset Monsun Musim Panas Asia Tenggara (sekitar pertengahan Mei).",
+          "Pasokan uap air meningkat di Natuna, Selat Karimata, dan Kalimantan Barat.",
         ],
       },
       negativeState: {
-        title: "KONDISI NEGATIF: Saat U < -2.0 m/s (Aliran Angin Timuran LCS)",
-        badge: "Negatif",
-        badgeColor: "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 font-bold",
+        tag: "Fase Negatif (-)",
+        title: "Saat U850 < -2.0 m/s (Aliran Timuran Laut Cina Selatan)",
+        badge: "Timuran",
+        badgeColor:
+          "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 font-bold",
         points: [
-          "Didominasi aliran angin timuran stabil dari wilayah antisiklon subtropis Pasifik.",
-          "Menandakan periode musim dingin belahan utara atau fase pra-onset dengan kondisi cuaca relatif kering di wilayah Laut Cina Selatan.",
+          "Didominasi aliran angin timuran dari subtropis Pasifik pada musim dingin Belahan Bumi Utara atau fase pra-onset.",
+          "Menjadi latar belakang aliran saat periode seruakan dingin Asia (Nov–Mar).",
         ],
       },
     },
     {
       id: "csi",
       number: "4",
-      name: "CSI (Cold Surge Index)",
-      author: "Chang et al. (2005) / Standar BMKG",
-      formula: "Komponen angin meridional V925 pada 10°N–15°N, 110°E–115°E (Laut Cina Selatan)",
+      name: "CSI (Cold Surge Index — Laut Cina Selatan)",
+      author: "Chang et al. (2005) / Standar Operasional BMKG",
+      formula: "Rata-rata spasial angin meridional V925 pada 10°N–15°N, 110°E–115°E",
       icon: ShieldAlert,
-      badgeText: "Indikator Seruakan Dingin",
+      badgeText: "Seruakan Dingin SCS",
       positiveState: {
-        title: "KONDISI POSITIF / AKTIF EKSTREM: Saat Terjadi Seruakan Dingin (V ≤ -8.0 m/s)",
-        badge: "Positif",
-        badgeColor: "bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-500 font-bold animate-pulse",
+        tag: "Seruakan Aktif (V ≤ -8)",
+        title: "Saat V925 ≤ -8.0 m/s (Seruakan Dingin Siberia Aktif di LCS)",
+        badge: "Seruakan Aktif",
+        badgeColor:
+          "bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-500 font-bold animate-pulse",
         points: [
-          "Aliran massa udara dingin kontinental (continental cold surge) bertekanan tinggi dari daratan Siberia meluncur cepat menyeberangi ekuator menuju Laut Jawa.",
-          "Memicu konvergensi massa udara masif di atas Jawa bagian barat dan tengah.",
-          "Pemicu utama peningkatan intensitas curah hujan ekstrem berdurasi panjang dan potensi banjir di Pantura Jawa serta Jabodetabek pada Januari–Februari.",
+          "Penguatan sel tekanan tinggi Siberia mendorong massa udara utara berkecepatan tinggi menyusuri Laut Cina Selatan.",
+          "Meningkatkan potensi pertumbuhan awan konvektif di Natuna, Kepulauan Riau, Bangka Belitung, dan pesisir barat Kalimantan.",
+          "Perlu dipantau berpasangan dengan CENS untuk memastikan apakah seruakan berhasil menembus ekuator ke Laut Jawa.",
         ],
       },
       negativeState: {
-        title: "KONDISI NETRAL / TENANG: Saat V > -5.0 m/s (Aliran Normal)",
-        badge: "Netral",
-        badgeColor: "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700",
+        tag: "Aliran Normal (V > -5)",
+        title: "Saat V925 > -5.0 m/s (Aliran Meridional Tenang)",
+        badge: "Tenang",
+        badgeColor:
+          "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700",
         points: [
-          "Aliran angin dari Belahan Bumi Utara stabil pada kecepatan normal tanpa adanya dorongan massa udara dingin kontinental.",
-          "Risiko cuaca ekstrem berskala luas akibat faktor eksternal Siberia berada pada level rendah.",
+          "Tidak terdapat dorongan angin utara kuat dari daratan Asia di sektor Laut Cina Selatan.",
+          "Risiko hujan ekstrem skala luas yang dipicu seruakan dingin berada pada level rendah.",
+        ],
+      },
+    },
+    {
+      id: "cens",
+      number: "5",
+      name: "CENS (Cross-Equatorial Northerly Surge)",
+      author: "Hattori et al. (2011)",
+      formula: "Rata-rata spasial angin meridional V925 pada 5°S–0°, 105°E–115°E (Selat Karimata–Laut Jawa)",
+      icon: ArrowDown,
+      badgeText: "Seruakan Lintas Ekuator",
+      positiveState: {
+        tag: "CENS Aktif (V ≤ -5)",
+        title: "Saat V925 ≤ -5.0 m/s (Seruakan Utara Menembus Ekuator ke Laut Jawa)",
+        badge: "CENS Aktif",
+        badgeColor:
+          "bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-500 font-bold animate-pulse",
+        points: [
+          "Konfirmasi langsung bahwa seruakan dingin dari Laut Cina Selatan berhasil menyeberangi garis khatulistiwa menuju Laut Jawa.",
+          "Memicu konvergensi kuat dan hujan persisten berintensitas lebat di Sumatra bagian selatan, Jabodetabek, Pantura Jawa, hingga Kalimantan Selatan.",
+          "Salah satu indikator paling krusial untuk kewaspadaan banjir besar di Pulau Jawa pada periode Desember–Februari.",
+        ],
+      },
+      negativeState: {
+        tag: "Aliran Normal (V > -3)",
+        title: "Saat V925 > -3.0 m/s (Tidak Ada Penetrasi Lintas Ekuator)",
+        badge: "Tenang",
+        badgeColor:
+          "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700",
+        points: [
+          "Aliran utara tertahan di utara ekuator atau tidak cukup kuat untuk memicu konvergensi masif di Laut Jawa.",
+          "Dinamika hujan di Jawa lebih didominasi aliran Muson Barat (AUSMI) dan konveksi lokal.",
         ],
       },
     },
     {
       id: "wyi",
-      number: "5",
-      name: "WYI (Webster-Yang Monsoon Index)",
+      number: "6",
+      name: "WYI (Webster–Yang Monsoon Index)",
       author: "Webster & Yang (1992)",
-      formula: "Geser angin vertikal zonal U850 - U200 pada 0°–20°N, 40°E–110°E (Asia Selatan–Samudra Hindia)",
+      formula: "Geser angin vertikal zonal U850 − U200 pada 0°–20°N, 40°E–110°E",
       icon: Globe,
       badgeText: "Sirkulasi Makro Asia",
       positiveState: {
-        title: "KONDISI POSITIF: Saat Geser Vertikal Zonal Kuat (U850 - U200 > 0)",
+        tag: "Fase Positif (+)",
+        title: "Saat U850 − U200 > +5.0 m/s (Sirkulasi Monsun Asia Kuat)",
         badge: "Positif",
-        badgeColor: "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 font-bold",
+        badgeColor:
+          "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 font-bold",
         points: [
-          "Pemanasan termal daratan benua Asia sangat intensif dibandingkan Samudra Hindia tropis.",
-          "Sirkulasi monsun musim panas Asia secara makro berjalan dengan kapasitas penuh mendukung pasokan sirkulasi regional.",
+          "Kontras pemanasan termal antara benua Asia dan Samudra Hindia tropis sangat kuat.",
+          "Menunjukkan monsun musim panas Asia skala benua berjalan intensif dengan baratan kuat di 850 hPa dan jet timuran tropis (TEJ) di 200 hPa.",
         ],
       },
       negativeState: {
-        title: "KONDISI NEGATIF: Saat Geser Vertikal Zonal Lemah",
+        tag: "Fase Negatif (-)",
+        title: "Saat U850 − U200 < -2.0 m/s (Sirkulasi Musim Panas Lemah/Berbalik)",
         badge: "Negatif",
-        badgeColor: "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 font-bold",
+        badgeColor:
+          "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 font-bold",
         points: [
-          "Gradien termal daratan-samudra melemah, menandakan sirkulasi musiman transisi atau tertekan.",
+          "Gradien termal Asia–Hindia melemah atau berbalik pada periode musim dingin Belahan Bumi Utara.",
+          "Sirkulasi monsun Asia selatan berada pada fase non-aktif atau transisi.",
         ],
       },
     },
     {
       id: "sasmi",
-      number: "6",
-      name: "SAMI / SASMI (South Asian Monsoon Index)",
+      number: "7",
+      name: "SASMI (South Asian Summer Monsoon Index)",
       author: "Goswami et al. (1999)",
-      formula: "Geser angin meridional V850 - V200 pada 10°N–30°N, 70°E–110°E (Teluk Benggala–India)",
+      formula: "Geser angin vertikal meridional V850 − V200 pada 10°N–30°N, 70°E–110°E",
       icon: CloudRain,
-      badgeText: "Teluk Benggala & Sumatra Utara",
+      badgeText: "Teluk Benggala & India",
       positiveState: {
-        title: "KONDISI POSITIF: Saat Sirkulasi Meridional V Aktif Kuat",
+        tag: "Fase Positif (+)",
+        title: "Saat V850 − V200 > +2.0 m/s (Sirkulasi Hadley Regional Aktif)",
         badge: "Positif",
-        badgeColor: "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 font-bold",
+        badgeColor:
+          "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 font-bold",
         points: [
-          "Pelepasan panas laten dan sirkulasi lokal Hadley sangat aktif di Teluk Benggala.",
-          "Meningkatkan suplai uap air dan curah hujan konvektif di wilayah Sumatra bagian utara, Selat Malaka, dan Aceh.",
+          "Pelepasan panas laten dan sirkulasi meridional lokal sangat aktif di Teluk Benggala hingga daratan India.",
+          "Berpengaruh pada suplai uap air dan dinamika konveksi di Aceh, Sumatra Utara, dan Selat Malaka.",
         ],
       },
       negativeState: {
-        title: "KONDISI NEGATIF: Saat Sirkulasi Meridional Lemah",
+        tag: "Fase Negatif (-)",
+        title: "Saat V850 − V200 < -2.0 m/s (Sirkulasi Meridional Melemah/Berbalik)",
         badge: "Negatif",
-        badgeColor: "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 font-bold",
+        badgeColor:
+          "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 font-bold",
         points: [
-          "Konveksi di Teluk Benggala tertekan, curah hujan di Sumatra bagian utara cenderung normal atau menurun.",
+          "Konveksi monsun musim panas di Teluk Benggala tertekan atau sedang berada pada rezim musim dingin BBU.",
         ],
       },
     },
     {
       id: "easmi",
-      number: "7",
-      name: "EASMI (East Asian Summer Monsoon Index)",
-      author: "Li & Zeng (2002) / Wang et al. (2008) / Zhang et al. (2003)",
-      formula: "Komponen angin meridional V850 pada 20°N–40°N, 110°E–125°E (penetrasi aliran selatan ke front Meiyu-Baiu)",
-      icon: Waves,
-      badgeText: "Asia Timur & Front Meiyu-Baiu",
-      positiveState: {
-        title: "KONDISI POSITIF: Saat Monsun Musim Panas Asia Timur Kuat",
-        badge: "Positif",
-        badgeColor: "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 font-bold",
-        points: [
-          "Aliran angin selatan membawa kelembapan dari Pasifik menuju daratan Tiongkok timur dan Jepang.",
-          "Front semi-stasioner (Meiyu di Tiongkok, Baiu di Jepang) aktif menghasilkan presipitasi lebat musiman.",
-        ],
-      },
-      negativeState: {
-        title: "KONDISI NEGATIF: Saat Monsun Melemah",
-        badge: "Negatif",
-        badgeColor: "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 font-bold",
-        points: [
-          "Zona konvergensi subtropis tertahan di lintang selatan atau melemah.",
-        ],
-      },
-    },
-    {
-      id: "bsiso1",
       number: "8",
-      name: "BSISO1 (Boreal Summer Intraseasonal Oscillation 1)",
-      author: "Lee et al. (2013) / APCC",
-      formula: "Proyeksi dinamis sirkulasi angin sinoptik mode intraseasonal 30–60 hari (perambatan awan monsun ke utara)",
-      icon: Layers,
-      badgeText: "Osilasi Intraseasonal 30–60 Hari",
+      name: "EASMI (East Asian Summer Monsoon Index)",
+      author: "Zhang et al. (2003)",
+      formula: "Shear horizontal U850 (10°N–20°N, 100°E–150°E) dikurangi U850 (25°N–35°N, 100°E–150°E)",
+      icon: Waves,
+      badgeText: "Asia Timur & Front Meiyu–Baiu",
       positiveState: {
-        title: "KONDISI POSITIF: Saat Amplitudo BSISO1 ≥ 1.0 (Propagasi Monsun ke Utara Aktif)",
+        tag: "Fase Positif (+)",
+        title: "Saat Shear U850 > +2.0 m/s (Monsun Musim Panas Asia Timur Aktif)",
         badge: "Positif",
-        badgeColor: "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 font-bold",
+        badgeColor:
+          "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 font-bold",
         points: [
-          "Gugus awan konvektif monsun berpropagasi secara teratur ke arah utara (northward propagation) dari Samudra Hindia melintasi Selat Malaka, Laut Cina Selatan, dan Filipina.",
-          "Fase 1–3: Peningkatan curah hujan signifikan di barat Sumatra, Riau, dan Kalimantan Barat.",
-          "Fase 4–5: Puncak curah hujan monsun di Laut Cina Selatan, Kalimantan Utara, dan Sulawesi Utara.",
+          "Kontras angin zonal antara tropis Pasifik Barat dan subtropis Asia Timur menguat.",
+          "Berkaitan dengan penguatan palung monsun subtropis dan aktivitas front hujan Meiyu–Baiu di Tiongkok timur hingga Jepang.",
         ],
       },
       negativeState: {
-        title: "KONDISI NETRAL: Saat Amplitudo BSISO1 < 1.0 (Inaktif)",
-        badge: "Netral",
-        badgeColor: "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700",
+        tag: "Fase Negatif (-)",
+        title: "Saat Shear U850 < -2.0 m/s (Monsun Musim Panas Melemah)",
+        badge: "Negatif",
+        badgeColor:
+          "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 font-bold",
         points: [
-          "Osilasi intraseasonal 30–60 hari berada di dalam lingkaran batas netral (tidak ada gelombang propagasi yang terorganisir).",
-          "Variabilitas cuaca harian lebih banyak dikendalikan oleh dinamika lokal dan angin darat-laut.",
+          "Sirkulasi monsun musim panas Asia Timur melemah atau digantikan rezim musim dingin subtropis.",
         ],
       },
     },
     {
-      id: "bsiso2",
+      id: "imi",
       number: "9",
-      name: "BSISO2 (Boreal Summer Intraseasonal Oscillation 2)",
-      author: "Lee et al. (2013) / APCC",
-      formula: "Proyeksi dinamis sirkulasi angin sinoptik mode kuasi dua-mingguan 10–23 hari (pemicu onset)",
-      icon: Sparkles,
-      badgeText: "Osilasi Kuasi 2-Mingguan / Onset",
+      name: "IMI (Indian Monsoon Index)",
+      author: "Wang & Fan (1999)",
+      formula: "U850 (5°N–15°N, 40°E–80°E) dikurangi U850 (20°N–30°N, 70°E–90°E)",
+      icon: Navigation,
+      badgeText: "Samudra Hindia & Laut Arab",
       positiveState: {
-        title: "KONDISI POSITIF: Saat Amplitudo BSISO2 ≥ 1.0 (Pemicu Onset & Fluktuasi Sub-Musiman)",
+        tag: "Fase Positif (+)",
+        title: "Saat Shear U850 > +2.0 m/s (Jet Baratan Laut Arab Kuat)",
         badge: "Positif",
-        badgeColor: "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 font-bold",
+        badgeColor:
+          "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 font-bold",
         points: [
-          "Gelombang atmosfer berosilasi cepat dalam rentang 10–23 hari melintasi Laut Arab, Teluk Benggala, dan Laut Cina Selatan.",
-          "Berperan sebagai 'pemicu detonator' (trigger) yang mempercepat tibanya awal musim hujan (Onset) di kawasan monsun Asia Tenggara.",
-          "Memicu episode hujan lebat berdurasi pendek (short-duration heavy rainfall surges) di kepulauan Indonesia bagian utara.",
+          "Pasangan resmi WNPMI untuk memantau kekuatan Somali Jet dan aliran baratan Laut Arab saat musim panas BBU (Mei–September).",
+          "Memperkuat tarikan massa udara lintas ekuator di Samudra Hindia yang turut menopang kondisi kering musim kemarau di Indonesia selatan.",
         ],
       },
       negativeState: {
-        title: "KONDISI NETRAL: Saat Amplitudo BSISO2 < 1.0 (Inaktif)",
-        badge: "Netral",
-        badgeColor: "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700",
+        tag: "Fase Negatif (-)",
+        title: "Saat Shear U850 < -2.0 m/s (Monsun India Non-Aktif)",
+        badge: "Negatif",
+        badgeColor:
+          "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 font-bold",
         points: [
-          "Gelombang osilasi kuasi dua-mingguan dalam kondisi tenang.",
-          "Tidak ada dorongan trigger sub-musiman jangka pendek.",
+          "Jet baratan Laut Arab melemah atau berbalik menjadi timuran pada periode musim dingin BBU (Nov–Mar).",
+        ],
+      },
+    },
+    {
+      id: "eawmi",
+      number: "10",
+      name: "EAWMI (East Asian Winter Monsoon Index)",
+      author: "Jhun & Lee (2004)",
+      formula: "U300 (27.5°N–37.5°N, 110°E–170°E) dikurangi U300 (50°N–60°N, 80°E–140°E)",
+      icon: Snowflake,
+      badgeText: "Monsun Dingin Asia Timur",
+      positiveState: {
+        tag: "Monsun Dingin Kuat (> +25)",
+        title: "Saat Shear U300 > +25.0 m/s (Jet Subtropis Asia Timur Sangat Kuat)",
+        badge: "Monsun Dingin Kuat",
+        badgeColor:
+          "bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-300 dark:border-sky-800 font-bold",
+        points: [
+          "Menandakan intensifikasi East Asian Jet Stream di lapisan 300 hPa yang erat kaitannya dengan penguatan Siberia High (Nov–Mar).",
+          "Berperan sebagai sinyal hulu meningkatnya frekuensi episode seruakan dingin (CSI) dan potensi penetrasi lintas ekuator (CENS) ke Indonesia.",
+        ],
+      },
+      negativeState: {
+        tag: "Monsun Dingin Lemah (≤ +10)",
+        title: "Saat Shear U300 ≤ +10.0 m/s (Jet Subtropis Lemah / Musim Panas BBU)",
+        badge: "Lemah",
+        badgeColor:
+          "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700",
+        points: [
+          "Dorongan sirkulasi musim dingin lintang menengah Asia Timur melemah sehingga peluang seruakan dingin dari utara rendah.",
+        ],
+      },
+    },
+    {
+      id: "wci",
+      number: "11",
+      name: "WCI (Walker Circulation Wind Shear Proxy)",
+      author: "Proksi Angin Zonal Sirkulasi Walker Pasifik Ekuator",
+      formula: "U200 − U850 pada 5°S–5°N, 150°E–170°W (Pasifik Ekuator Barat–Tengah)",
+      icon: ArrowLeftRight,
+      badgeText: "Sirkulasi Walker Pasifik",
+      positiveState: {
+        tag: "Walker Kuat (> +8)",
+        title: "Saat U200 − U850 > +8.0 m/s (Angin Pasat Timuran & Sirkulasi Walker Mantap)",
+        badge: "Walker Kuat",
+        badgeColor:
+          "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 font-bold",
+        points: [
+          "Angin pasat timuran lapisan bawah (U850 negatif) berpasangan dengan aliran balik baratan di lapisan atas (U200 positif).",
+          "Mendorong akumulasi massa udara hangat dan konveksi di Benua Maritim Indonesia (sering selaras dengan kondisi netral-basah hingga La Niña).",
+        ],
+      },
+      negativeState: {
+        tag: "Walker Melemah (< -2)",
+        title: "Saat U200 − U850 < -2.0 m/s (Pelemahan / Pembalikan Sirkulasi Walker)",
+        badge: "Walker Melemah",
+        badgeColor:
+          "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 font-bold",
+        points: [
+          "Angin pasat di Pasifik Barat–Tengah melemah atau berbalik menjadi baratan (westerly wind burst).",
+          "Pusat konveksi bergeser ke timur menjauhi Indonesia (sering teramati pada episode El Niño atau fase supresi konveksi di Indonesia).",
         ],
       },
     },
@@ -275,13 +393,16 @@ export const MonsoonScientificGuide: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <CardTitle className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-slate-100 flex items-center gap-2.5">
-              <BookOpen className="h-5 w-5 text-teal-500" /> Panduan &amp; Penjelasan Ilmiah 7 Indeks Monsun + 2 BSISO
+              <BookOpen className="h-5 w-5 text-teal-500" /> Panduan &amp; Penjelasan Ilmiah 11 Indeks Monsun &amp; Sirkulasi Regional
             </CardTitle>
             <CardDescription className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-normal leading-relaxed">
-              Analisis komprehensif mekanisme sirkulasi atmosfer regional, formula koordinat, dan dampak fisis terhadap pola hujan Indonesia
+              Referensi formula koordinat multi-titik, mekanisme atmosfer regional, dan implikasinya terhadap dinamika curah hujan Indonesia
             </CardDescription>
           </div>
-          <Badge variant="outline" className="text-xs font-semibold text-teal-700 dark:text-teal-300 border-teal-300 dark:border-teal-800/80 bg-teal-50/50 dark:bg-teal-950/40 self-start sm:self-auto py-1 px-3 rounded-full">
+          <Badge
+            variant="outline"
+            className="text-xs font-semibold text-teal-700 dark:text-teal-300 border-teal-300 dark:border-teal-800/80 bg-teal-50/50 dark:bg-teal-950/40 self-start sm:self-auto py-1 px-3 rounded-full"
+          >
             <ArrowRightLeft className="h-3 w-3 mr-1.5 text-teal-500" /> Dual Polaritas (Fase Aktif vs Pasif)
           </Badge>
         </div>
@@ -311,9 +432,16 @@ export const MonsoonScientificGuide: React.FC = () => {
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mt-1 font-normal">
-                      <span>Rujukan: <strong className="font-semibold text-slate-700 dark:text-slate-300">{item.author}</strong></span>
+                      <span>
+                        Rujukan: <strong className="font-semibold text-slate-700 dark:text-slate-300">{item.author}</strong>
+                      </span>
                       <span className="text-slate-300 dark:text-slate-600">•</span>
-                      <span>Domain: <code className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">{item.formula}</code></span>
+                      <span>
+                        Formula:{" "}
+                        <code className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                          {item.formula}
+                        </code>
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -322,19 +450,21 @@ export const MonsoonScientificGuide: React.FC = () => {
                 </Badge>
               </div>
 
-              {/* Susunan Polaritas: Fase Positif vs Fase Negatif */}
+              {/* Susunan Polaritas */}
               <div className="space-y-3">
-                {/* 1. KONDISI POSITIF */}
                 <div className="p-4 rounded-xl border border-teal-200 dark:border-teal-900/60 bg-teal-50/40 dark:bg-teal-950/20 space-y-2.5">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-teal-950 dark:text-teal-100 flex items-center gap-2">
+                    <span className="text-xs font-bold text-teal-950 dark:text-teal-100 flex items-center gap-2 flex-wrap">
                       <span className="px-2 py-0.5 bg-emerald-600 text-white rounded text-[10px] font-bold tracking-wider uppercase shadow-xs">
-                        Fase Positif (+)
+                        {item.positiveState.tag}
                       </span>
                       <CheckCircle2 className="h-4 w-4 text-teal-600 dark:text-teal-400 shrink-0" />
                       <span>{item.positiveState.title}</span>
                     </span>
-                    <Badge variant="outline" className={`text-[10px] font-semibold self-start sm:self-auto shrink-0 px-2 py-0.5 rounded-full ${item.positiveState.badgeColor}`}>
+                    <Badge
+                      variant="outline"
+                      className={`text-[10px] font-semibold self-start sm:self-auto shrink-0 px-2 py-0.5 rounded-full ${item.positiveState.badgeColor}`}
+                    >
                       {item.positiveState.badge}
                     </Badge>
                   </div>
@@ -348,17 +478,19 @@ export const MonsoonScientificGuide: React.FC = () => {
                   </ul>
                 </div>
 
-                {/* 2. KONDISI NEGATIF / BERKEBALIKAN */}
                 <div className="p-4 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/40 dark:bg-amber-950/20 space-y-2.5">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-amber-950 dark:text-amber-100 flex items-center gap-2">
+                    <span className="text-xs font-bold text-amber-950 dark:text-amber-100 flex items-center gap-2 flex-wrap">
                       <span className="px-2 py-0.5 bg-amber-600 text-white rounded text-[10px] font-bold tracking-wider uppercase shadow-xs">
-                        Fase Negatif (-)
+                        {item.negativeState.tag}
                       </span>
                       <ArrowRightLeft className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
                       <span>{item.negativeState.title}</span>
                     </span>
-                    <Badge variant="outline" className={`text-[10px] font-semibold self-start sm:self-auto shrink-0 px-2 py-0.5 rounded-full ${item.negativeState.badgeColor}`}>
+                    <Badge
+                      variant="outline"
+                      className={`text-[10px] font-semibold self-start sm:self-auto shrink-0 px-2 py-0.5 rounded-full ${item.negativeState.badgeColor}`}
+                    >
                       {item.negativeState.badge}
                     </Badge>
                   </div>
