@@ -3,15 +3,27 @@
 
 import React, { useEffect, useState } from "react";
 import useSWR from "swr";
-import { Loader2, Wind, Sparkles, BookOpen, Layers } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import type { MonsoonIndicesResponse } from "@/app/api/monsoon-indices/route";
 import { MonsoonIndicesHeader } from "@/components/indeks-monsun/MonsoonIndicesHeader";
 import { MonsoonIndicesSummaryCards } from "@/components/indeks-monsun/MonsoonIndicesSummaryCards";
 import { MonsoonIndicesCharts } from "@/components/indeks-monsun/MonsoonIndicesCharts";
 import { ItczTrackerSection } from "@/components/indeks-monsun/ItczTrackerSection";
 import { MonsoonScientificGuide } from "@/components/indeks-monsun/MonsoonScientificGuide";
-import { Card, CardContent } from "@/components/ui/card";
 
-const fetcher = (url: string) => fetch(url).then((res) => res.json());
+type MonsoonApiResult = MonsoonIndicesResponse & {
+  error?: string;
+  details?: string;
+};
+
+const fetcher = async (url: string): Promise<MonsoonApiResult> => {
+  const res = await fetch(url);
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(json?.details || json?.error || `HTTP ${res.status}`);
+  }
+  return json as MonsoonApiResult;
+};
 
 export default function IndeksMonsunPage() {
   const [refreshKey, setRefreshKey] = useState<number>(0);
@@ -23,52 +35,61 @@ export default function IndeksMonsunPage() {
     };
     checkDarkMode();
     const observer = new MutationObserver(checkDarkMode);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
     return () => observer.disconnect();
   }, []);
 
-  const { data, isLoading, mutate } = useSWR(
+  const { data, error, isLoading, isValidating } = useSWR<MonsoonApiResult>(
     `/api/monsoon-indices${refreshKey ? `?_t=${refreshKey}` : ""}`,
     fetcher,
-    { revalidateOnFocus: false, dedupingInterval: 60000 }
+    {
+      revalidateOnFocus: false,
+      dedupingInterval: 60000,
+      keepPreviousData: true,
+    }
   );
 
   const handleRefresh = () => {
     setRefreshKey(Date.now());
-    mutate();
   };
+
+  const errorMessage = error?.message || data?.error;
 
   return (
     <div className="space-y-6 pb-12">
       {/* Unified Single Header Banner */}
       <MonsoonIndicesHeader
         onRefresh={handleRefresh}
-        isRefreshing={isLoading}
+        isRefreshing={isLoading || isValidating}
         lastUpdated={data?.lastUpdated}
+        referenceDate={data?.referenceDate}
       />
 
       {isLoading && !data ? (
         <div className="flex flex-col items-center justify-center min-h-[350px] gap-3 bg-white dark:bg-slate-900 rounded-2xl p-8 border dark:border-slate-800">
           <Loader2 className="h-8 w-8 animate-spin text-teal-500" />
           <p className="text-sm text-slate-500 font-medium animate-pulse">
-            Memuat data sirkulasi indeks monsun &amp; BSISO regional...
+            Memuat data 11 indeks monsun &amp; sirkulasi regional...
           </p>
         </div>
-      ) : data?.error ? (
+      ) : errorMessage ? (
         <div className="p-6 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 rounded-2xl border border-rose-200 dark:border-rose-900">
           <p className="font-bold text-sm">Gagal memuat data:</p>
-          <p className="text-xs mt-1">{data.error}</p>
+          <p className="text-xs mt-1">{errorMessage}</p>
         </div>
       ) : (
         <>
-          {/* 5 Summary Cards */}
+          {/* Ringkasan Operasional & 11 Kartu Indeks Monsun */}
           {data?.current && <MonsoonIndicesSummaryCards current={data.current} />}
 
-          {/* Visualizations & Charts */}
+          {/* Visualisasi Deret Waktu & Rantai Sirkulasi Monsun */}
           {data?.timeSeries && (
             <MonsoonIndicesCharts
               timeSeries={data.timeSeries}
-              currentBsiso={data.current.bsiso}
+              indonesiaSummary={data.current?.indonesiaSummary}
               isDarkMode={isDarkMode}
             />
           )}
@@ -76,7 +97,7 @@ export default function IndeksMonsunPage() {
           {/* ITCZ (Intertropical Convergence Zone) Tracker & Seasonal Migration Section */}
           <ItczTrackerSection isDarkMode={isDarkMode} />
 
-          {/* Contextual Scientific Guide & Dual-Polarity Point-by-Point Reference */}
+          {/* Panduan Ilmiah 11 Indeks Monsun */}
           <div className="pt-2">
             <MonsoonScientificGuide />
           </div>

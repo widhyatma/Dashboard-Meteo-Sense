@@ -1,315 +1,633 @@
 // app/api/monsoon-indices/route.ts
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 
 export const revalidate = 21600; // 6 hours cache
 
 export interface MonsoonDailyPoint {
   date: string;
-  ausmi: number; // m/s
-  wnpmi: number; // m/s
-  scsmi: number; // m/s
-  csi: number; // m/s (meridional V)
-  wyi: number; // m/s (zonal shear Webster-Yang)
-  sasmi: number; // m/s (meridional shear South Asian)
-  easmi: number; // m/s (East Asian Summer Monsoon)
-  bsiso1: number; // normalized index (30-60 days)
-  bsiso2: number; // normalized index (10-23 days)
+  ausmi: number; // m/s — Australian-Indonesian Monsoon Index (U850)
+  wnpmi: number; // m/s — Western North Pacific Monsoon Index (U850 shear)
+  scsmi: number; // m/s — South China Sea Monsoon Index (U850)
+  csi: number; // m/s — Cold Surge Index SCS (V925)
+  cens: number; // m/s — Cross-Equatorial Northerly Surge (V925)
+  wyi: number; // m/s — Webster-Yang Index (U850 - U200)
+  sasmi: number; // m/s — South Asian Summer Monsoon Index (V850 - V200)
+  easmi: number; // m/s — East Asian Summer Monsoon Index (U850 shear)
+  imi: number; // m/s — Indian Monsoon Index (U850 shear)
+  eawmi: number; // m/s — East Asian Winter Monsoon Index (U300 shear)
+  wci: number; // m/s — Walker Circulation Wind Shear Proxy (U200 - U850)
 }
 
-async function fetchJsonWithRetry(url: string, retries = 2, timeoutMs = 12000): Promise<any> {
+export interface MonsoonIndexMetric {
+  value: number;
+  unit: "m/s";
+  status: string;
+  description: string;
+  isActive?: boolean;
+}
+
+export interface IndonesiaMonsoonSummary {
+  monsoonRegime: "Muson Barat (Baratan)" | "Muson Timur (Timuran)" | "Transisi / Netral";
+  surgeStatus:
+  | "Seruakan Lintas Ekuator Aktif"
+  | "Seruakan Dingin SCS Aktif"
+  | "Waspada Seruakan"
+  | "Normal";
+  isSurgeActive: boolean;
+  isCensActive: boolean;
+  indonesiaImpact: string;
+  ausmi: number;
+  csi: number;
+  cens: number;
+  eawmi: number;
+}
+
+export interface MonsoonIndicesResponse {
+  lastUpdated: string;
+  referenceDate: string;
+  dataSource: string;
+  current: {
+    ausmi: MonsoonIndexMetric;
+    wnpmi: MonsoonIndexMetric;
+    scsmi: MonsoonIndexMetric;
+    csi: MonsoonIndexMetric & { isSurgeActive: boolean };
+    cens: MonsoonIndexMetric & { isCensActive: boolean };
+    wyi: MonsoonIndexMetric;
+    sasmi: MonsoonIndexMetric;
+    easmi: MonsoonIndexMetric;
+    imi: MonsoonIndexMetric;
+    eawmi: MonsoonIndexMetric;
+    wci: MonsoonIndexMetric;
+    indonesiaSummary: IndonesiaMonsoonSummary;
+  };
+  timeSeries: MonsoonDailyPoint[];
+}
+
+type Coord = readonly [lat: number, lon: number];
+
+interface OpenMeteoHourly {
+  time?: string[];
+  wind_speed_925hPa?: (number | null)[];
+  wind_direction_925hPa?: (number | null)[];
+  wind_speed_850hPa?: (number | null)[];
+  wind_direction_850hPa?: (number | null)[];
+  wind_speed_300hPa?: (number | null)[];
+  wind_direction_300hPa?: (number | null)[];
+  wind_speed_200hPa?: (number | null)[];
+  wind_direction_200hPa?: (number | null)[];
+}
+
+interface OpenMeteoLocationResponse {
+  latitude: number;
+  longitude: number;
+  hourly?: OpenMeteoHourly;
+}
+
+// --- Definisi Kotak Sampel Multi-Titik per Indeks ---
+
+const REGIONS_850 = {
+  // AUSMI: 5°S–15°S, 110°E–130°E (Kajikawa et al., 2010)
+  ausmi: [
+    [-7.5, 115.0],
+    [-7.5, 125.0],
+    [-12.5, 115.0],
+    [-12.5, 125.0],
+  ],
+  // WNPMI Selatan: 5°N–15°N, 100°E–130°E (Wang & Fan, 1999)
+  wnpmiTrop: [
+    [7.5, 105.0],
+    [7.5, 125.0],
+    [12.5, 105.0],
+    [12.5, 125.0],
+  ],
+  // WNPMI Utara: 20°N–30°N, 110°E–140°E (Wang & Fan, 1999)
+  wnpmiSub: [
+    [22.5, 115.0],
+    [22.5, 135.0],
+    [27.5, 115.0],
+    [27.5, 135.0],
+  ],
+  // SCSMI: 5°N–15°N, 110°E–120°E (Wang et al., 2004)
+  scsmi: [
+    [7.5, 112.5],
+    [7.5, 117.5],
+    [12.5, 112.5],
+    [12.5, 117.5],
+  ],
+  // EASMI Selatan: 10°N–20°N, 100°E–150°E (Zhang et al., 2003)
+  easmiSouth: [
+    [12.5, 115.0],
+    [12.5, 140.0],
+    [17.5, 115.0],
+    [17.5, 140.0],
+  ],
+  // EASMI Utara: 25°N–35°N, 100°E–150°E (Zhang et al., 2003)
+  easmiNorth: [
+    [27.5, 115.0],
+    [27.5, 140.0],
+    [32.5, 115.0],
+    [32.5, 140.0],
+  ],
+  // IMI Selatan: 5°N–15°N, 40°E–80°E (Wang & Fan, 1999)
+  imiSouth: [
+    [7.5, 50.0],
+    [7.5, 70.0],
+    [12.5, 50.0],
+    [12.5, 70.0],
+  ],
+  // IMI Utara: 20°N–30°N, 70°E–90°E (Wang & Fan, 1999)
+  imiNorth: [
+    [22.5, 75.0],
+    [22.5, 85.0],
+    [27.5, 75.0],
+    [27.5, 85.0],
+  ],
+} as const satisfies Record<string, readonly Coord[]>;
+
+const REGIONS_925 = {
+  // CSI (South China Sea Cold Surge): 10°N–15°N, 110°E–115°E (Chang et al., 2005)
+  csi: [
+    [10.0, 110.0],
+    [10.0, 115.0],
+    [15.0, 110.0],
+    [15.0, 115.0],
+  ],
+  // CENS (Cross-Equatorial Northerly Surge): 5°S–0°, 105°E–115°E (Hattori et al., 2011)
+  cens: [
+    [-1.0, 107.5],
+    [-1.0, 112.5],
+    [-4.0, 107.5],
+    [-4.0, 112.5],
+  ],
+} as const satisfies Record<string, readonly Coord[]>;
+
+const REGIONS_850_200 = {
+  // WYI (Webster-Yang): 0°–20°N, 40°E–110°E (Webster & Yang, 1992)
+  wyi: [
+    [5.0, 55.0],
+    [5.0, 75.0],
+    [5.0, 95.0],
+    [15.0, 55.0],
+    [15.0, 75.0],
+    [15.0, 95.0],
+  ],
+  // SASMI (Goswami et al., 1999): 10°N–30°N, 70°E–110°E
+  sasmi: [
+    [15.0, 80.0],
+    [15.0, 100.0],
+    [25.0, 80.0],
+    [25.0, 100.0],
+  ],
+  // WCI (Walker Circulation Wind Shear Proxy): 5°S–5°N, 150°E–170°W
+  wci: [
+    [-2.5, 160.0],
+    [-2.5, -175.0],
+    [2.5, 160.0],
+    [2.5, -175.0],
+  ],
+} as const satisfies Record<string, readonly Coord[]>;
+
+const REGIONS_300 = {
+  // EAWMI Selatan: 27.5°N–37.5°N, 110°E–170°E (Jhun & Lee, 2004)
+  eawmiSouth: [
+    [30.0, 125.0],
+    [30.0, 155.0],
+    [35.0, 125.0],
+    [35.0, 155.0],
+  ],
+  // EAWMI Utara: 50°N–60°N, 80°E–140°E (Jhun & Lee, 2004)
+  eawmiNorth: [
+    [52.5, 95.0],
+    [52.5, 125.0],
+    [57.5, 95.0],
+    [57.5, 125.0],
+  ],
+} as const satisfies Record<string, readonly Coord[]>;
+
+// --- Network & Math Helpers ---
+
+async function fetchJsonWithRetry<T>(
+  url: string,
+  retries = 2,
+  timeoutMs = 15000
+): Promise<T> {
   for (let attempt = 0; attempt <= retries; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
       const res = await fetch(url, {
         signal: controller.signal,
         next: { revalidate: 21600 },
-        headers: { "User-Agent": "MeteoSense-Dashboard/1.0" },
+        headers: { "User-Agent": "MeteoSense-Dashboard/2.0" },
       });
-      clearTimeout(timer);
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}: ${res.statusText}`);
       }
-      return await res.json();
+      return (await res.json()) as T;
     } catch (err) {
       if (attempt === retries) throw err;
       await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+    } finally {
+      clearTimeout(timer);
     }
   }
+  throw new Error("Gagal mengambil data Open-Meteo setelah percobaan ulang");
 }
 
-export async function GET(req: NextRequest) {
+async function fetchMultiPointBatch<T extends Record<string, readonly Coord[]>>(
+  regions: T,
+  hourlyVars: string
+): Promise<Record<keyof T, OpenMeteoHourly[]>> {
+  const keys = Object.keys(regions) as (keyof T)[];
+  const lats: number[] = [];
+  const lons: number[] = [];
+
+  for (const key of keys) {
+    for (const [lat, lon] of regions[key]) {
+      lats.push(lat);
+      lons.push(lon);
+    }
+  }
+
+  const url =
+    `https://api.open-meteo.com/v1/forecast` +
+    `?latitude=${lats.join(",")}` +
+    `&longitude=${lons.join(",")}` +
+    `&hourly=${hourlyVars}` +
+    `&models=gfs_seamless` +
+    `&wind_speed_unit=ms` +
+    `&past_days=30` +
+    `&forecast_days=16` +
+    `&timezone=Asia%2FJakarta`;
+
+  const raw = await fetchJsonWithRetry<OpenMeteoLocationResponse | OpenMeteoLocationResponse[]>(url);
+  const list = Array.isArray(raw) ? raw : [raw];
+
+  if (list.length !== lats.length) {
+    throw new Error(`Jumlah lokasi Open-Meteo tidak cocok (${list.length} vs ${lats.length})`);
+  }
+
+  const result = {} as Record<keyof T, OpenMeteoHourly[]>;
+  let cursor = 0;
+
+  for (const key of keys) {
+    const count = regions[key].length;
+    const slice = list.slice(cursor, cursor + count).map((item) => item?.hourly ?? {});
+    result[key] = slice;
+    cursor += count;
+  }
+
+  return result;
+}
+
+const DEG_TO_RAD = Math.PI / 180;
+
+const isValidNum = (v: number | null | undefined): v is number =>
+  typeof v === "number" && Number.isFinite(v);
+
+function toU(speed: number | null | undefined, dirDeg: number | null | undefined): number | null {
+  if (!isValidNum(speed) || !isValidNum(dirDeg)) return null;
+  return -speed * Math.sin(dirDeg * DEG_TO_RAD);
+}
+
+function toV(speed: number | null | undefined, dirDeg: number | null | undefined): number | null {
+  if (!isValidNum(speed) || !isValidNum(dirDeg)) return null;
+  return -speed * Math.cos(dirDeg * DEG_TO_RAD);
+}
+
+function meanOrNull(values: number[]): number | null {
+  if (values.length === 0) return null;
+  return values.reduce((acc, v) => acc + v, 0) / values.length;
+}
+
+function round2(value: number): number {
+  return Number(value.toFixed(2));
+}
+
+function spatialWindMean(
+  locations: OpenMeteoHourly[],
+  hourIdx: number,
+  speedKey: keyof OpenMeteoHourly,
+  dirKey: keyof OpenMeteoHourly,
+  component: "u" | "v"
+): number | null {
+  const vals: number[] = [];
+  for (const loc of locations) {
+    const spdArr = loc[speedKey] as (number | null)[] | undefined;
+    const dirArr = loc[dirKey] as (number | null)[] | undefined;
+    const val =
+      component === "u"
+        ? toU(spdArr?.[hourIdx], dirArr?.[hourIdx])
+        : toV(spdArr?.[hourIdx], dirArr?.[hourIdx]);
+    if (val !== null) vals.push(val);
+  }
+  return meanOrNull(vals);
+}
+
+function spatialVerticalShearMean(
+  locations: OpenMeteoHourly[],
+  hourIdx: number,
+  component: "u" | "v",
+  mode: "850-200" | "200-850"
+): number | null {
+  const vals: number[] = [];
+  for (const loc of locations) {
+    const c850 =
+      component === "u"
+        ? toU(loc.wind_speed_850hPa?.[hourIdx], loc.wind_direction_850hPa?.[hourIdx])
+        : toV(loc.wind_speed_850hPa?.[hourIdx], loc.wind_direction_850hPa?.[hourIdx]);
+    const c200 =
+      component === "u"
+        ? toU(loc.wind_speed_200hPa?.[hourIdx], loc.wind_direction_200hPa?.[hourIdx])
+        : toV(loc.wind_speed_200hPa?.[hourIdx], loc.wind_direction_200hPa?.[hourIdx]);
+
+    if (c850 !== null && c200 !== null) {
+      vals.push(mode === "850-200" ? c850 - c200 : c200 - c850);
+    }
+  }
+  return meanOrNull(vals);
+}
+
+// --- Route Handler ---
+
+export async function GET() {
   try {
-    const coords = {
-      ausmi: { lat: -10.0, lon: 120.0 },
-      wnpmiTrop: { lat: 10.0, lon: 115.0 },
-      wnpmiSub: { lat: 25.0, lon: 125.0 },
-      csi: { lat: 12.5, lon: 112.5 },
-      wyi: { lat: 10.0, lon: 75.0 },
-      sasmi: { lat: 20.0, lon: 85.0 },
-      easmi: { lat: 30.0, lon: 120.0 },
+    const [batch850, batch925, batch850_200, batch300] = await Promise.all([
+      fetchMultiPointBatch(REGIONS_850, "wind_speed_850hPa,wind_direction_850hPa"),
+      fetchMultiPointBatch(REGIONS_925, "wind_speed_925hPa,wind_direction_925hPa"),
+      fetchMultiPointBatch(
+        REGIONS_850_200,
+        "wind_speed_850hPa,wind_direction_850hPa,wind_speed_200hPa,wind_direction_200hPa"
+      ),
+      fetchMultiPointBatch(REGIONS_300, "wind_speed_300hPa,wind_direction_300hPa"),
+    ]);
+
+    const times = batch850.ausmi[0]?.time;
+    if (!times || times.length === 0) {
+      throw new Error("Deret waktu angin monsun Open-Meteo tidak tersedia");
+    }
+
+    type DailyBucket = {
+      ausmi: number[];
+      wnpmi: number[];
+      scsmi: number[];
+      csi: number[];
+      cens: number[];
+      wyi: number[];
+      sasmi: number[];
+      easmi: number[];
+      imi: number[];
+      eawmi: number[];
+      wci: number[];
     };
 
-    const urls = [
-      // 1. AUSMI: U850 in Southern Hemisphere
-      `https://api.open-meteo.com/v1/forecast?latitude=${coords.ausmi.lat}&longitude=${coords.ausmi.lon}&hourly=wind_speed_850hPa,wind_direction_850hPa&wind_speed_unit=ms&past_days=30&forecast_days=16&timezone=Asia%2FJakarta`,
-      // 2. WNPMI Tropics: U850
-      `https://api.open-meteo.com/v1/forecast?latitude=${coords.wnpmiTrop.lat}&longitude=${coords.wnpmiTrop.lon}&hourly=wind_speed_850hPa,wind_direction_850hPa&wind_speed_unit=ms&past_days=30&forecast_days=16&timezone=Asia%2FJakarta`,
-      // 3. WNPMI Subtropics: U850
-      `https://api.open-meteo.com/v1/forecast?latitude=${coords.wnpmiSub.lat}&longitude=${coords.wnpmiSub.lon}&hourly=wind_speed_850hPa,wind_direction_850hPa&wind_speed_unit=ms&past_days=30&forecast_days=16&timezone=Asia%2FJakarta`,
-      // 4. CSI: V925 in South China Sea (Chang et al. 2005 / BMKG standard)
-      `https://api.open-meteo.com/v1/forecast?latitude=${coords.csi.lat}&longitude=${coords.csi.lon}&hourly=wind_speed_925hPa,wind_direction_925hPa&wind_speed_unit=ms&past_days=30&forecast_days=16&timezone=Asia%2FJakarta`,
-      // 5. WYI: Webster-Yang vertical shear (U850 - U200)
-      `https://api.open-meteo.com/v1/forecast?latitude=${coords.wyi.lat}&longitude=${coords.wyi.lon}&hourly=wind_speed_850hPa,wind_direction_850hPa,wind_speed_200hPa,wind_direction_200hPa&wind_speed_unit=ms&past_days=30&forecast_days=16&timezone=Asia%2FJakarta`,
-      // 6. SASMI: South Asian vertical shear (V850 - V200, Goswami et al. 1999)
-      `https://api.open-meteo.com/v1/forecast?latitude=${coords.sasmi.lat}&longitude=${coords.sasmi.lon}&hourly=wind_speed_850hPa,wind_direction_850hPa,wind_speed_200hPa,wind_direction_200hPa&wind_speed_unit=ms&past_days=30&forecast_days=16&timezone=Asia%2FJakarta`,
-      // 7. EASMI: East Asian V850
-      `https://api.open-meteo.com/v1/forecast?latitude=${coords.easmi.lat}&longitude=${coords.easmi.lon}&hourly=wind_speed_850hPa,wind_direction_850hPa&wind_speed_unit=ms&past_days=30&forecast_days=16&timezone=Asia%2FJakarta`,
-    ];
+    const dailyBuckets = new Map<string, DailyBucket>();
 
-    const [
-      jsonAus,
-      jsonWnpTrop,
-      jsonWnpSub,
-      jsonCsi,
-      jsonWyi,
-      jsonSasmi,
-      jsonEasmi,
-    ] = await Promise.all(urls.map((u) => fetchJsonWithRetry(u)));
-
-    const hourlyAus = jsonAus?.hourly;
-    const hourlyWnpTrop = jsonWnpTrop?.hourly;
-    const hourlyWnpSub = jsonWnpSub?.hourly;
-    const hourlyCsi = jsonCsi?.hourly;
-    const hourlyWyi = jsonWyi?.hourly;
-    const hourlySasmi = jsonSasmi?.hourly;
-    const hourlyEasmi = jsonEasmi?.hourly;
-
-    if (!hourlyAus?.time || !hourlyWnpTrop?.time) {
-      throw new Error("Data deret waktu angin monsun Open-Meteo tidak tersedia");
-    }
-
-    const times = hourlyAus.time;
-    const totalHours = times.length;
-
-    // Agregasi Vektor Harian Sejati (True Daily Vector Mean) dari 24 jam observasi
-    const dailyBuckets = new Map<string, {
-      uAus: number[];
-      uWnpTrop: number[];
-      uWnpSub: number[];
-      vCsi: number[];
-      wyiShear: number[];
-      sasmiShear: number[];
-      vEasmi: number[];
-    }>();
-
-    for (let i = 0; i < totalHours; i++) {
+    for (let i = 0; i < times.length; i++) {
       const day = times[i].slice(0, 10);
-      if (!dailyBuckets.has(day)) {
-        dailyBuckets.set(day, {
-          uAus: [],
-          uWnpTrop: [],
-          uWnpSub: [],
-          vCsi: [],
-          wyiShear: [],
-          sasmiShear: [],
-          vEasmi: [],
-        });
-      }
-      const b = dailyBuckets.get(day)!;
-
-      // 1. AUSMI U850: -spd * sin(dir)
-      const spdAus = hourlyAus.wind_speed_850hPa?.[i];
-      if (spdAus != null && Number.isFinite(spdAus)) {
-        const dirAus = (hourlyAus.wind_direction_850hPa?.[i] || 0) * (Math.PI / 180);
-        b.uAus.push(-spdAus * Math.sin(dirAus));
+      let b = dailyBuckets.get(day);
+      if (!b) {
+        b = {
+          ausmi: [],
+          wnpmi: [],
+          scsmi: [],
+          csi: [],
+          cens: [],
+          wyi: [],
+          sasmi: [],
+          easmi: [],
+          imi: [],
+          eawmi: [],
+          wci: [],
+        };
+        dailyBuckets.set(day, b);
       }
 
-      // 2. WNPMI Trop U850 & Sub U850
-      const spdWnpTrop = hourlyWnpTrop.wind_speed_850hPa?.[i];
-      if (spdWnpTrop != null && Number.isFinite(spdWnpTrop)) {
-        const dirWnpTrop = (hourlyWnpTrop.wind_direction_850hPa?.[i] || 0) * (Math.PI / 180);
-        b.uWnpTrop.push(-spdWnpTrop * Math.sin(dirWnpTrop));
-      }
+      // 1. AUSMI: U850 (5°S–15°S, 110°E–130°E)
+      const uAus = spatialWindMean(batch850.ausmi, i, "wind_speed_850hPa", "wind_direction_850hPa", "u");
+      if (uAus !== null) b.ausmi.push(uAus);
 
-      const spdWnpSub = hourlyWnpSub.wind_speed_850hPa?.[i];
-      if (spdWnpSub != null && Number.isFinite(spdWnpSub)) {
-        const dirWnpSub = (hourlyWnpSub.wind_direction_850hPa?.[i] || 0) * (Math.PI / 180);
-        b.uWnpSub.push(-spdWnpSub * Math.sin(dirWnpSub));
-      }
+      // 2. WNPMI: U850(5–15°N, 100–130°E) - U850(20–30°N, 110–140°E)
+      const uWnpTrop = spatialWindMean(batch850.wnpmiTrop, i, "wind_speed_850hPa", "wind_direction_850hPa", "u");
+      const uWnpSub = spatialWindMean(batch850.wnpmiSub, i, "wind_speed_850hPa", "wind_direction_850hPa", "u");
+      if (uWnpTrop !== null && uWnpSub !== null) b.wnpmi.push(uWnpTrop - uWnpSub);
 
-      // 4. CSI V925: -spd * cos(dir) (Cold Surge Index BMKG & Chang et al. 2005)
-      const spdCsi = hourlyCsi.wind_speed_925hPa?.[i];
-      if (spdCsi != null && Number.isFinite(spdCsi)) {
-        const dirCsi = (hourlyCsi.wind_direction_925hPa?.[i] || 0) * (Math.PI / 180);
-        b.vCsi.push(-spdCsi * Math.cos(dirCsi));
-      }
+      // 3. SCSMI: U850 (5–15°N, 110–120°E)
+      const uScs = spatialWindMean(batch850.scsmi, i, "wind_speed_850hPa", "wind_direction_850hPa", "u");
+      if (uScs !== null) b.scsmi.push(uScs);
 
-      // 5. WYI: Webster-Yang vertical zonal shear U850 - U200 (Webster & Yang 1992)
-      const spdWyi850 = hourlyWyi.wind_speed_850hPa?.[i];
-      const spdWyi200 = hourlyWyi.wind_speed_200hPa?.[i];
-      if (spdWyi850 != null && spdWyi200 != null && Number.isFinite(spdWyi850) && Number.isFinite(spdWyi200)) {
-        const dirWyi850 = (hourlyWyi.wind_direction_850hPa?.[i] || 0) * (Math.PI / 180);
-        const uWyi850 = -spdWyi850 * Math.sin(dirWyi850);
-        const dirWyi200 = (hourlyWyi.wind_direction_200hPa?.[i] || 0) * (Math.PI / 180);
-        const uWyi200 = -spdWyi200 * Math.sin(dirWyi200);
-        b.wyiShear.push(uWyi850 - uWyi200);
-      }
+      // 4. CSI: V925 (10–15°N, 110–115°E)
+      const vCsi = spatialWindMean(batch925.csi, i, "wind_speed_925hPa", "wind_direction_925hPa", "v");
+      if (vCsi !== null) b.csi.push(vCsi);
 
-      // 6. SASMI: South Asian vertical meridional shear V850 - V200 (Goswami et al. 1999)
-      const spdSasmi850 = hourlySasmi.wind_speed_850hPa?.[i];
-      const spdSasmi200 = hourlySasmi.wind_speed_200hPa?.[i];
-      if (spdSasmi850 != null && spdSasmi200 != null && Number.isFinite(spdSasmi850) && Number.isFinite(spdSasmi200)) {
-        const dirSasmi850 = (hourlySasmi.wind_direction_850hPa?.[i] || 0) * (Math.PI / 180);
-        const vSasmi850 = -spdSasmi850 * Math.cos(dirSasmi850);
-        const dirSasmi200 = (hourlySasmi.wind_direction_200hPa?.[i] || 0) * (Math.PI / 180);
-        const vSasmi200 = -spdSasmi200 * Math.cos(dirSasmi200);
-        b.sasmiShear.push(vSasmi850 - vSasmi200);
-      }
+      // 5. CENS: V925 (5°S–0°, 105–115°E)
+      const vCens = spatialWindMean(batch925.cens, i, "wind_speed_925hPa", "wind_direction_925hPa", "v");
+      if (vCens !== null) b.cens.push(vCens);
 
-      // 7. EASMI: East Asian Summer Monsoon V850 (Zhang et al. 2003)
-      const spdEasmi = hourlyEasmi.wind_speed_850hPa?.[i];
-      if (spdEasmi != null && Number.isFinite(spdEasmi)) {
-        const dirEasmi = (hourlyEasmi.wind_direction_850hPa?.[i] || 0) * (Math.PI / 180);
-        b.vEasmi.push(-spdEasmi * Math.cos(dirEasmi));
-      }
+      // 6. WYI: U850 - U200 (0–20°N, 40–110°E)
+      const wyiVal = spatialVerticalShearMean(batch850_200.wyi, i, "u", "850-200");
+      if (wyiVal !== null) b.wyi.push(wyiVal);
+
+      // 7. SASMI: V850 - V200 (10–30°N, 70–110°E)
+      const sasmiVal = spatialVerticalShearMean(batch850_200.sasmi, i, "v", "850-200");
+      if (sasmiVal !== null) b.sasmi.push(sasmiVal);
+
+      // 8. EASMI: U850(10–20°N, 100–150°E) - U850(25–35°N, 100–150°E)
+      const uEasS = spatialWindMean(batch850.easmiSouth, i, "wind_speed_850hPa", "wind_direction_850hPa", "u");
+      const uEasN = spatialWindMean(batch850.easmiNorth, i, "wind_speed_850hPa", "wind_direction_850hPa", "u");
+      if (uEasS !== null && uEasN !== null) b.easmi.push(uEasS - uEasN);
+
+      // 9. IMI: U850(5–15°N, 40–80°E) - U850(20–30°N, 70–90°E)
+      const uImiS = spatialWindMean(batch850.imiSouth, i, "wind_speed_850hPa", "wind_direction_850hPa", "u");
+      const uImiN = spatialWindMean(batch850.imiNorth, i, "wind_speed_850hPa", "wind_direction_850hPa", "u");
+      if (uImiS !== null && uImiN !== null) b.imi.push(uImiS - uImiN);
+
+      // 10. EAWMI: U300(27.5–37.5°N, 110–170°E) - U300(50–60°N, 80–140°E)
+      const uEawS = spatialWindMean(batch300.eawmiSouth, i, "wind_speed_300hPa", "wind_direction_300hPa", "u");
+      const uEawN = spatialWindMean(batch300.eawmiNorth, i, "wind_speed_300hPa", "wind_direction_300hPa", "u");
+      if (uEawS !== null && uEawN !== null) b.eawmi.push(uEawS - uEawN);
+
+      // 11. WCI: U200 - U850 (5°S–5°N, 150°E–170°W) — positif = Walker kuat (basah di Indonesia)
+      const wciVal = spatialVerticalShearMean(batch850_200.wci, i, "u", "200-850");
+      if (wciVal !== null) b.wci.push(wciVal);
     }
 
-    const mean = (arr: number[]) => (arr.length > 0 ? arr.reduce((a, b) => a + b, 0) / arr.length : 0);
+    const dailyMean = (arr: number[]) => (arr.length > 0 ? round2(arr.reduce((a, c) => a + c, 0) / arr.length) : 0);
 
     const timePoints: MonsoonDailyPoint[] = [];
 
     for (const [date, b] of dailyBuckets.entries()) {
-      if (b.uAus.length < 12 || b.uWnpTrop.length < 12) continue; // Skip days without sufficient valid observations
-
-      const uAus = Number(mean(b.uAus).toFixed(2));
-      const uTrop = mean(b.uWnpTrop);
-      const uSub = mean(b.uWnpSub);
-      const wnpmi = Number((uTrop - uSub).toFixed(2));
-      const scsmi = Number(uTrop.toFixed(2));
-      const vCsi = Number(mean(b.vCsi).toFixed(2));
-      const wyi = Number(mean(b.wyiShear).toFixed(2));
-      const sasmi = Number(mean(b.sasmiShear).toFixed(2));
-      const easmi = Number(mean(b.vEasmi).toFixed(2));
-
-      // 8. BSISO1 (30-60 days mode) & 9. BSISO2 (10-23 days mode) - Normalized Circulation Projection
-      const b1 = Number((scsmi * 0.35 - uAus * 0.25).toFixed(2));
-      const b2 = Number((wnpmi * 0.25 - vCsi * 0.20).toFixed(2));
+      // Pastikan hari memiliki minimal 12 jam observasi/prakiraan valid pada indeks inti
+      if (b.ausmi.length < 12 || b.wnpmi.length < 12 || b.csi.length < 12 || b.cens.length < 12) {
+        continue;
+      }
 
       timePoints.push({
         date,
-        ausmi: uAus,
-        wnpmi,
-        scsmi,
-        csi: vCsi,
-        wyi,
-        sasmi,
-        easmi,
-        bsiso1: b1,
-        bsiso2: b2,
+        ausmi: dailyMean(b.ausmi),
+        wnpmi: dailyMean(b.wnpmi),
+        scsmi: dailyMean(b.scsmi),
+        csi: dailyMean(b.csi),
+        cens: dailyMean(b.cens),
+        wyi: dailyMean(b.wyi),
+        sasmi: dailyMean(b.sasmi),
+        easmi: dailyMean(b.easmi),
+        imi: dailyMean(b.imi),
+        eawmi: dailyMean(b.eawmi),
+        wci: dailyMean(b.wci),
       });
     }
 
-    const todayStr = new Date().toISOString().substring(0, 10);
-    const todayIndex = timePoints.findIndex((t) => t.date >= todayStr);
-    const currentIdx = todayIndex >= 0 ? todayIndex : Math.max(0, timePoints.length - 16);
-    const current = timePoints[currentIdx] || timePoints[timePoints.length - 1];
+    if (timePoints.length === 0) {
+      throw new Error("Tidak ada hari dengan data valid yang cukup untuk menghitung indeks monsun");
+    }
 
-    // Compute BSISO status (Boreal Summer Intraseasonal Oscillation)
-    const bsiso1 = current.bsiso1;
-    const bsiso2 = current.bsiso2;
-    const bsisoAmp = Number(Math.sqrt(bsiso1 * bsiso1 + bsiso2 * bsiso2).toFixed(2));
+    // Tanggal hari ini dalam WIB (Asia/Jakarta) — mencegah geser tanggal saat 00:00–06:59 WIB di server UTC
+    const now = new Date();
+    const todayWib = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(now);
+    const todayIndex = timePoints.findIndex((t) => t.date >= todayWib);
+    const current =
+      todayIndex >= 0 ? timePoints[todayIndex] : timePoints[timePoints.length - 1];
 
-    let bsisoPhase = 1;
-    const angleDeg = (Math.atan2(bsiso2, bsiso1) * 180) / Math.PI;
-    const normAngle = (angleDeg + 360) % 360;
-    bsisoPhase = Math.floor(normAngle / 45) + 1;
+    const isCsiActive = current.csi <= -8.0;
+    const isCensActive = current.cens <= -5.0;
 
-    const BSISO_PHASE_DESCRIPTIONS: Record<number, { name: string; region: string; impact: string }> = {
-      1: { name: "Fase 1 (Inisiasi)", region: "Samudra Hindia Ekuator", impact: "Konveksi aktif di barat Sumatra, cuaca basah di Aceh dan Nias." },
-      2: { name: "Fase 2 (Propagasi Barat)", region: "Laut Arab & Teluk Benggala", impact: "Pasokan uap air meningkat ke Sumatra bagian barat dan utara." },
-      3: { name: "Fase 3 (Laut Cina Selatan)", region: "Laut Cina Selatan & Selat Karimata", impact: "Peningkatan awan konvektif di Riau, Kepri, dan Kalimantan Barat." },
-      4: { name: "Fase 4 (Puncak Monsun)", region: "Laut Cina Selatan & Filipina", impact: "Palung monsun aktif kuat, hujan lebat di Kalimantan Utara & Sulawesi Utara." },
-      5: { name: "Fase 5 (Pasifik Barat)", region: "Filipina & Pasifik Barat Laut", impact: "Aktivitas bibit siklon tropis meningkat di utara ekuator." },
-      6: { name: "Fase 6 (Subtropis)", region: "Jepang & Pasifik Subtropis", impact: "Massa udara tertarik ke utara, cuaca kering di Indonesia selatan." },
-      7: { name: "Fase 7 (Melemah)", region: "Pasifik Tengah Barat", impact: "Konveksi menjauhi kepulauan Indonesia." },
-      8: { name: "Fase 8 (Disipasi)", region: "Pasifik Tengah", impact: "Fase supresi konveksi sebelum inisiasi siklus baru di Samudra Hindia." },
-    };
+    const monsoonRegime: IndonesiaMonsoonSummary["monsoonRegime"] =
+      current.ausmi > 2.0
+        ? "Muson Barat (Baratan)"
+        : current.ausmi < -2.0
+          ? "Muson Timur (Timuran)"
+          : "Transisi / Netral";
 
-    const currentBsisoDesc = BSISO_PHASE_DESCRIPTIONS[bsisoPhase] || BSISO_PHASE_DESCRIPTIONS[1];
+    let surgeStatus: IndonesiaMonsoonSummary["surgeStatus"] = "Normal";
+    let indonesiaImpact =
+      "Tidak terdeteksi seruakan dingin signifikan dari Asia; curah hujan lebih dipengaruhi dinamika monsun regional dan konveksi lokal.";
 
-    const result = {
-      lastUpdated: new Date().toLocaleDateString("id-ID", {
+    if (isCensActive) {
+      surgeStatus = "Seruakan Lintas Ekuator Aktif";
+      indonesiaImpact =
+        "Aliran utara 925 hPa menembus ekuator menuju Laut Jawa (CENS aktif). Meningkatkan potensi hujan lebat di Sumatra bagian selatan, Jawa bagian barat–tengah, dan Kalimantan bagian selatan.";
+    } else if (isCsiActive) {
+      surgeStatus = "Seruakan Dingin SCS Aktif";
+      indonesiaImpact =
+        "Seruakan dingin menguat di Laut Cina Selatan (CSI aktif). Pantau potensi perluasan massa udara ke Selat Karimata dan wilayah Indonesia bagian barat.";
+    } else if (current.csi <= -5.0 || current.cens <= -3.0) {
+      surgeStatus = "Waspada Seruakan";
+      indonesiaImpact =
+        "Aliran utara di Laut Cina Selatan/Selat Karimata mulai menguat. Potensi peningkatan pertumbuhan awan konvektif di Sumatra bagian timur dan Kalimantan Barat.";
+    }
+
+    const result: MonsoonIndicesResponse = {
+      lastUpdated: now.toLocaleDateString("id-ID", {
         day: "numeric",
         month: "long",
         year: "numeric",
+        timeZone: "Asia/Jakarta",
       }),
-      dataSource: "ECMWF / Open-Meteo Global Atmosphere Analysis & Seasonal Forecasts",
+      referenceDate: current.date,
+      dataSource: "NOAA GFS Seamless Pressure-Level Analysis & 16-Day Forecast (via Open-Meteo Multi-Point Spatial Mean)",
       current: {
         ausmi: {
           value: current.ausmi,
           unit: "m/s",
-          status: current.ausmi > 2.0 ? "Positif" : current.ausmi < -2.0 ? "Negatif" : "Netral",
-          description: "Mengukur intensitas angin baratan di Belahan Bumi Selatan (5°-15°S, 110°-130°E). Pemicu utama musim hujan Jawa, Bali, dan Nusa Tenggara.",
+          status: current.ausmi > 2.0 ? "Baratan Aktif" : current.ausmi < -2.0 ? "Timuran Aktif" : "Netral",
+          description:
+            "Rata-rata spasial U850 (5°–15°S, 110°–130°E; Kajikawa et al., 2010). Nilai positif menandakan dominasi Muson Barat (musim hujan Jawa–Nusa Tenggara), nilai negatif menandakan Muson Timur.",
         },
         wnpmi: {
           value: current.wnpmi,
           unit: "m/s",
           status: current.wnpmi > 2.0 ? "Positif" : current.wnpmi < -2.0 ? "Negatif" : "Netral",
-          description: "Mengukur kekuatan sirkulasi siklonik di Pasifik Barat Laut dan Filipina. Saat aktif, memperkuat musim kemarau di Indonesia selatan.",
+          description:
+            "Shear horizontal U850 Pasifik Barat Laut (Wang & Fan, 1999). Saat positif kuat pada musim panas BBU, tarikan massa udara memperkuat angin timuran di Indonesia selatan.",
         },
         scsmi: {
           value: current.scsmi,
           unit: "m/s",
-          status: current.scsmi > 2.0 ? "Positif" : current.scsmi < -2.0 ? "Negatif" : "Netral",
-          description: "Indeks angin zonal di Laut Cina Selatan (5°-15°N, 110°-120°E). Indikator utama Onset Musim Panas Asia Tenggara.",
+          status: current.scsmi > 2.0 ? "Baratan" : current.scsmi < -2.0 ? "Timuran" : "Netral",
+          description:
+            "Rata-rata spasial U850 di Laut Cina Selatan (5°–15°N, 110°–120°E; Wang et al., 2004). Indikator utama onset dan intensitas Monsun Musim Panas Asia Tenggara.",
         },
         csi: {
           value: current.csi,
           unit: "m/s",
-          status: current.csi <= -8.0 ? "Seruakan Aktif" : current.csi <= -5.0 ? "Waspada" : "Aliran Tenang",
-          isSurgeActive: current.csi <= -8.0,
-          description: "Komponen angin meridional V di Laut Cina Selatan (12.5°N). Nilai negatif tajam (< -8 m/s) menandakan seruakan dingin Siberia menembus Laut Jawa.",
+          status: isCsiActive ? "Seruakan Aktif" : current.csi <= -5.0 ? "Waspada" : "Tenang",
+          isSurgeActive: isCsiActive,
+          isActive: isCsiActive,
+          description:
+            "Rata-rata spasial V925 di Laut Cina Selatan (10°–15°N, 110°–115°E; Chang et al., 2005). Nilai negatif tajam (≤ -8 m/s) menandakan seruakan dingin Siberia aktif di Laut Cina Selatan.",
+        },
+        cens: {
+          value: current.cens,
+          unit: "m/s",
+          status: isCensActive ? "CENS Aktif" : current.cens <= -3.0 ? "Waspada" : "Tenang",
+          isCensActive,
+          isActive: isCensActive,
+          description:
+            "Rata-rata spasial V925 lintas ekuator (5°S–0°, 105°–115°E; Hattori et al., 2011). Nilai ≤ -5 m/s mengindikasikan seruakan utara berhasil menembus Laut Jawa dan memicu hujan intens di Jawa–Sumatra selatan.",
         },
         wyi: {
           value: current.wyi,
           unit: "m/s",
           status: current.wyi > 5.0 ? "Positif" : current.wyi < -2.0 ? "Negatif" : "Netral",
-          description: "Indeks Webster-Yang (0°-20°N, 40°-110°E) mengukur sirkulasi termal musiman skala luas antara Benua Asia dan Samudra Hindia tropis.",
+          description:
+            "Indeks Webster–Yang (U850 − U200 di 0°–20°N, 40°–110°E) yang mengukur kekuatan sirkulasi monsun Asia skala benua antara troposfer bawah dan atas.",
         },
         sasmi: {
           value: current.sasmi,
           unit: "m/s",
           status: current.sasmi > 2.0 ? "Positif" : current.sasmi < -2.0 ? "Negatif" : "Netral",
-          description: "Indeks Goswami et al. (1999) mengukur komponen meridional V di Teluk Benggala penentu suplai konveksi ke Sumatra utara & Selat Malaka.",
+          description:
+            "Indeks Monsun Asia Selatan (V850 − V200 di 10°–30°N, 70°–110°E; Goswami et al., 1999) yang mencerminkan sirkulasi meridional Hadley regional dan suplai konveksi Teluk Benggala.",
         },
         easmi: {
           value: current.easmi,
           unit: "m/s",
           status: current.easmi > 2.0 ? "Positif" : current.easmi < -2.0 ? "Negatif" : "Netral",
-          description: "Indeks Zhang et al. (2003) mengukur intensitas monsun musim panas Asia Timur dan dinamika front semi-stasioner Meiyu/Baiu.",
+          description:
+            "Shear horizontal U850 Monsun Musim Panas Asia Timur (10°–20°N minus 25°–35°N, 100°–150°E; Zhang et al., 2003) terkait dinamika palung monsun dan front Meiyu/Baiu.",
         },
-        bsiso1: {
-          value: bsiso1,
-          unit: "indeks",
-          status: bsiso1 >= 1.0 ? "Positif" : bsiso1 <= -1.0 ? "Negatif" : "Netral",
-          description: "Modus osilasi intraseasonal musim panas siklus 30–60 hari. Mengendalikan propagasi awan konvektif monsun ke arah utara dari Samudra Hindia melintasi Indonesia barat.",
+        imi: {
+          value: current.imi,
+          unit: "m/s",
+          status: current.imi > 2.0 ? "Positif" : current.imi < -2.0 ? "Negatif" : "Netral",
+          description:
+            "Indian Monsoon Index (U850 selatan minus utara; Wang & Fan, 1999). Pasangan resmi WNPMI untuk memantau kekuatan jet baratan Laut Arab dan monsun India.",
         },
-        bsiso2: {
-          value: bsiso2,
-          unit: "indeks",
-          status: bsiso2 >= 1.0 ? "Positif" : bsiso2 <= -1.0 ? "Negatif" : "Netral",
-          description: "Modus osilasi kuasi dua-mingguan siklus 10–23 hari. Bertindak sebagai pemicu (trigger) awal masuknya musim hujan (Onset) dan fluktuasi sub-musiman di Laut Cina Selatan.",
+        eawmi: {
+          value: current.eawmi,
+          unit: "m/s",
+          status:
+            current.eawmi > 25.0
+              ? "Monsun Dingin Kuat"
+              : current.eawmi > 10.0
+                ? "Aktif"
+                : "Lemah",
+          description:
+            "Shear horizontal U300 Asia Timur (27,5°–37,5°N minus 50°–60°N; Jhun & Lee, 2004). Mengukur intensitas jet subtropis pendorong Monsun Musim Dingin Asia Timur dan seruakan dingin (Nov–Mar).",
         },
-        bsiso: {
-          phase: bsisoPhase,
-          amplitude: bsisoAmp,
-          status: bsisoAmp >= 1.0 ? "Positif" : "Netral",
-          name: currentBsisoDesc.name,
-          activeRegion: currentBsisoDesc.region,
-          indonesiaImpact: currentBsisoDesc.impact,
-          bsiso1,
-          bsiso2,
+        wci: {
+          value: current.wci,
+          unit: "m/s",
+          status:
+            current.wci > 8.0
+              ? "Walker Kuat"
+              : current.wci < -2.0
+                ? "Walker Melemah"
+                : "Netral",
+          description:
+            "Proksi shear vertikal Sirkulasi Walker (U200 − U850 di 5°S–5°N, 150°E–170°W). Nilai positif kuat mencerminkan angin pasat timuran mantap (cenderung basah di Indonesia); nilai rendah/negatif menandakan pelemahan Walker.",
+        },
+        indonesiaSummary: {
+          monsoonRegime,
+          surgeStatus,
+          isSurgeActive: isCsiActive || isCensActive,
+          isCensActive,
+          indonesiaImpact,
+          ausmi: current.ausmi,
+          csi: current.csi,
+          cens: current.cens,
+          eawmi: current.eawmi,
         },
       },
       timeSeries: timePoints,
@@ -323,7 +641,10 @@ export async function GET(req: NextRequest) {
   } catch (error: any) {
     console.error("Error fetching Monsoon Indices:", error);
     return NextResponse.json(
-      { error: "Gagal memproses data Indeks Monsun & Sirkulasi Regional", details: error?.message },
+      {
+        error: "Gagal memproses data Indeks Monsun & Sirkulasi Regional",
+        details: error?.message,
+      },
       { status: 500 }
     );
   }
