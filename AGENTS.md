@@ -1,6 +1,6 @@
 <!-- BEGIN:nextjs-agent-rules -->
 
-# This is NOT the Next.js you know
+## This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
 
@@ -111,3 +111,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **Acuan Epoch UTC (`timestamps` -> WIB)**: `era5SqliteSource.ts` dan `climatology.ts` wajib menyertakan `hourly.timestamps` (UTC epoch ms) dan offset zona waktu eksplisit (`+07:00` atau `Z`) sesuai `utc_offset_seconds`.
 - **Agregasi Counter Hujan Kumulatif**: `aggregateSensorToHourly()` wajib memeriksa **median interval waktu (`dt <= 1800s`)** (bukan hanya `length > 1500`) dan menggunakan `computeCumulativeRainDeltaStep()` agar curah hujan tidak terkalikan 60x.
 - **Blokir Simpan Sintetis**: Jika fallback sintetis aktif di `/dashboard/kalibrasi`, UI wajib menampilkan banner peringatan dan memblokir penyimpanan draft/commit ke Firestore.
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

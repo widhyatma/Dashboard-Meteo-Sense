@@ -409,10 +409,10 @@ export function PwsSyncWorkspace() {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
             <h2 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100">
-              Sinkronisasi Stasiun PWS (Windy &amp; Weather Underground)
+              Sinkronisasi Klien Stasiun PWS
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Pengiriman data otomatis observasi AWS terkalibrasi ke jaringan Windy Stations v2.0 dan Weather Underground PWS.
+              Pengiriman data otomatis observasi AWS terkalibrasi ke jaringan PWS.
             </p>
           </div>
 

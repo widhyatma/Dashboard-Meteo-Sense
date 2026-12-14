@@ -12,7 +12,9 @@ import {
   setStoredActiveSensorId,
   resolveActiveSensorId,
 } from "@/lib/activeSensorStorage";
-import { computeClimateExtremes } from "@/lib/climatology/climateExtremes";
+import {
+  computeClimateExtremes
+} from "@/lib/climatology/climateExtremes";
 
 export interface DeviceOption {
   label: string;
@@ -246,7 +248,7 @@ export function useClimatologyWorkspace() {
     if (locationMode === "station" && currentDevice) {
       const coords =
         currentDevice.coordinates &&
-        (currentDevice.coordinates.lat !== 0 || currentDevice.coordinates.lng !== 0)
+          (currentDevice.coordinates.lat !== 0 || currentDevice.coordinates.lng !== 0)
           ? currentDevice.coordinates
           : { lat: -7.5361, lng: 110.2312 }; // Fallback: AWS Jerukagung
       return {
