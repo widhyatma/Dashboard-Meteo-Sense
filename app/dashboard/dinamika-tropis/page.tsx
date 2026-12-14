@@ -1,4 +1,4 @@
-// app/dashboard/tropical-dynamics/page.tsx
+// app/dashboard/dinamika-tropis/page.tsx
 "use client";
 
 import React, { useEffect, useState, useMemo } from "react";
