@@ -1,4 +1,4 @@
-// components/climate-drivers/SummaryCards.tsx
+﻿// components/climate-drivers/SummaryCards.tsx
 "use client";
 
 import React from "react";
@@ -68,7 +68,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ summary }) => {
 
         <CardFooter className="pt-2 border-t dark:border-slate-800/80">
           <Button asChild className="w-full justify-between bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs sm:text-sm shadow-sm group-hover:translate-x-0.5 transition-all">
-            <Link href="/dashboard/climate-drivers/enso">
+            <Link href="/dashboard/pengendali-iklim/enso">
               <span>Lihat Detail ENSO</span>
               <ArrowRight className="h-4 w-4 ml-1" />
             </Link>
@@ -195,7 +195,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ summary }) => {
 
         <CardFooter className="pt-2 border-t dark:border-slate-800/80">
           <Button asChild className="w-full justify-between bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs sm:text-sm shadow-sm group-hover:translate-x-0.5 transition-all">
-            <Link href="/dashboard/climate-drivers/iod">
+            <Link href="/dashboard/pengendali-iklim/iod">
               <span>Lihat Detail IOD</span>
               <ArrowRight className="h-4 w-4 ml-1" />
             </Link>

@@ -1,4 +1,4 @@
-// app/dashboard/air-quality/page.tsx
+﻿// app/dashboard/kualitas-udara/page.tsx
 "use client";
 
 import React, { useState, useEffect } from "react";

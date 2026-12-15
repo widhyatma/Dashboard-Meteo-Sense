@@ -5,7 +5,6 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Sun, X, PanelLeftClose, PanelLeftOpen } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import type { NavigationItem } from "@/lib/navigation"
 
@@ -107,31 +106,7 @@ export function Sidebar({
                   )} 
                 />
                 {!isCollapsed && (
-                  <>
-                    <span className="truncate flex-1">{item.name}</span>
-                    {item.badge && (
-                      <Badge
-                        variant="secondary"
-                        className={cn(
-                          "ml-1.5 text-[9px] px-1.5 py-0 h-4 shrink-0",
-                          isActive
-                            ? "bg-blue-500/80 text-white border-transparent"
-                            : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                        )}
-                      >
-                        {item.badge}
-                      </Badge>
-                    )}
-                  </>
-                )}
-                {isCollapsed && item.badge && (
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full",
-                      isActive ? "bg-white" : "bg-blue-500"
-                    )}
-                  />
+                  <span className="truncate flex-1">{item.name}</span>
                 )}
               </Link>
             )

@@ -1,7 +1,8 @@
 "use client"
 
+import { useState, useMemo } from "react"
 import Link from "next/link"
-import { usePathname } from "next/navigation" // Added for pathname detection
+import { usePathname, useRouter } from "next/navigation" // Added for pathname detection
 import { Button } from "@/components/ui/button"
 import { ThemeSwitch } from "@/components/theme-switch"
 import { Menu, Search, Settings, LogOut, User, PanelLeftClose, PanelLeftOpen } from "lucide-react"
@@ -36,7 +37,18 @@ export function Topbar({
   sidebarCollapsed = false,
   onToggleSidebarCollapse,
 }: TopbarProps) {
-  const pathname = usePathname() // Get current pathname
+  const pathname = usePathname()
+  const router = useRouter()
+  const [searchQuery, setSearchQuery] = useState("")
+  const [searchFocused, setSearchFocused] = useState(false)
+
+  const filteredNavigation = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return []
+    return navigation
+      .filter((item) => item.name.toLowerCase().includes(q) || item.href.toLowerCase().includes(q))
+      .slice(0, 8)
+  }, [navigation, searchQuery]) // Get current pathname
   
   // Find the current page name based on pathname
   const currentPage = navigation.find(item => item.href === pathname)?.name || "Dashboard"
@@ -99,9 +111,52 @@ export function Topbar({
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
             <input
               type="text"
-              placeholder="Search..."
-              className="h-9 rounded-full border border-gray-300 bg-white pl-10 pr-4 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => setTimeout(() => setSearchFocused(false), 150)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && filteredNavigation.length > 0) {
+                  router.push(filteredNavigation[0].href)
+                  setSearchQuery("")
+                  setSearchFocused(false)
+                }
+              }}
+              placeholder="Cari menu..."
+              className="h-9 w-56 lg:w-72 rounded-full border border-gray-300 bg-white pl-10 pr-4 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
             />
+            {searchFocused && searchQuery.trim().length > 0 && (
+              <div className="absolute left-0 right-0 top-11 z-50 rounded-xl border border-gray-200 bg-white shadow-lg dark:border-gray-700 dark:bg-gray-900 overflow-hidden">
+                {filteredNavigation.length === 0 ? (
+                  <div className="px-3 py-2.5 text-xs text-gray-500 dark:text-gray-400">
+                    Menu tidak ditemukan.
+                  </div>
+                ) : (
+                  <ul className="py-1 max-h-64 overflow-y-auto">
+                    {filteredNavigation.map((item) => {
+                      const Icon = item.icon
+                      return (
+                        <li key={item.href}>
+                          <button
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault()
+                              router.push(item.href)
+                              setSearchQuery("")
+                              setSearchFocused(false)
+                            }}
+                            className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-600 dark:text-gray-200 dark:hover:bg-gray-800 dark:hover:text-blue-400"
+                          >
+                            <Icon className="h-4 w-4 shrink-0 text-gray-400" />
+                            <span className="truncate font-medium">{item.name}</span>
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+              </div>
+            )}
           </div>
         </div>
         

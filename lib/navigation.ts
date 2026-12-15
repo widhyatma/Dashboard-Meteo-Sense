@@ -1,4 +1,4 @@
-import {
+﻿import {
   LayoutDashboard,
   Network,
   FileText,
@@ -44,10 +44,10 @@ export const dashboardNavigation: NavigationItem[] = [
   { name: "Agrometeorologi", href: "/dashboard/agromet", icon: Sprout, roles: ['Admin', 'User'] },
   { name: "Meteorologi", href: "/dashboard/meteorologi", icon: ChartNoAxesCombined, roles: ['Admin'] },
   { name: "Klimatologis", href: "/dashboard/klimatologi", icon: TrendingUp, roles: ['Admin', 'User'] },
-  { name: "Indeks Iklim Global", href: "/dashboard/climate-drivers", icon: Globe, roles: ['Admin', 'User'] },
+  { name: "Indeks Iklim Global", href: "/dashboard/pengendali-iklim", icon: Globe, roles: ['Admin', 'User'] },
   { name: "Indeks Monsun", href: "/dashboard/indeks-monsun", icon: Compass, badge: "Regional", roles: ['Admin', 'User'] },
   { name: "Dinamika Tropis", href: "/dashboard/tropical-dynamics", icon: Trees, roles: ['Admin', 'User'] },
-  { name: "Kualitas Udara", href: "/dashboard/air-quality", icon: Park, badge: "CAMS", roles: ['Admin', 'User'] },
+  { name: "Kualitas Udara", href: "/dashboard/kualitas-udara", icon: Park, badge: "CAMS", roles: ['Admin', 'User'] },
   { name: "Kalibrasi & Validasi", href: "/dashboard/kalibrasi", icon: SlidersHorizontal, roles: ['Admin'] },
   { name: "Basis Data", href: "/dashboard/data", icon: Database, roles: ['Admin'] },
   { name: "Koreksi Data", href: "/dashboard/koreksi-data", icon: Wrench, badge: "QC", roles: ['Admin'] },
@@ -55,5 +55,5 @@ export const dashboardNavigation: NavigationItem[] = [
   { name: "PWS Klien", href: "/dashboard/pws", icon: UploadCloud, badge: "PWS", roles: ['Admin'] },
   { name: "Prakirawan Cuaca", href: "/dashboard/prakirawan", icon: CloudRain, roles: ['Admin'] },
   { name: "Profil", href: "/dashboard/profil", icon: User, roles: ['Admin', 'User'] },
-  { name: "Manajemen", href: "/dashboard/manager", icon: UsersRound, roles: ['Admin'] },
+  { name: "Manajemen", href: "/dashboard/pengelola", icon: UsersRound, roles: ['Admin'] },
 ]

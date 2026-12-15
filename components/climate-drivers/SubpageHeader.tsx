@@ -1,4 +1,4 @@
-// components/climate-drivers/SubpageHeader.tsx
+﻿// components/climate-drivers/SubpageHeader.tsx
 "use client";
 
 import React from "react";
@@ -34,10 +34,10 @@ export const SubpageHeader: React.FC<SubpageHeaderProps> = ({
   const pathname = usePathname();
 
   const tabs = [
-    { id: "overview", label: "Ringkasan Dinamika", href: "/dashboard/climate-drivers", icon: Layers },
-    { id: "enso", label: "ENSO (El Niño / La Niña)", href: "/dashboard/climate-drivers/enso", icon: Waves },
+    { id: "overview", label: "Ringkasan Dinamika", href: "/dashboard/pengendali-iklim", icon: Layers },
+    { id: "enso", label: "ENSO (El Niño / La Niña)", href: "/dashboard/pengendali-iklim/enso", icon: Waves },
     { id: "mjo", label: "MJO & Dinamika Tropis", href: "/dashboard/tropical-dynamics", icon: CloudRain },
-    { id: "iod", label: "IOD (Indian Ocean Dipole)", href: "/dashboard/climate-drivers/iod", icon: Compass },
+    { id: "iod", label: "IOD (Indian Ocean Dipole)", href: "/dashboard/pengendali-iklim/iod", icon: Compass },
   ];
 
   return (
@@ -46,9 +46,9 @@ export const SubpageHeader: React.FC<SubpageHeaderProps> = ({
       icon={HeaderIcon}
       title={
         <span className="flex items-center gap-2">
-          {pathname !== "/dashboard/climate-drivers" && (
+          {pathname !== "/dashboard/pengendali-iklim" && (
             <Button variant="ghost" size="icon" asChild className="h-7 w-7 text-white hover:bg-white/10 shrink-0">
-              <Link href="/dashboard/climate-drivers" title="Kembali ke Indeks Iklim Global">
+              <Link href="/dashboard/pengendali-iklim" title="Kembali ke Indeks Iklim Global">
                 <ArrowLeft className="h-4 w-4" />
               </Link>
             </Button>
