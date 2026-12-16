@@ -379,9 +379,11 @@ export const DailyAnalysis: React.FC<DailyAnalysisProps> = ({
 
     const flatVals = currentHeatmapData.z
       .flat()
-      .filter((v): v is number => v !== null && Number.isFinite(v));
-    const zmin = flatVals.length > 0 ? Math.floor(Math.min(...flatVals)) : 0;
-    const zmax = flatVals.length > 0 ? Math.ceil(Math.max(...flatVals)) : 100;
+      .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+    const rawMin = flatVals.length > 0 ? Math.floor(Math.min(...flatVals)) : 0;
+    const rawMax = flatVals.length > 0 ? Math.ceil(Math.max(...flatVals)) : 100;
+    const zmin = rawMin;
+    const zmax = rawMax > rawMin ? rawMax : rawMin + 1;
 
     const colorPalettes = {
       temperature: [
@@ -409,10 +411,14 @@ export const DailyAnalysis: React.FC<DailyAnalysisProps> = ({
       backgroundColor: "transparent",
       animation: false,
       grid: {
-        top: 30,
-        right: 80,
-        bottom: 50,
-        left: 65,
+        show: true,
+        backgroundColor: isDarkMode ? "rgba(2, 6, 23, 0.55)" : "#f1f5f9",
+        borderColor: isDarkMode ? "#334155" : "#cbd5e1",
+        borderWidth: 1,
+        top: 24,
+        right: 108,
+        bottom: 52,
+        left: 72,
         containLabel: false,
       },
       tooltip: {
@@ -452,25 +458,47 @@ export const DailyAnalysis: React.FC<DailyAnalysisProps> = ({
         type: "category",
         data: currentHeatmapData.minutes,
         axisLine: { lineStyle: { color: isDarkMode ? "#334155" : "#cbd5e1" } },
+        axisTick: { alignWithLabel: true },
         axisLabel: {
           color: textColor,
           fontSize: 10,
           interval: 4,
           formatter: (val: string) => `${val}'`,
         },
+        splitLine: {
+          show: true,
+          interval: 4,
+          lineStyle: {
+            color: isDarkMode ? "rgba(51, 65, 85, 0.35)" : "rgba(203, 213, 225, 0.45)",
+            width: 0.5,
+          },
+        },
         name: "Menit",
         nameLocation: "middle",
-        nameGap: 28,
+        nameGap: 30,
         nameTextStyle: { color: textColor, fontSize: 11, fontWeight: 600 },
       },
       yAxis: {
         type: "category",
+        inverse: true,
         data: currentHeatmapData.hours.map((h) => `${h}:00`),
         axisLine: { lineStyle: { color: isDarkMode ? "#334155" : "#cbd5e1" } },
-        axisLabel: { color: textColor, fontSize: 10 },
+        axisTick: { alignWithLabel: true },
+        axisLabel: {
+          color: textColor,
+          fontSize: 10,
+          interval: 0,
+        },
+        splitLine: {
+          show: true,
+          lineStyle: {
+            color: isDarkMode ? "rgba(51, 65, 85, 0.35)" : "rgba(203, 213, 225, 0.45)",
+            width: 0.5,
+          },
+        },
         name: `Jam (${timezone})`,
         nameLocation: "middle",
-        nameGap: 45,
+        nameGap: 48,
         nameTextStyle: { color: textColor, fontSize: 11, fontWeight: 600 },
       },
       visualMap: {
@@ -478,8 +506,10 @@ export const DailyAnalysis: React.FC<DailyAnalysisProps> = ({
         max: zmax,
         calculable: true,
         orient: "vertical",
-        right: 10,
+        right: 12,
         top: "middle",
+        itemWidth: 16,
+        itemHeight: 180,
         inRange: {
           color: colorPalettes[activeParam],
         },
@@ -506,7 +536,7 @@ export const DailyAnalysis: React.FC<DailyAnalysisProps> = ({
         },
       ],
     };
-  }, [currentHeatmapData, activeParam, isDarkMode, textColor]);
+  }, [currentHeatmapData, activeParam, isDarkMode, textColor, timezone]);
 
   return (
     <div className="space-y-6">
@@ -731,7 +761,7 @@ export const DailyAnalysis: React.FC<DailyAnalysisProps> = ({
               {dailyHeatmapOption && (
                 <ReactECharts
                   option={dailyHeatmapOption}
-                  style={{ width: "100%", height: "460px" }}
+                  style={{ width: "100%", height: "480px" }}
                   notMerge={true}
                   lazyUpdate={true}
                 />

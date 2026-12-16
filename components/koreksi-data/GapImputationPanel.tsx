@@ -10,6 +10,8 @@ import {
   Activity,
   RefreshCw,
   Check,
+  AlertTriangle,
+  RotateCcw,
 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -26,7 +28,14 @@ import {
   ImputationSummary,
   getWibTimeComponents,
 } from "@/lib/meteorologicalImputationEngine";
-import { WeatherVarMeta, NumericInputField } from "./types";
+import {
+  WeatherVarMeta,
+  LoadedDataContext,
+  NumericInputField,
+  formatWibShortDateTime,
+} from "./types";
+import { ImputationQcResult } from "./imputationQc";
+import { ImputationGapHeatmap } from "./ImputationGapHeatmap";
 
 const ReactECharts = dynamic(() => import("echarts-for-react"), {
   ssr: false,
@@ -61,6 +70,13 @@ export interface GapImputationPanelProps {
   selectedVar: WeatherVarMeta;
   effectiveEndMs?: number;
   isClampedToLastData?: boolean;
+  rawRecords: SensorDate[];
+  loadedContext: LoadedDataContext | null;
+  isDarkMode: boolean;
+  imputationQc: ImputationQcResult;
+  chartFocusWindow?: { startIdx: number; endIdx: number; centerTs: number } | null;
+  onFocusTimestamp?: (tsMs: number) => void;
+  onResetChartFocus?: () => void;
 }
 
 export function GapImputationPanel({
@@ -91,6 +107,13 @@ export function GapImputationPanel({
   selectedVar,
   effectiveEndMs,
   isClampedToLastData,
+  rawRecords,
+  loadedContext,
+  isDarkMode,
+  imputationQc,
+  chartFocusWindow,
+  onFocusTimestamp,
+  onResetChartFocus,
 }: GapImputationPanelProps) {
   return (
     <div className="space-y-6">
@@ -392,15 +415,38 @@ export function GapImputationPanel({
               Pratinjau Grid 1-Menit
             </CardTitle>
             <CardDescription className="text-xs">
-              Hijau: Observasi | Ungu: Imputasi | Area: Celah
+              Biru Muda: Observasi | Biru: Imputasi Wajar | Segitiga Magenta: Suspect QC
             </CardDescription>
           </div>
-          <Badge
-            variant="outline"
-            className="border-purple-500/40 text-purple-600 dark:text-purple-400 text-xs"
-          >
-            {imputationResult.grid.length} Menit Kontinu
-          </Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            {chartFocusWindow && onResetChartFocus && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={onResetChartFocus}
+                className="h-7 text-xs gap-1 border-sky-400 text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/40"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Reset Zoom ({formatWibShortDateTime(chartFocusWindow.centerTs)} ±30m)
+              </Button>
+            )}
+            {imputationQc.summary.suspectCount > 0 && (
+              <Badge
+                variant="outline"
+                className="border-fuchsia-500/60 text-fuchsia-700 dark:text-fuchsia-300 bg-fuchsia-50 dark:bg-fuchsia-950/40 text-xs flex items-center gap-1"
+              >
+                <AlertTriangle className="h-3 w-3" />
+                {imputationQc.summary.suspectCount} Suspect QC
+              </Badge>
+            )}
+            <Badge
+              variant="outline"
+              className="border-purple-500/40 text-purple-600 dark:text-purple-400 text-xs"
+            >
+              {imputationResult.grid.length} Menit Kontinu
+            </Badge>
+          </div>
         </CardHeader>
         <CardContent className="p-4">
           {imputationResult.grid.length === 0 ? (
@@ -456,6 +502,19 @@ export function GapImputationPanel({
           </Button>
         </CardFooter>
       </Card>
+
+      {/* 3B. Companion Daily Completeness & Imputation QC Heatmap */}
+      {imputationResult.grid.length > 0 && (
+        <ImputationGapHeatmap
+          grid={imputationResult.grid}
+          rawRecords={rawRecords}
+          qcByTimestamp={imputationQc.byTimestamp}
+          selectedVar={selectedVar}
+          loadedContext={loadedContext}
+          isDarkMode={isDarkMode}
+          onFocusTimestamp={onFocusTimestamp}
+        />
+      )}
 
       {/* 4. Table of Gap Segments */}
       <Card className="border shadow-sm">

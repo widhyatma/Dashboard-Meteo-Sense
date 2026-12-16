@@ -473,6 +473,13 @@ export default function KoreksiDataPage() {
               selectedVar={selectedVar}
               effectiveEndMs={imputation.effectiveEndMs}
               isClampedToLastData={imputation.isClampedToLastData}
+              rawRecords={data.rawRecords}
+              loadedContext={data.loadedContext}
+              isDarkMode={isDarkMode}
+              imputationQc={imputation.imputationQc}
+              chartFocusWindow={imputation.chartFocusWindow}
+              onFocusTimestamp={imputation.focusChartAroundTimestamp}
+              onResetChartFocus={imputation.resetChartFocus}
             />
           )}
         </TabsContent>

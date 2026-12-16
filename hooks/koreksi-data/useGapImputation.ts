@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback, useEffect } from "react";
 import { format } from "date-fns";
 import { SensorDate, batchWriteGapImputedNodes, logSensorCorrection } from "@/lib/FetchingSensorData";
 import {
@@ -8,6 +8,10 @@ import {
   formatWibYmd,
   getTodayWibDateStr,
 } from "@/components/koreksi-data/types";
+import {
+  evaluateImputationGridQc,
+  ImputationQcResult,
+} from "@/components/koreksi-data/imputationQc";
 import {
   runUniversalGapImputation,
   buildCompleteGapNodePayloads,
@@ -58,6 +62,15 @@ export function useGapImputation({
   const [isApplyingImputation, setIsApplyingImputation] = useState<boolean>(false);
   const [showImputationConfirmModal, setShowImputationConfirmModal] = useState<boolean>(false);
   const [imputationAuditNotes, setImputationAuditNotes] = useState<string>("");
+  const [chartFocusWindow, setChartFocusWindow] = useState<{
+    startIdx: number;
+    endIdx: number;
+    centerTs: number;
+  } | null>(null);
+
+  useEffect(() => {
+    setChartFocusWindow(null);
+  }, [loadedContext?.startMs, loadedContext?.endMs, sensorId, selectedVar.key]);
 
   const invalidateServerSensorCache = useCallback(async (sid: string) => {
     try {
@@ -152,6 +165,41 @@ export function useGapImputation({
     selfHistoryRecords,
   ]);
 
+  // Automated 4-Check Imputation QC Evaluation
+  const imputationQc = useMemo<ImputationQcResult>(() => {
+    return evaluateImputationGridQc(
+      imputationResult.grid,
+      imputationResult.summary.segments,
+      selectedVar.key,
+      rawRecords
+    );
+  }, [imputationResult.grid, imputationResult.summary.segments, selectedVar.key, rawRecords]);
+
+  // Focus Line Chart zoom to ±30 minutes around a clicked heatmap cell
+  const focusChartAroundTimestamp = useCallback(
+    (targetTsMs: number) => {
+      const g = imputationResult.grid;
+      if (g.length === 0) return;
+      let bestIdx = 0;
+      let bestDiff = Infinity;
+      for (let i = 0; i < g.length; i++) {
+        const diff = Math.abs(g[i].timestamp - targetTsMs);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          bestIdx = i;
+        }
+      }
+      const startIdx = Math.max(0, bestIdx - 30);
+      const endIdx = Math.min(g.length - 1, bestIdx + 30);
+      setChartFocusWindow({ startIdx, endIdx, centerTs: g[bestIdx].timestamp });
+    },
+    [imputationResult.grid]
+  );
+
+  const resetChartFocus = useCallback(() => {
+    setChartFocusWindow(null);
+  }, []);
+
   // ECharts Option for Gap Imputation Preview
   const gapChartOptions = useMemo(() => {
     if (imputationResult.grid.length === 0) return {};
@@ -162,6 +210,16 @@ export function useGapImputation({
     );
     const rawData = imputationResult.grid.map((r: ImputedGridPoint) => (r.isOriginal ? r.rawVal : null));
     const imputedData = imputationResult.grid.map((r: ImputedGridPoint) => r.imputedVal);
+    const imputedValidData = imputationResult.grid.map((r: ImputedGridPoint) => {
+      if (!r.isImputed) return null;
+      const qc = imputationQc.byTimestamp.get(Math.round(r.timestamp / 60000) * 60000);
+      return qc?.qcStatus === "suspect" ? null : r.imputedVal;
+    });
+    const imputedSuspectData = imputationResult.grid.map((r: ImputedGridPoint) => {
+      if (!r.isImputed) return null;
+      const qc = imputationQc.byTimestamp.get(Math.round(r.timestamp / 60000) * 60000);
+      return qc?.qcStatus === "suspect" ? r.imputedVal : null;
+    });
 
     const allVals = imputationResult.grid
       .map((r: ImputedGridPoint) => r.imputedVal)
@@ -194,11 +252,16 @@ export function useGapImputation({
       },
     ]);
 
+    const zoomProps = chartFocusWindow
+      ? { startValue: chartFocusWindow.startIdx, endValue: chartFocusWindow.endIdx }
+      : {};
+
     return {
       tooltip: {
         trigger: "axis",
+        confine: true,
         axisPointer: { type: "cross", crossStyle: { color: isDarkMode ? "#64748B" : "#94A3B8" } },
-        backgroundColor: isDarkMode ? "rgba(15, 23, 42, 0.95)" : "rgba(255, 255, 255, 0.95)",
+        backgroundColor: isDarkMode ? "rgba(15, 23, 42, 0.95)" : "rgba(255, 255, 255, 0.97)",
         borderColor: isDarkMode ? "#334155" : "#E2E8F0",
         textStyle: { color: isDarkMode ? "#F8FAFC" : "#0F172A", fontSize: 12 },
         formatter: (params: any) => {
@@ -208,24 +271,60 @@ export function useGapImputation({
           const pt = imputationResult.grid[idx];
           if (!pt) return "";
 
-          let html = `<div class="p-1 font-sans"><div class="font-bold text-xs mb-1.5">${formatWibShortDateTime(pt.timestamp)} WIB</div>`;
+          let html = `<div style="padding:2px; font-family:Inter,sans-serif; max-width:300px; white-space:normal;"><div style="font-weight:700; font-size:12px; margin-bottom:4px;">${formatWibShortDateTime(pt.timestamp)} WIB</div>`;
           if (pt.isOriginal) {
-            html += `<div class="text-[11px] flex justify-between gap-4"><span style="color:#0EA5E9">Observasi Asli:</span> <strong>${pt.rawVal?.toFixed(selectedVar.decimals)} ${selectedVar.unit}</strong></div>`;
+            html += `<div style="font-size:11px; display:flex; justify-content:space-between; gap:14px;"><span style="color:#0EA5E9">Observasi Asli:</span> <strong>${pt.rawVal?.toFixed(selectedVar.decimals)} ${selectedVar.unit}</strong></div>`;
           } else {
-            html += `<div class="text-[11px] flex justify-between gap-4"><span style="color:#10B981">Hasil Imputasi:</span> <strong>${pt.imputedVal.toFixed(selectedVar.decimals)} ${selectedVar.unit}</strong></div>`;
-            html += `<div class="text-[10px] text-slate-400 mt-1 flex justify-between gap-4"><span>Metode Rekonstruksi:</span> <span class="font-mono">${pt.imputationPhase || "Hibrida"}</span></div>`;
+            const qc = imputationQc.byTimestamp.get(Math.round(pt.timestamp / 60000) * 60000);
+            const isSuspect = qc?.qcStatus === "suspect";
+            const statusColor = isSuspect ? "#d946ef" : "#3b82f6";
+            const statusLabel = isSuspect ? "Imputasi Suspect (Outlier)" : "Imputasi Wajar (Lolos QC)";
+
+            html += `<div style="font-size:11px; display:flex; justify-content:space-between; gap:14px;"><span style="color:${statusColor}; font-weight:600;">${statusLabel}:</span> <strong>${pt.imputedVal.toFixed(selectedVar.decimals)} ${selectedVar.unit}</strong></div>`;
+            html += `<div style="font-size:10px; color:#94a3b8; margin-top:2px; display:flex; justify-content:space-between; gap:14px;"><span>Metode Rekonstruksi:</span> <span style="font-family:monospace;">${pt.imputationPhase || "Hibrida"}</span></div>`;
+
+            if (isSuspect && qc && qc.qcReasons.length > 0) {
+              html += `<div style="margin-top:6px; padding-top:5px; border-top:1px solid ${isDarkMode ? "#334155" : "#e2e8f0"};">`;
+              html += `<div style="font-size:10px; font-weight:700; color:#d946ef; margin-bottom:2px;">Alasan Suspect QC:</div>`;
+              html += `<ul style="margin:0; padding-left:14px; font-size:10px; color:${isDarkMode ? "#f5d0fe" : "#86198f"}; line-height:1.35;">`;
+              html += qc.qcReasons.map((r) => `<li>${r}</li>`).join("");
+              html += `</ul></div>`;
+            }
           }
           html += `</div>`;
           return html;
         },
       },
       legend: {
-        data: ["Observasi Asli (Ada)", "Kurva Hasil Imputasi"],
+        type: "scroll",
+        data: [
+          "Observasi Asli (Ada)",
+          "Kurva Hasil Imputasi",
+          "Imputasi Wajar (Lolos QC)",
+          "Imputasi Suspect (Outlier)",
+        ],
         textStyle: { color: isDarkMode ? "#94A3B8" : "#475569", fontSize: 11 },
         top: 0,
         right: 10,
       },
-      grid: { left: 45, right: 20, top: 35, bottom: 30, containLabel: true },
+      grid: { left: 45, right: 20, top: 42, bottom: 52, containLabel: true },
+      dataZoom: [
+        {
+          type: "inside",
+          xAxisIndex: 0,
+          ...zoomProps,
+        },
+        {
+          type: "slider",
+          xAxisIndex: 0,
+          height: 18,
+          bottom: 6,
+          borderColor: isDarkMode ? "#334155" : "#cbd5e1",
+          fillerColor: isDarkMode ? "rgba(99, 102, 241, 0.25)" : "rgba(99, 102, 241, 0.16)",
+          textStyle: { color: isDarkMode ? "#94a3b8" : "#64748b", fontSize: 10 },
+          ...zoomProps,
+        },
+      ],
       xAxis: {
         type: "category",
         boundaryGap: false,
@@ -260,9 +359,31 @@ export function useGapImputation({
           areaStyle: { color: "rgba(16, 185, 129, 0.08)" },
           markArea: { silent: true, data: gapMarkAreas },
         },
+        {
+          name: "Imputasi Wajar (Lolos QC)",
+          type: "scatter",
+          data: imputedValidData,
+          symbol: "circle",
+          symbolSize: 5,
+          itemStyle: { color: "#3B82F6" },
+          z: 5,
+        },
+        {
+          name: "Imputasi Suspect (Outlier)",
+          type: "scatter",
+          data: imputedSuspectData,
+          symbol: "triangle",
+          symbolSize: 10,
+          itemStyle: {
+            color: "#D946EF",
+            borderColor: isDarkMode ? "#0F172A" : "#FFFFFF",
+            borderWidth: 1.5,
+          },
+          z: 10,
+        },
       ],
     };
-  }, [imputationResult, selectedVar, isDarkMode]);
+  }, [imputationResult, imputationQc, selectedVar, isDarkMode, chartFocusWindow]);
 
   // Apply Imputation to RTDB
   const handleApplyImputation = async () => {
@@ -389,6 +510,10 @@ export function useGapImputation({
     imputationAuditNotes,
     setImputationAuditNotes,
     imputationResult,
+    imputationQc,
+    chartFocusWindow,
+    focusChartAroundTimestamp,
+    resetChartFocus,
     effectiveEndMs: endBoundary.effectiveEndTs,
     isClampedToLastData: endBoundary.wasClampedToLastData,
     lastObservationTs: endBoundary.lastObservationTs,
