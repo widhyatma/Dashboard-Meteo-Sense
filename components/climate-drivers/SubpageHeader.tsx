@@ -36,7 +36,7 @@ export const SubpageHeader: React.FC<SubpageHeaderProps> = ({
   const tabs = [
     { id: "overview", label: "Ringkasan Dinamika", href: "/dashboard/pengendali-iklim", icon: Layers },
     { id: "enso", label: "ENSO (El Niño / La Niña)", href: "/dashboard/pengendali-iklim/enso", icon: Waves },
-    { id: "mjo", label: "MJO & Dinamika Tropis", href: "/dashboard/tropical-dynamics", icon: CloudRain },
+    { id: "mjo", label: "MJO & Dinamika Tropis", href: "/dashboard/dinamika-tropis", icon: CloudRain },
     { id: "iod", label: "IOD (Indian Ocean Dipole)", href: "/dashboard/pengendali-iklim/iod", icon: Compass },
   ];
 
