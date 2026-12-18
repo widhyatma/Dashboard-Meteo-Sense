@@ -2,17 +2,40 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from "fs/promises";
 import path from "path";
 
-// In-memory cache for server lifecycle
-let tabularCache: Record<string, any> = {};
-let geojsonCache: Record<string, any> = {};
+// In-memory cache for server lifecycle (Map mencegah prototype pollution)
+const tabularCache = new Map<string, any>();
+const geojsonCache = new Map<string, any>();
+
+const DATA_ROOT = path.resolve(process.cwd(), "public", "data");
+const KABUPATEN_SLUG_REGEX = /^[a-z0-9_-]+$/;
+const DISALLOWED_DATA_FOLDERS = new Set(["geo"]);
+
+function isValidKabupaten(kabupaten: string): boolean {
+  return (
+    kabupaten.length > 0 &&
+    kabupaten.length <= 64 &&
+    KABUPATEN_SLUG_REGEX.test(kabupaten) &&
+    !DISALLOWED_DATA_FOLDERS.has(kabupaten)
+  );
+}
+
+function resolveSafeDataPath(kabupaten: string, filename: string): string | null {
+  if (!isValidKabupaten(kabupaten)) return null;
+  const resolved = path.resolve(DATA_ROOT, kabupaten, filename);
+  if (!resolved.startsWith(DATA_ROOT + path.sep)) {
+    return null;
+  }
+  return resolved;
+}
 
 async function loadTabular(kabupaten: string): Promise<any> {
-  if (tabularCache[kabupaten]) return tabularCache[kabupaten];
-  const filePath = path.join(process.cwd(), "public", "data", kabupaten, "prediksi_musim_desa.json");
+  if (tabularCache.has(kabupaten)) return tabularCache.get(kabupaten);
+  const filePath = resolveSafeDataPath(kabupaten, "prediksi_musim_desa.json");
+  if (!filePath) return null;
   try {
     const raw = await fs.readFile(filePath, "utf-8");
     const parsed = JSON.parse(raw);
-    tabularCache[kabupaten] = parsed;
+    tabularCache.set(kabupaten, parsed);
     return parsed;
   } catch (err) {
     console.warn(`[API] Failed to read tabular data for ${kabupaten}:`, err);
@@ -21,12 +44,13 @@ async function loadTabular(kabupaten: string): Promise<any> {
 }
 
 async function loadGeojson(kabupaten: string): Promise<any> {
-  if (geojsonCache[kabupaten]) return geojsonCache[kabupaten];
-  const filePath = path.join(process.cwd(), "public", "data", kabupaten, `${kabupaten}_desa.json`);
+  if (geojsonCache.has(kabupaten)) return geojsonCache.get(kabupaten);
+  const filePath = resolveSafeDataPath(kabupaten, `${kabupaten}_desa.json`);
+  if (!filePath) return null;
   try {
     const raw = await fs.readFile(filePath, "utf-8");
     const parsed = JSON.parse(raw);
-    geojsonCache[kabupaten] = parsed;
+    geojsonCache.set(kabupaten, parsed);
     return parsed;
   } catch (err) {
     console.warn(`[API] Failed to read geojson data for ${kabupaten}:`, err);
@@ -40,6 +64,13 @@ export async function GET(request: NextRequest) {
   const type = (searchParams.get("type") || "tabular").toLowerCase().trim();
   const kecamatan = searchParams.get("kecamatan")?.toLowerCase().trim();
   const dasarian = searchParams.get("dasarian")?.toLowerCase().trim();
+
+  if (!isValidKabupaten(kabupaten)) {
+    return NextResponse.json(
+      { error: "Parameter kabupaten tidak valid" },
+      { status: 400 }
+    );
+  }
 
   const cacheHeaders = {
     "Cache-Control": "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400",
