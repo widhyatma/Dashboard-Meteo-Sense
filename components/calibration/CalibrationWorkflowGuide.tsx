@@ -50,7 +50,7 @@ export function CalibrationWorkflowGuide() {
                 Panduan Sistem Kalibrasi & Validasi Bias Meteorologi
               </DialogTitle>
               <DialogDescription className="text-xs text-slate-500">
-                Penyelarasan telemetri sensor AWS IoT dengan referensi reanalisis ECMWF ERA5-Land (WMO &amp; BMKG Standard).
+                Penyelarasan telemetri sensor AWS IoT dengan referensi reanalisis ECMWF ERA5-Land.
               </DialogDescription>
             </div>
           </div>

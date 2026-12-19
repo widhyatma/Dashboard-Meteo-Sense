@@ -389,7 +389,7 @@ export function DesignRainfallSection({
         <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 flex items-start gap-2.5 text-xs text-amber-800 dark:text-amber-200">
           <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
           <div className="space-y-0.5">
-            <div className="font-bold">Catatan Standar Hidrologi WMO No. 168:</div>
+            <div className="font-bold">Catatan Standar Analisis Hidrologi:</div>
             {designAnalysis.methodologyWarnings.map((warn, i) => (
               <p key={i} className="text-[11px] leading-relaxed">
                 {warn}

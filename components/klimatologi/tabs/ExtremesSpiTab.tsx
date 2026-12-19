@@ -29,7 +29,7 @@ export function ExtremesSpiTab({
             Deteksi Indeks Iklim Ekstrem ETCCDI &amp; Monitoring Kekeringan SPI
           </h2>
           <p className="text-xs text-red-800 dark:text-red-300 mt-0.5">
-            Kaidah WMO CCl/CLIVAR (RX1day, RX5day, SDII, R95p, CDD, SU35, DTR) · Standar WMO-No. 1090 SPI-1, SPI-3, SPI-6, SPI-12 untuk <strong>{activeLocation.name}</strong>
+            Indeks Ekstrem ETCCDI (RX1day, RX5day, SDII, R95p, CDD, SU35, DTR) · Indeks Kekeringan SPI-1, SPI-3, SPI-6, SPI-12 untuk <strong>{activeLocation.name}</strong>
           </p>
         </div>
       </div>
@@ -46,7 +46,7 @@ export function ExtremesSpiTab({
           <div className="flex items-center gap-3">
             <ShieldAlert className="h-5 w-5 text-amber-500 shrink-0" />
             <div className="text-xs text-slate-600 dark:text-slate-300">
-              <strong className="text-slate-900 dark:text-slate-100">Indeks Ekstremitas In-Situ (ETCCDI):</strong> Beroperasi menggunakan rekaman telemetri harian stasiun sensor fisik. Untuk wilayah regional <strong>{activeLocation.name}</strong>, evaluasi bahaya kekeringan &amp; kebasahan iklim didasarkan pada Indeks Presipitasi Terstandarisasi (SPI WMO) di bawah.
+              <strong className="text-slate-900 dark:text-slate-100">Indeks Ekstremitas In-Situ (ETCCDI):</strong> Beroperasi menggunakan rekaman telemetri harian stasiun sensor fisik. Untuk wilayah regional <strong>{activeLocation.name}</strong>, evaluasi bahaya kekeringan &amp; kebasahan iklim didasarkan pada Indeks Presipitasi Terstandarisasi (SPI) di bawah.
             </div>
           </div>
         </div>

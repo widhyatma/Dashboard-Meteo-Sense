@@ -148,7 +148,7 @@ function SystemClockCard() {
             <button
               type="button"
               onClick={() => setTimeZoneMode("UTC")}
-              title="Coordinated Universal Time (Sinoptik WMO)"
+              title="Coordinated Universal Time (Sinoptik UTC)"
               className={`rounded px-1.5 py-0.5 transition-colors ${timeZoneMode === "UTC"
                 ? "bg-white text-blue-700 shadow-2xs dark:bg-slate-900 dark:text-blue-400"
                 : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
@@ -177,7 +177,7 @@ function SystemClockCard() {
           title={activeDateStr}
         >
           {timeZoneMode === "WIB"
-            ? `${utcTimeStr} UTC (WMO Sinoptik)`
+            ? `${utcTimeStr} UTC (Sinoptik)`
             : `${wibTimeStr} WIB · ${activeDateStr}`}
         </p>
       </CardContent>

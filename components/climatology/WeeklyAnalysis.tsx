@@ -324,7 +324,7 @@ export const WeeklyAnalysis: React.FC<WeeklyAnalysisProps> = ({
             <Thermometer className="h-5 w-5 text-orange-500" /> Analisis Suhu Udara Berkala
           </CardTitle>
           <CardDescription>
-            Tren suhu udara resolusi tinggi (Maksimum, Rata-rata, Minimum) dalam {timezone === "WIB" ? "WIB (Lokal)" : "UTC (Standar WMO)"} — sorot untuk melihat ketiga nilai
+            Tren suhu udara resolusi tinggi (Maksimum, Rata-rata, Minimum) dalam {timezone === "WIB" ? "WIB (Lokal)" : "UTC (Sinoptik)"} — sorot untuk melihat ketiga nilai
           </CardDescription>
         </CardHeader>
         <CardContent className="p-2">
@@ -350,7 +350,7 @@ export const WeeklyAnalysis: React.FC<WeeklyAnalysisProps> = ({
             <Droplets className="h-5 w-5 text-blue-500" /> Analisis Kelembaban Relatif Berkala
           </CardTitle>
           <CardDescription>
-            Tren kelembaban udara resolusi tinggi (Maksimum, Rata-rata, Minimum) dalam {timezone === "WIB" ? "WIB (Lokal)" : "UTC (Standar WMO)"} — sorot untuk melihat ketiga nilai
+            Tren kelembaban udara resolusi tinggi (Maksimum, Rata-rata, Minimum) dalam {timezone === "WIB" ? "WIB (Lokal)" : "UTC (Sinoptik)"} — sorot untuk melihat ketiga nilai
           </CardDescription>
         </CardHeader>
         <CardContent className="p-2">
@@ -376,7 +376,7 @@ export const WeeklyAnalysis: React.FC<WeeklyAnalysisProps> = ({
             <Gauge className="h-5 w-5 text-indigo-500" /> Analisis Tekanan Udara Permukaan Berkala
           </CardTitle>
           <CardDescription>
-            Tren tekanan udara resolusi tinggi (Maksimum, Rata-rata, Minimum) dalam {timezone === "WIB" ? "WIB (Lokal)" : "UTC (Standar WMO)"} — sorot untuk melihat ketiga nilai
+            Tren tekanan udara resolusi tinggi (Maksimum, Rata-rata, Minimum) dalam {timezone === "WIB" ? "WIB (Lokal)" : "UTC (Sinoptik)"} — sorot untuk melihat ketiga nilai
           </CardDescription>
         </CardHeader>
         <CardContent className="p-2">

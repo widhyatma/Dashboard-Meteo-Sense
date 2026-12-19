@@ -92,7 +92,7 @@ export function StandardClimatologyTab({
                 ECMWF ERA5-Land (~9 km)
               </Badge>
               <Badge variant="outline" className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-300 text-[10px]">
-                WMO Standard Normal 1991–2020
+                Normal Klimatologi 1991–2020
               </Badge>
             </div>
             <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
@@ -100,7 +100,7 @@ export function StandardClimatologyTab({
               Klimatologi Grid &amp; Distribusi Statistik: {activeLocation.name}
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-300">
-              Sintesis multidekade komprehensif tanpa memerlukan sensor fisik in-situ: Siklus 12-bulan, fluktuasi diurnal 24-jam, distribusi persentil statistik WMO (Boxplot, ECDF, Fan Chart), dan rentang ekstremitas iklim regional.
+              Sintesis multidekade komprehensif tanpa memerlukan sensor fisik in-situ: Siklus 12-bulan, fluktuasi diurnal 24-jam, distribusi persentil statistik (Boxplot, ECDF, Fan Chart), dan rentang ekstremitas iklim regional.
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -126,7 +126,7 @@ export function StandardClimatologyTab({
           </div>
         </div>
 
-        {/* High-Resolution Regional ERA5 & WMO Climatology Charts */}
+        {/* High-Resolution Regional ERA5 Climatology Charts */}
         <Era5ClimatologyCharts
           era5Data={era5BaselineData}
           isLoading={isEra5BaselineLoading}
@@ -156,10 +156,10 @@ export function StandardClimatologyTab({
           </div>
           <h2 className="text-base font-bold text-teal-950 dark:text-teal-100 flex items-center gap-2">
             <BarChart3 className="h-5 w-5 text-teal-600" />
-            Observasi Sensor Fisik vs Normal WMO 1991–2020 &amp; Sifat Hujan BMKG
+            Observasi Sensor Fisik vs Normal Klimatologi 1991–2020 &amp; Sifat Hujan
           </h2>
           <p className="text-xs text-teal-800 dark:text-teal-300 mt-0.5">
-            Evaluasi data pengamatan sensor fisik <strong>{activeLocation.name}</strong> terhadap acuan normal 30-tahun WMO &amp; Sifat Hujan BMKG (AN &gt;115%, N 85–115%, BN &lt;85%).
+            Evaluasi data pengamatan sensor fisik <strong>{activeLocation.name}</strong> terhadap acuan normal 30-tahun &amp; Sifat Hujan (AN &gt;115%, N 85–115%, BN &lt;85%).
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -192,7 +192,7 @@ export function StandardClimatologyTab({
         </CardContent>
       </Card>
 
-      {/* Persistent Station vs WMO Normal Comparative KPI Bar */}
+      {/* Persistent Station vs Climate Normal Comparative KPI Bar */}
       {klimData?.stats && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 bg-emerald-50/50 dark:bg-emerald-950/20 rounded-xl border border-emerald-100 dark:border-emerald-900/40 text-xs">
           <div className="space-y-0.5">
@@ -203,7 +203,7 @@ export function StandardClimatologyTab({
               {klimData.stats.temperature.mean.toFixed(1)}°C
             </div>
             <div className="text-[10px] text-slate-500">
-              Normal WMO: <strong className="text-slate-700 dark:text-slate-300">{periodNormals?.temperature.mean?.toFixed(1) ?? "-"}°C</strong>
+              Normal 30-Thn: <strong className="text-slate-700 dark:text-slate-300">{periodNormals?.temperature.mean?.toFixed(1) ?? "-"}°C</strong>
               {periodNormals?.temperature.mean && (
                 <span className={`ml-1 font-bold ${klimData.stats.temperature.mean - periodNormals.temperature.mean > 0 ? "text-rose-500" : "text-sky-500"}`}>
                   ({klimData.stats.temperature.mean - periodNormals.temperature.mean > 0 ? "+" : ""}
@@ -221,7 +221,7 @@ export function StandardClimatologyTab({
               {klimData.stats.rainfall.total.toFixed(1)} mm
             </div>
             <div className="text-[10px] text-slate-500">
-              Normal WMO: <strong className="text-slate-700 dark:text-slate-300">{periodNormals?.rainfall.normal?.toFixed(1) ?? "-"} mm</strong>
+              Normal 30-Thn: <strong className="text-slate-700 dark:text-slate-300">{periodNormals?.rainfall.normal?.toFixed(1) ?? "-"} mm</strong>
               {periodNormals?.rainfall.normal && periodNormals.rainfall.normal > 0 && (
                 <span className="ml-1 font-bold text-cyan-600 dark:text-cyan-400">
                   ({((klimData.stats.rainfall.total / periodNormals.rainfall.normal) * 100).toFixed(0)}%)

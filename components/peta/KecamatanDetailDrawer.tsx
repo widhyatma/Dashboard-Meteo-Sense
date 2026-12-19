@@ -180,7 +180,7 @@ export const KecamatanDetailDrawer: React.FC<KecamatanDetailDrawerProps> = ({
                   </Badge>
                 </div>
                 <span className="text-[10px] text-slate-500 block pt-0.5">
-                  Kriteria BMKG
+                  Kriteria Dasarian
                 </span>
               </div>
 
@@ -217,10 +217,10 @@ export const KecamatanDetailDrawer: React.FC<KecamatanDetailDrawerProps> = ({
             <div className="p-3 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/60 text-xs text-sky-900 dark:text-sky-200 space-y-1">
               <div className="flex items-center gap-1.5 font-bold">
                 <Info className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
-                <span>Rangkuman Klimatologi BMKG</span>
+                <span>Rangkuman Klimatologi Wilayah</span>
               </div>
               <p className="text-[11px] text-sky-800 dark:text-sky-300 leading-relaxed">
-                Prakiraan musim di Kecamatan {data.kecamatan} didasarkan pada model prediksi dasarian BMKG terintegrasi AI, disinkronkan langsung dari Google Cloud Firestore.
+                Prakiraan musim di Kecamatan {data.kecamatan} didasarkan pada model prediksi dasarian terintegrasi, disinkronkan langsung dari Google Cloud Firestore.
               </p>
             </div>
           </div>

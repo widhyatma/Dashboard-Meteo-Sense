@@ -54,11 +54,11 @@ export function AnomalyAlertBanner({
               setOnlyAnomalies(true);
               toast({
                 title: "Metode Clamping Dipilih",
-                description: "Menjepit nilai anomali ke batas WMO.",
+                description: "Menjepit nilai anomali ke batas fisik meteorologi.",
               });
             }}
           >
-            Jepit Batas WMO
+            Jepit Batas Fisik
           </Button>
           {selectedVar.key === "temperature" && (
             <Button

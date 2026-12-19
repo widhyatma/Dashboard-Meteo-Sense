@@ -21,10 +21,10 @@ export function ZomDynamicsTab({
         <div>
           <h2 className="text-base font-bold text-teal-950 dark:text-teal-100 flex items-center gap-2">
             <CalendarDays className="h-5 w-5 text-teal-500" />
-            Dinamika 36 Dasarian &amp; Prediksi Onset Musim BMKG (Zona Musim)
+            Dinamika 36 Dasarian &amp; Prediksi Onset Musim (Zona Musim)
           </h2>
           <p className="text-xs text-teal-800 dark:text-teal-300 mt-0.5">
-            Kaidah Resmi BMKG: Awal Musim Hujan (AMH ≥50 mm × 3 dasarian) &amp; Awal Musim Kemarau (AMK &lt;50 mm × 3 dasarian) untuk <strong>{activeLocation.name}</strong>
+            Kriteria Onset Musim: Awal Musim Hujan (AMH ≥50 mm × 3 dasarian) &amp; Awal Musim Kemarau (AMK &lt;50 mm × 3 dasarian) untuk <strong>{activeLocation.name}</strong>
           </p>
         </div>
       </div>

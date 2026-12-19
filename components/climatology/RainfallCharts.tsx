@@ -36,7 +36,7 @@ export const RainfallCharts: React.FC<RainfallChartsProps> = ({
   const textColor = isDarkMode ? "#cbd5e1" : "#475569";
   const gridColor = isDarkMode ? "rgba(71, 85, 105, 0.2)" : "rgba(203, 213, 225, 0.2)";
 
-  // Sifat Hujan analysis (BMKG standard: AN > 115%, N 85-115%, BN < 85%)
+  // Sifat Hujan analysis (AN > 115%, N 85-115%, BN < 85%)
   const rainRatio = useMemo(() => {
     if (era5NormalRain != null && era5NormalRain > 0 && totalRainfall != null) {
       return (totalRainfall / era5NormalRain) * 100;
@@ -172,7 +172,7 @@ export const RainfallCharts: React.FC<RainfallChartsProps> = ({
     // In yearly mode, show normal monthly rainfall bar alongside station bars
     if (isYearlyMode && monthlyNormals) {
       series.push({
-        name: "Normal Bulanan (WMO / ERA5)",
+        name: "Normal Bulanan (ERA5)",
         type: "bar",
         data: monthlyNormals.map((v) => Number(v.toFixed(2))),
         itemStyle: {
@@ -230,7 +230,7 @@ export const RainfallCharts: React.FC<RainfallChartsProps> = ({
       });
 
       series.push({
-        name: "Normal Kumulatif (WMO / ERA5)",
+        name: "Normal Kumulatif (ERA5)",
         type: "line",
         yAxisIndex: 1,
         data: normalCumulative,
@@ -241,7 +241,7 @@ export const RainfallCharts: React.FC<RainfallChartsProps> = ({
     }
 
     const legendData = isYearlyMode
-      ? ["Curah Hujan Interval", "Normal Bulanan (WMO / ERA5)", "Akumulasi Total", "Normal Kumulatif (WMO / ERA5)"]
+      ? ["Curah Hujan Interval", "Normal Bulanan (ERA5)", "Akumulasi Total", "Normal Kumulatif (ERA5)"]
       : ["Curah Hujan Interval", "Akumulasi Total"];
 
     return {
@@ -312,7 +312,7 @@ export const RainfallCharts: React.FC<RainfallChartsProps> = ({
           )}
         </div>
 
-        {/* Climate Normal & BMKG Rainfall Characteristic Benchmark Card */}
+        {/* Climate Normal & Rainfall Characteristic Benchmark Card */}
         {era5NormalRain != null && (
           <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-3 bg-slate-50 dark:bg-slate-950/50 rounded-lg border border-slate-200/80 dark:border-slate-800 text-xs">
             <div className="flex flex-col">
@@ -322,13 +322,13 @@ export const RainfallCharts: React.FC<RainfallChartsProps> = ({
               </span>
             </div>
             <div className="flex flex-col">
-              <span className="text-slate-500 dark:text-slate-400 font-medium">Normal Klimatologis (WMO / ERA5)</span>
+              <span className="text-slate-500 dark:text-slate-400 font-medium">Normal Klimatologis (ERA5)</span>
               <span className="text-sm font-bold text-teal-600 dark:text-teal-400 mt-0.5">
                 {era5NormalRain.toFixed(2)} mm
               </span>
             </div>
             <div className="flex flex-col">
-              <span className="text-slate-500 dark:text-slate-400 font-medium">Sifat Hujan (Standar BMKG)</span>
+              <span className="text-slate-500 dark:text-slate-400 font-medium">Sifat Hujan</span>
               <div className="flex items-center gap-1.5 mt-0.5">
                 {sifatHujan != null && rainRatio != null ? (
                   <>

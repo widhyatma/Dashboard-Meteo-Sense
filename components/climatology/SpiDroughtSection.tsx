@@ -70,7 +70,7 @@ export function SpiDroughtSection({ spiData, currentPeriodNormals, isDarkMode = 
                   </strong>
                 </div>
                 <div style="display: flex; justify-content: space-between; gap: 16px;">
-                  <span>Kategori WMO:</span>
+                  <span>Kategori SPI:</span>
                   <strong style="color: ${pt.category.color};">${pt.category.labelId}</strong>
                 </div>
                 <div style="display: flex; justify-content: space-between; gap: 16px;">
@@ -205,7 +205,7 @@ export function SpiDroughtSection({ spiData, currentPeriodNormals, isDarkMode = 
           <div className="space-y-1">
             <div className="flex items-center gap-2 flex-wrap">
               <Badge variant="outline" className="bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200 border-amber-300 text-[10px] font-bold">
-                Standar WMO-No. 1090
+                Indeks SPI Terstandarisasi
               </Badge>
               <Badge variant="outline" className="bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300 text-[10px]">
                 McKee et al. (1993)
@@ -317,10 +317,10 @@ export function SpiDroughtSection({ spiData, currentPeriodNormals, isDarkMode = 
           </div>
         )}
 
-        {/* WMO Official Scale Guide Legend */}
+        {/* SPI Scale Guide Legend */}
         <div className="border-t dark:border-slate-800 pt-3">
           <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-2">
-            Standar Kategori Tingkat Kekeringan &amp; Kebasahan WMO:
+            Kategori Tingkat Kekeringan &amp; Kebasahan SPI:
           </span>
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 text-[10px] text-center">
             <div className="p-2 rounded-lg bg-blue-900 text-white font-semibold">

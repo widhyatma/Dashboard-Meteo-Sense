@@ -550,7 +550,7 @@ export default function AnalisisDashboardPage() {
               </div>
             )}
 
-            {/* Timezone Selector (WIB Lokal vs UTC Standar WMO) */}
+            {/* Timezone Selector (WIB Lokal vs UTC Sinoptik) */}
             <div className="flex items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-0.5 shadow-2xs">
               <button
                 type="button"
@@ -561,7 +561,7 @@ export default function AnalisisDashboardPage() {
                     ? "bg-white dark:bg-slate-800 text-orange-600 dark:text-orange-400 shadow-xs"
                     : "text-slate-500 hover:text-slate-900 dark:hover:text-slate-200"
                 )}
-                title="Waktu Indonesia Barat (UTC+7) — Standar Waktu Lokal Stasiun BMKG (00:00 - 23:59 WIB)"
+                title="Waktu Indonesia Barat (UTC+7) — Waktu Lokal Stasiun (00:00 - 23:59 WIB)"
               >
                 <Clock className="h-3.5 w-3.5 text-orange-500" />
                 <span>WIB (Lokal)</span>
@@ -575,10 +575,10 @@ export default function AnalisisDashboardPage() {
                     ? "bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-xs"
                     : "text-slate-500 hover:text-slate-900 dark:hover:text-slate-200"
                 )}
-                title="Coordinated Universal Time (UTC) — Standar Sinoptik WMO Internasional (00Z - 23Z)"
+                title="Coordinated Universal Time (UTC) — Standar Sinoptik Internasional (00Z - 23Z)"
               >
                 <Globe className="h-3.5 w-3.5 text-blue-500" />
-                <span>UTC (WMO)</span>
+                <span>UTC (Sinoptik)</span>
               </button>
             </div>
 

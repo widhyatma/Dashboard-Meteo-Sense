@@ -398,7 +398,7 @@ export function GapImputationPanel({
                   htmlFor="enablePhysicsSwitch"
                   className="cursor-pointer text-[11px] font-semibold text-slate-700 dark:text-slate-300"
                 >
-                  Filter Fisika WMO
+                  Filter Fisika Atmosfer
                 </Label>
               </div>
             </div>

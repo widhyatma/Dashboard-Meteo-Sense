@@ -72,7 +72,7 @@ export const DailyAnalysis: React.FC<DailyAnalysisProps> = ({
       if (timezone === "UTC") {
         return {
           label: `${hhUtc}:${mmUtc} UTC`,
-          tooltipTitle: `Pukul ${hhUtc}:${mmUtc} UTC (${hhWib}:${mmWib} WIB) — Standar WMO`,
+          tooltipTitle: `Pukul ${hhUtc}:${mmUtc} UTC (${hhWib}:${mmWib} WIB) — Sinoptik UTC`,
         };
       } else {
         return {
@@ -561,7 +561,7 @@ export const DailyAnalysis: React.FC<DailyAnalysisProps> = ({
                     : "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-400 border border-blue-200 dark:border-blue-800"
                 }`}>
                   {timezone === "WIB" ? <Clock className="h-3 w-3" /> : <Globe className="h-3 w-3" />}
-                  {timezone === "WIB" ? "WIB (UTC+7)" : "UTC (WMO)"}
+                  {timezone === "WIB" ? "WIB (UTC+7)" : "UTC (Sinoptik)"}
                 </span>
               </div>
             </div>
@@ -590,7 +590,7 @@ export const DailyAnalysis: React.FC<DailyAnalysisProps> = ({
                       ? "bg-blue-600 text-white shadow-xs"
                       : "text-slate-500 hover:text-slate-900 dark:hover:text-slate-200"
                   }`}
-                  title="Coordinated Universal Time (UTC) - Standar Sinoptik WMO"
+                  title="Coordinated Universal Time (UTC) - Standar Sinoptik"
                 >
                   <Globe className="h-3 w-3" /> UTC
                 </button>
@@ -638,7 +638,7 @@ export const DailyAnalysis: React.FC<DailyAnalysisProps> = ({
             <Thermometer className="h-5 w-5 text-orange-500" /> Analisis Suhu Udara Harian
           </CardTitle>
           <CardDescription>
-            Suhu maksimum, rata-rata, dan minimum setiap jam ({timezone === "WIB" ? "WIB / Lokal UTC+7" : "UTC / Standar WMO 00Z-23Z"}) — sorot untuk melihat ketiga nilai
+            Suhu maksimum, rata-rata, dan minimum setiap jam ({timezone === "WIB" ? "WIB / Lokal UTC+7" : "UTC / Sinoptik 00Z-23Z"}) — sorot untuk melihat ketiga nilai
           </CardDescription>
         </CardHeader>
         <CardContent className="p-2">
@@ -664,7 +664,7 @@ export const DailyAnalysis: React.FC<DailyAnalysisProps> = ({
             <Droplets className="h-5 w-5 text-blue-500" /> Analisis Kelembaban Relatif Harian
           </CardTitle>
           <CardDescription>
-            Kelembaban maksimum, rata-rata, dan minimum setiap jam ({timezone === "WIB" ? "WIB / Lokal UTC+7" : "UTC / Standar WMO 00Z-23Z"}) — sorot untuk melihat ketiga nilai
+            Kelembaban maksimum, rata-rata, dan minimum setiap jam ({timezone === "WIB" ? "WIB / Lokal UTC+7" : "UTC / Sinoptik 00Z-23Z"}) — sorot untuk melihat ketiga nilai
           </CardDescription>
         </CardHeader>
         <CardContent className="p-2">
@@ -690,7 +690,7 @@ export const DailyAnalysis: React.FC<DailyAnalysisProps> = ({
             <Gauge className="h-5 w-5 text-indigo-500" /> Analisis Tekanan Udara Harian
           </CardTitle>
           <CardDescription>
-            Tekanan maksimum, rata-rata, dan minimum setiap jam ({timezone === "WIB" ? "WIB / Lokal UTC+7" : "UTC / Standar WMO 00Z-23Z"}) — sorot untuk melihat ketiga nilai
+            Tekanan maksimum, rata-rata, dan minimum setiap jam ({timezone === "WIB" ? "WIB / Lokal UTC+7" : "UTC / Sinoptik 00Z-23Z"}) — sorot untuk melihat ketiga nilai
           </CardDescription>
         </CardHeader>
         <CardContent className="p-2">
@@ -718,7 +718,7 @@ export const DailyAnalysis: React.FC<DailyAnalysisProps> = ({
                 <Grid className="h-5 w-5 text-indigo-500" /> Heatmap Diurnal Harian
               </CardTitle>
               <CardDescription>
-                Distribusi nilai parameter cuaca menit-demi-menit terhadap jam {timezone === "WIB" ? "WIB (Lokal)" : "UTC (Standar WMO)"} (ECharts)
+                Distribusi nilai parameter cuaca menit-demi-menit terhadap jam {timezone === "WIB" ? "WIB (Lokal)" : "UTC (Sinoptik)"} (ECharts)
               </CardDescription>
             </div>
             

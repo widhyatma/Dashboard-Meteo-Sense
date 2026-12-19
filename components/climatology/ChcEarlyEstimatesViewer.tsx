@@ -67,7 +67,7 @@ export const CHC_METRICS: MetricOption[] = [
     shortLabel: "Indeks SPI",
     unit: "Indeks Z-Score",
     badgeColor: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-400/30",
-    description: "Indikator kekeringan meteorologis baku WMO. Nilai di bawah -1.0 menunjukkan kekeringan moderat hingga ekstrem.",
+    description: "Indikator kekeringan meteorologis terstandarisasi. Nilai di bawah -1.0 menunjukkan kekeringan moderat hingga ekstrem.",
   },
   {
     id: "Rank",

@@ -759,7 +759,7 @@ export function QcInspectionView({
               Inspeksi QC &amp; Koreksi Radiasi Surya 4-Variabel (Non-Destruktif)
             </CardTitle>
             <CardDescription className="text-xs text-slate-600 dark:text-slate-400">
-              Audit raw vs clean vs referensi (AWS Tetangga / ERA5 Open-Meteo), median night baseline (22:00-05:00 WIB), hysteresis, Cosine-Hermite, dan WMO Magnus.
+              Audit raw vs clean vs referensi (AWS Tetangga / ERA5 Open-Meteo), median night baseline (22:00-05:00 WIB), hysteresis, Cosine-Hermite, dan August-Roche-Magnus.
             </CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-2">

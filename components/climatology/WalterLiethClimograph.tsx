@@ -29,7 +29,7 @@ export function WalterLiethClimograph({
     const temps = normals.monthly.map((m) => m.tempMean);
     const rains = normals.monthly.map((m) => m.precipMean);
 
-    // Standar Bioklimatologi Walter-Lieth (Heinrich Walter & Helmut Lieth, 1960–1967; WMO No. 1203):
+    // Standar Bioklimatologi Walter-Lieth (Heinrich Walter & Helmut Lieth, 1960–1967):
     // 1. Rasio skala dasar: 10°C = 20 mm presipitasi (1°C = 2 mm) untuk rentang 0 s.d. 100 mm.
     // 2. Di atas 100 mm (wilayah tropis basah/hujan lebat), skala presipitasi dikompresi agar grafik tidak terdistorsi.
     //    Kita gunakan kompresi 1:5 di atas 100 mm (setiap 100 mm aktual = 20 unit grafis).
@@ -125,7 +125,7 @@ export function WalterLiethClimograph({
           return `
             <div style="font-family: inherit; font-size: 12px; padding: 6px; min-width: 240px;">
               <strong style="font-size: 13px; color: ${isDarkMode ? "#fff" : "#0f172a"}; display: block; border-bottom: 1px solid ${isDarkMode ? "#334155" : "#e2e8f0"}; padding-bottom: 4px; margin-bottom: 6px;">
-                ${mData.fullName} (Normal WMO 1991–2020)
+                ${mData.fullName} (Normal 1991–2020)
               </strong>
               <div style="display: flex; flex-direction: column; gap: 4px;">
                 <div style="display: flex; justify-content: space-between; gap: 16px;">
@@ -315,13 +315,13 @@ export function WalterLiethClimograph({
 
   return (
     <Card className="border-none shadow-sm dark:bg-slate-900 bg-white overflow-hidden">
-      {/* Header Standar WMO Klimadiagramm */}
+      {/* Header Klimadiagramm Walter-Lieth */}
       <CardHeader className="pb-3 border-b border-slate-200/80 bg-slate-50/90 dark:border-slate-800 dark:bg-slate-900/90">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2 flex-wrap">
               <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800 text-[10px] font-bold">
-                WMO Standard No. 1203 / No. 100
+                Bioklimatologi 1991–2020
               </Badge>
               <Badge variant="outline" className="bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800 text-[10px]">
                 Periode Normal: 1991–2020 (30 Tahun)
@@ -332,7 +332,7 @@ export function WalterLiethClimograph({
             </div>
             <CardTitle className="text-lg font-extrabold tracking-tight flex items-center gap-2 text-slate-900 dark:text-slate-100">
               <CloudSun className="h-5 w-5 text-blue-500" />
-              Diagram Iklim Walter-Lieth (Climograph WMO)
+              Diagram Iklim Walter-Lieth (Climograph)
             </CardTitle>
             <CardDescription className="text-xs text-slate-500 dark:text-slate-400">
               Bioklimatologi rasio standar P = 2T (1°C = 2 mm): Kurva suhu (T) sekaligus berfungsi sebagai ambang batas aridity 2T. Presipitasi &gt; 100 mm dikompresi 1:5 sesuai kaidah Heinrich Walter &amp; Helmut Lieth.
@@ -424,7 +424,7 @@ export function WalterLiethClimograph({
               <Info className="h-3.5 w-3.5 text-slate-500" /> Evaluasi Kewajaran Meteorologis
             </span>
             <p className="text-[11px] text-slate-600 dark:text-slate-400">
-              Total Hujan: <strong className="text-blue-600 dark:text-blue-400">{normals.annual.precipMean.toFixed(0)} mm/th</strong> (Sangat wajar untuk pesisir selatan Jawa Tengah; normal BMKG: 2.200–2.800 mm). Bulan terbasah {normals.annual.wettestMonth.name} ({normals.annual.wettestMonth.rain.toFixed(0)} mm) &amp; terkering {normals.annual.driestMonth.name} ({normals.annual.driestMonth.rain.toFixed(0)} mm).
+              Total Hujan: <strong className="text-blue-600 dark:text-blue-400">{normals.annual.precipMean.toFixed(0)} mm/th</strong> (Sangat wajar untuk pesisir selatan Jawa Tengah; kisaran normal: 2.200–2.800 mm). Bulan terbasah {normals.annual.wettestMonth.name} ({normals.annual.wettestMonth.rain.toFixed(0)} mm) &amp; terkering {normals.annual.driestMonth.name} ({normals.annual.driestMonth.rain.toFixed(0)} mm).
             </p>
           </div>
         </div>

@@ -963,7 +963,7 @@ export const Era5ClimatologyCharts: React.FC<Era5ClimatologyChartsProps> = ({
     }
 
     // ─────────────────────────────────────────────────────────────────────────────
-    // MODEL 1: BOX-AND-WHISKER PLOT WMO (12 BULAN)
+    // MODEL 1: BOX-AND-WHISKER PLOT (12 BULAN)
     // ─────────────────────────────────────────────────────────────────────────────
     if (percentilePlotType === "boxplot" && monthlyDistributions) {
       const paramDist =
@@ -1215,7 +1215,7 @@ export const Era5ClimatologyCharts: React.FC<Era5ClimatologyChartsProps> = ({
                   yAxis: 95,
                   lineStyle: { color: "#ef4444", type: "dashed", width: 2 },
                   label: {
-                    formatter: "P95 (Ambang Ekstrem WMO: 95%)",
+                    formatter: "P95 (Ambang Ekstrem: 95%)",
                     position: "insideStartBottom",
                     fontSize: 10,
                     color: "#ef4444",
@@ -1917,7 +1917,7 @@ export const Era5ClimatologyCharts: React.FC<Era5ClimatologyChartsProps> = ({
                 }`}
               >
                 <TrendingUp className="h-3.5 w-3.5 text-indigo-500" />
-                Persentil &amp; Distribusi WMO
+                Persentil &amp; Distribusi Klimatologi
               </button>
             </div>
           </div>
@@ -1998,7 +1998,7 @@ export const Era5ClimatologyCharts: React.FC<Era5ClimatologyChartsProps> = ({
                         : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
                     }`}
                   >
-                    <span>📦 Box Plot WMO (12-Bulan)</span>
+                    <span>📦 Box Plot Klimatologi (12-Bulan)</span>
                   </button>
                   <button
                     type="button"
@@ -2080,7 +2080,7 @@ export const Era5ClimatologyCharts: React.FC<Era5ClimatologyChartsProps> = ({
                   </h4>
                 </div>
                 <Badge variant="outline" className="text-[10px] bg-red-50 dark:bg-red-950/40 text-red-600 border-red-200">
-                  Ambang Batas P95 & P99 Standar WMO
+                  Ambang Batas Ekstrem P95 & P99
                 </Badge>
               </div>
 
@@ -2187,7 +2187,7 @@ export const Era5ClimatologyCharts: React.FC<Era5ClimatologyChartsProps> = ({
                 <div className="p-3 bg-indigo-50/60 dark:bg-indigo-950/30 rounded-lg border border-indigo-200/60 dark:border-indigo-900/40 space-y-1">
                   <p className="font-bold text-indigo-950 dark:text-indigo-200 flex items-center gap-1.5">
                     <Info className="h-4 w-4 text-indigo-500" />
-                    Standar Visualisasi Persentil (WMO No. 1203 &amp; ECMWF)
+                    Standar Visualisasi Persentil Klimatologi
                   </p>
                   <p className="text-slate-600 dark:text-slate-400 text-[11px] leading-relaxed">
                     Alih-alih diagram batang yang kurang merepresentasikan sebaran, klimatologi modern menggunakan <strong>Box Plot</strong> (meringkas 5-angka kuartil &amp; pencilan), <strong>Kurva ECDF</strong> (fungsi probabilitas kumulatif 0–100% kontinu), dan <strong>Fan Chart</strong> (pita amplop variabilitas iklim) untuk memantau nilai normal vs ekstrem secara presisi.
@@ -2200,7 +2200,7 @@ export const Era5ClimatologyCharts: React.FC<Era5ClimatologyChartsProps> = ({
                     Ambang Batas Cuaca Ekstrem P95 &amp; P99
                   </p>
                   <p className="text-slate-600 dark:text-slate-400 text-[11px] leading-relaxed">
-                    Sesuai panduan BMKG dan ETCCDI, persentil ke-95 (P95) dan ke-99 (P99) digunakan sebagai ambang matematis cuaca ekstrem (misal hari sangat panas <em>TX90p/TX95p</em> atau hari hujan sangat lebat <em>R95p/R99p</em>). Nilai di atas ambang ini hanya terjadi 1%–5% sepanjang waktu pengamatan.
+                    Sesuai kaidah ETCCDI, persentil ke-95 (P95) dan ke-99 (P99) digunakan sebagai ambang matematis cuaca ekstrem (misal hari sangat panas <em>TX90p/TX95p</em> atau hari hujan sangat lebat <em>R95p/R99p</em>). Nilai di atas ambang ini hanya terjadi 1%–5% sepanjang waktu pengamatan.
                   </p>
                 </div>
               </div>

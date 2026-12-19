@@ -92,7 +92,7 @@ const RainMeasuringCup = ({ value, maxValue = 100 }: { value: number, maxValue?:
   );
 };
 
-// Daily rainfall intensity classification (Standar BMKG)
+// Daily rainfall intensity classification (24h synoptic scale)
 const getDailyRainfallCategory = (amount: number) => {
   if (amount === 0) return "Tidak Ada Hujan (Berawan/Cerah)";
   if (amount <= 5) return "Hujan Sangat Ringan (< 5 mm/hari)";
@@ -204,7 +204,7 @@ export default function LaporanCurahHujan({
           startMs = startLocal.getTime();
           endMs = endLocal.getTime();
         } else {
-          // BMKG & WMO Standard Synoptic UTC Window (00:00:00.000 – 23:59:59.999 UTC)
+          // Standard Synoptic UTC Window (00:00:00.000 – 23:59:59.999 UTC)
           startMs = Date.UTC(year, month, date, 0, 0, 0, 0);
           endMs = Date.UTC(year, month, date, 23, 59, 59, 999);
         }
@@ -402,7 +402,7 @@ export default function LaporanCurahHujan({
   const isRainCalibrated = calConfig && calConfig.enabled && calConfig.rainfall && calConfig.rainfall.enabled;
 
   const observationWindowLabel = observationMode === "utc"
-    ? "00:00 – 24:00 UTC / 07:00 – 07:00 WIB (+1) (Standar Baku BMKG)"
+    ? "00:00 – 24:00 UTC / 07:00 – 07:00 WIB (+1) (Standar Sinoptik UTC)"
     : "00:00 – 23:59 WIB (Hari Kalender Lokal)";
 
   // Publication text snippet for social media / bulletin
@@ -412,7 +412,7 @@ export default function LaporanCurahHujan({
     const rainTot = rainfall.toFixed(1);
     const rainDesc = rainfall === 0 ? "Tidak ada hujan" : category;
     const modeDesc = observationMode === "utc" 
-      ? "00:00 – 24:00 UTC / 07:00 – 07:00 WIB (+1) (Standar BMKG/WMO)" 
+      ? "00:00 – 24:00 UTC / 07:00 – 07:00 WIB (+1) (Standar Sinoptik UTC)" 
       : "00:00 – 23:59 WIB (Kalender Lokal)";
 
     return `LAPORAN AKUMULASI CURAH HUJAN HARIAN
@@ -438,7 +438,7 @@ Durasi Jam Basah: ${rainStats.rainDurationHours} Jam`;
                 Laporan Akumulasi Curah Hujan Harian
               </h3>
               <p className="text-xs text-slate-500">
-                Analisis presipitasi 24 jam dengan klasifikasi BMKG, distribusi jam-jaman, dan sinkronisasi jendela waktu.
+                Analisis presipitasi 24 jam dengan klasifikasi intensitas hujan, distribusi jam-jaman, dan sinkronisasi jendela waktu.
               </p>
             </div>
           </div>
@@ -507,7 +507,7 @@ Durasi Jam Basah: ${rainStats.rainDurationHours} Jam`;
           <span>
             {observationMode === "utc" ? (
               <>
-                <strong>Standar Baku UTC (00:00 – 24:00 UTC):</strong> Curah hujan harian (RR) dihitung penuh sebagai total akumulasi 24 jam dalam 1 siklus UTC (07:00 WIB s/d 07:00 WIB H+1), sesuai standar resmi WMO dan BMKG.
+                <strong>Standar Sinoptik UTC (00:00 – 24:00 UTC):</strong> Curah hujan harian (RR) dihitung penuh sebagai total akumulasi 24 jam dalam 1 siklus UTC (07:00 WIB s/d 07:00 WIB H+1).
               </>
             ) : (
               <>
@@ -633,7 +633,7 @@ Durasi Jam Basah: ${rainStats.rainDurationHours} Jam`;
         <TabsContent value="overview" className="space-y-6 pt-4">
           <ReportPublicationCard 
             title="Ringkasan Teks Publikasi Curah Hujan"
-            subtitle="Salin ringkasan presipitasi 24 jam dengan klasifikasi standar BMKG untuk media sosial dan buletin."
+            subtitle="Salin ringkasan presipitasi 24 jam dengan klasifikasi intensitas curah hujan untuk media sosial dan buletin."
             text={publicationCaption} 
           />
 
@@ -642,7 +642,7 @@ Durasi Jam Basah: ${rainStats.rainDurationHours} Jam`;
             <CardHeader className="pb-3">
               <CardTitle className="text-sm font-bold flex items-center gap-2">
                 <Layers className="w-4 h-4 text-blue-600" />
-                Standar Klasifikasi Curah Hujan Harian BMKG
+                Klasifikasi Intensitas Curah Hujan Harian
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -881,7 +881,7 @@ Durasi Jam Basah: ${rainStats.rainDurationHours} Jam`;
                         ? "bg-blue-50 text-blue-800 border-blue-200" 
                         : "bg-slate-50 text-slate-600 border-slate-200"
                     )}>
-                      Klasifikasi BMKG: {category}
+                      Klasifikasi Curah Hujan: {category}
                     </div>
 
                     {/* Mini Stat Badges in Printable Container */}

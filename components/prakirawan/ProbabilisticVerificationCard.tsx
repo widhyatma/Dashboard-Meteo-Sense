@@ -286,7 +286,7 @@ export const ProbabilisticVerificationCard: React.FC<ProbabilisticVerificationCa
           </div>
           <div className="flex items-center gap-1.5">
             <Badge variant="outline" className="text-xs bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800">
-              <Sparkles className="w-3 h-3 mr-1 text-blue-500" /> WMO Verification
+              <Sparkles className="w-3 h-3 mr-1 text-blue-500" /> Verifikasi Probabilistik
             </Badge>
           </div>
         </div>

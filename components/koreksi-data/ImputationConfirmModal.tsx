@@ -116,7 +116,7 @@ export function ImputationConfirmModal({
 
           <div className="p-2.5 rounded-lg bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 text-purple-800 dark:text-purple-300 text-xs flex items-center gap-2">
             <Check className="h-4 w-4 text-purple-600 shrink-0" />
-            <span>Grid 1-menit kontinu tervalidasi batas fisik WMO.</span>
+            <span>Grid 1-menit kontinu tervalidasi batas fisik meteorologi.</span>
           </div>
 
           <div className="space-y-1">

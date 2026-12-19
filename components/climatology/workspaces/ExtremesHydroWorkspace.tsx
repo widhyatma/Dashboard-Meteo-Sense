@@ -78,7 +78,7 @@ export default function ExtremesHydroWorkspace({ ws }: ExtremesHydroWorkspacePro
           }`}
         >
           <ShieldAlert className="h-3.5 w-3.5 text-rose-500" />
-          <span>Indeks Ekstrem ETCCDI (WMO)</span>
+          <span>Indeks Ekstrem ETCCDI</span>
         </button>
 
         <button
@@ -90,7 +90,7 @@ export default function ExtremesHydroWorkspace({ ws }: ExtremesHydroWorkspacePro
           }`}
         >
           <Flame className="h-3.5 w-3.5 text-amber-500" />
-          <span>Monitoring Kekeringan SPI WMO</span>
+          <span>Monitoring Kekeringan SPI</span>
         </button>
 
         <button
@@ -136,7 +136,7 @@ export default function ExtremesHydroWorkspace({ ws }: ExtremesHydroWorkspacePro
               <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center gap-3">
                 <ShieldAlert className="h-5 w-5 text-amber-500 shrink-0" />
                 <div className="text-xs text-slate-600 dark:text-slate-300">
-                  <strong className="text-slate-900 dark:text-slate-100">Indeks Ekstremitas In-Situ (ETCCDI):</strong> Beroperasi menggunakan rekaman telemetri harian stasiun sensor fisik. Untuk wilayah regional <strong>{activeLocation.name}</strong>, evaluasi bahaya kekeringan &amp; kebasahan iklim didasarkan pada Indeks Presipitasi Terstandarisasi (SPI WMO).
+                  <strong className="text-slate-900 dark:text-slate-100">Indeks Ekstremitas In-Situ (ETCCDI):</strong> Beroperasi menggunakan rekaman telemetri harian stasiun sensor fisik. Untuk wilayah regional <strong>{activeLocation.name}</strong>, evaluasi bahaya kekeringan &amp; kebasahan iklim didasarkan pada Indeks Presipitasi Terstandarisasi (SPI).
                 </div>
               </div>
             )}

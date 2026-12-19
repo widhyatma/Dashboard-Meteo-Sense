@@ -389,7 +389,7 @@ export const MonsoonAgrometSection: React.FC<MonsoonAgrometSectionProps> = ({
               <span className="p-1 rounded-md bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
                 <HelpCircle className="h-3.5 w-3.5" />
               </span>
-              Kriteria Awal Musim (Onset) BMKG
+              Kriteria Awal Musim (Onset)
             </div>
             <p>
               Awal Musim Hujan (AMH) ditetapkan apabila jumlah curah hujan dalam satu <strong>dasarian (10 hari) ≥ 50 mm</strong> dan diikuti oleh 2 dasarian berikutnya, disertai dengan aktifnya angin baratan (U &gt; 0).

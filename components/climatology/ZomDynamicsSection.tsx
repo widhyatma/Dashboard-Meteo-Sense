@@ -124,7 +124,7 @@ export function ZomDynamicsSection({
                 yAxis: 50,
                 lineStyle: { color: "#ef4444", type: "dashed", width: 1.5 },
                 label: {
-                  formatter: "Ambang Batas Musim BMKG (50 mm)",
+                  formatter: "Ambang Batas Musim (50 mm)",
                   position: "insideStartTop",
                   fontSize: 10,
                   color: "#ef4444",
@@ -178,7 +178,7 @@ export function ZomDynamicsSection({
           <div className="space-y-1">
             <div className="flex items-center gap-2 flex-wrap">
               <Badge variant="outline" className="bg-teal-100 text-teal-900 dark:bg-teal-950 dark:text-teal-200 border-teal-300 text-[10px] font-bold">
-                Standar BMKG ZOM (Zona Musim)
+                Zona Musim (ZOM)
               </Badge>
               <Badge variant="outline" className="bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300 text-[10px]">
                 Profil 36 Dasarian (Normal 1991–2020)
@@ -186,10 +186,10 @@ export function ZomDynamicsSection({
             </div>
             <CardTitle className="text-base sm:text-lg font-extrabold tracking-tight flex items-center gap-2 text-slate-900 dark:text-slate-100">
               <CalendarDays className="h-5 w-5 text-teal-500" />
-              Dinamika 36 Dasarian &amp; Prediksi Onset Musim BMKG
+              Dinamika 36 Dasarian &amp; Prediksi Onset Musim
             </CardTitle>
             <CardDescription className="text-xs text-slate-500 dark:text-slate-400">
-              Penetapan Awal Musim Hujan (AMH) &amp; Awal Musim Kemarau (AMK) berdasarkan kaidah resmi BMKG (ambang batas 50 mm/dasarian selama 3 dasarian berurutan).
+              Penetapan Awal Musim Hujan (AMH) &amp; Awal Musim Kemarau (AMK) berdasarkan kriteria dasarian (ambang batas 50 mm/dasarian selama 3 dasarian berurutan).
             </CardDescription>
           </div>
         </div>
@@ -204,7 +204,7 @@ export function ZomDynamicsSection({
               <span className="text-xs font-bold text-emerald-800 dark:text-emerald-200 flex items-center gap-1.5">
                 <CloudRain className="h-4 w-4 text-emerald-600" /> Awal Musim Hujan (AMH)
               </span>
-              <Badge className="bg-emerald-600 text-white text-[10px]">BMKG Rule</Badge>
+              <Badge className="bg-emerald-600 text-white text-[10px]">Kriteria AMH</Badge>
             </div>
             <div>
               <div className="text-2xl font-black text-emerald-950 dark:text-emerald-100 font-mono">
@@ -225,7 +225,7 @@ export function ZomDynamicsSection({
               <span className="text-xs font-bold text-amber-800 dark:text-amber-200 flex items-center gap-1.5">
                 <SunMedium className="h-4 w-4 text-amber-600" /> Awal Musim Kemarau (AMK)
               </span>
-              <Badge className="bg-amber-600 text-white text-[10px]">BMKG Rule</Badge>
+              <Badge className="bg-amber-600 text-white text-[10px]">Kriteria AMK</Badge>
             </div>
             <div>
               <div className="text-2xl font-black text-amber-950 dark:text-amber-100 font-mono">
@@ -275,10 +275,10 @@ export function ZomDynamicsSection({
           <ReactECharts option={chartOption} style={{ height: "100%", width: "100%" }} opts={{ renderer: "svg" }} />
         </div>
 
-        {/* BMKG Sifat Hujan Guidance Strip */}
+        {/* Sifat Hujan Guidance Strip */}
         <div className="p-3.5 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 text-xs space-y-2">
           <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5 text-xs">
-            <Info className="h-4 w-4 text-blue-500" /> Kaidah Sifat Hujan BMKG (Evaluasi Terhadap Normal 1991–2020):
+            <Info className="h-4 w-4 text-blue-500" /> Kaidah Sifat Hujan (Evaluasi Terhadap Normal 1991–2020):
           </span>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-[11px]">
             <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/40 rounded-lg border border-emerald-200 dark:border-emerald-900/50">

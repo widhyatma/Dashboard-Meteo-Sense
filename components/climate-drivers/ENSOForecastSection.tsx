@@ -403,7 +403,7 @@ export const ENSOForecastSection: React.FC<ENSOForecastSectionProps> = ({
                     Sistem Operasional: European Centre for Medium-Range Weather Forecasts (SEAS5)
                   </span>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                    Data memuat 51 trayektori ensemble fisik coupled IFS-NEMO. Ambang batas ENSO mengacu standar NOAA/BMKG: 
+                    Data memuat 51 trayektori ensemble fisik coupled IFS-NEMO. Ambang batas fase ENSO: 
                     <span className="text-rose-600 font-semibold ml-1">≥ +0.5°C (El Niño)</span>, 
                     <span className="text-blue-600 font-semibold ml-1">≤ -0.5°C (La Niña)</span>, dan 
                     <span className="text-slate-600 dark:text-slate-400 font-semibold ml-1">antara -0.5 s/d +0.5°C (Netral)</span>.
@@ -559,7 +559,7 @@ export const ENSOForecastSection: React.FC<ENSOForecastSectionProps> = ({
                   <div className="flex items-center gap-2">
                     <Sparkles className="h-4 w-4 text-indigo-500" />
                     <span className="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wider">
-                      Referensi Konsensus Iklim BMKG &amp; WMO
+                      Referensi Konsensus Iklim Global
                     </span>
                     <Badge variant="outline" className="text-[9px] font-semibold bg-indigo-100/50 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 border-indigo-300">
                       Rilis: {data.officialConsensus.issuedDate}
@@ -570,7 +570,7 @@ export const ENSOForecastSection: React.FC<ENSOForecastSectionProps> = ({
                   </div>
                 </div>
                 <div className="text-[10px] text-slate-400">
-                  Sumber: ECMWF Copernicus Climate Change Service &amp; BMKG
+                  Sumber: ECMWF Copernicus Climate Change Service
                 </div>
               </div>
 

@@ -234,7 +234,7 @@ export const ModelParameterInspector: React.FC<ModelParameterInspectorProps> = (
     case "quantile_mapping":
     case "quantile_delta_mapping":
       formulaDisplay = "y = F_obs⁻¹(F_era5(x))";
-      formulaDesc = "Penyesuaian fungsi distribusi kumulatif empiris (eCDF) 100 persentil standar klimatologi WMO/IPCC.";
+      formulaDesc = "Penyesuaian fungsi distribusi kumulatif empiris (eCDF) 100 persentil standar klimatologi.";
       paramItems.push({
         label: "Resolusi Kuantil",
         symbol: "Q",

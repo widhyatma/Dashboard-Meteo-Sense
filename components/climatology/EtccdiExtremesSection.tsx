@@ -41,7 +41,7 @@ export function EtccdiExtremesSection({
           <div className="space-y-1">
             <div className="flex items-center gap-2 flex-wrap">
               <Badge variant="outline" className="bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200 border-red-300 text-[10px] font-bold">
-                WMO CCl/CLIVAR/JCOMM ETCCDI
+                Indeks Ekstrem ETCCDI
               </Badge>
               <Badge variant="outline" className="bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300 text-[10px]">
                 Indeks Deteksi Perubahan Iklim &amp; Ekstremitas
@@ -52,7 +52,7 @@ export function EtccdiExtremesSection({
               Indeks Iklim Ekstrem Inti ETCCDI ({stationName})
             </CardTitle>
             <CardDescription className="text-xs text-slate-500 dark:text-slate-400">
-              Evaluasi parameter presipitasi dan suhu ekstrem berbasis kaidah standar internasional WMO.
+              Evaluasi parameter presipitasi dan suhu ekstrem berbasis indeks klimatologi ETCCDI.
             </CardDescription>
           </div>
           <div className="text-xs text-slate-400">
@@ -65,7 +65,7 @@ export function EtccdiExtremesSection({
         {/* Presipitasi Ekstrem */}
         <div className="space-y-3">
           <span className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-            <CloudRain className="h-4 w-4 text-blue-500" /> Presipitasi &amp; Curah Hujan Ekstrem (WMO ETCCDI)
+            <CloudRain className="h-4 w-4 text-blue-500" /> Presipitasi &amp; Curah Hujan Ekstrem (ETCCDI)
           </span>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
@@ -111,7 +111,7 @@ export function EtccdiExtremesSection({
               <div className="text-xl font-black font-mono text-amber-900 dark:text-amber-100">
                 {indices.r50mm} <span className="text-[10px] font-normal">hari</span>
               </div>
-              <span className="text-[9px] text-slate-400 block">Ambang BMKG ≥50mm</span>
+              <span className="text-[9px] text-slate-400 block">Ambang ≥50mm</span>
             </div>
 
             {/* R95p */}

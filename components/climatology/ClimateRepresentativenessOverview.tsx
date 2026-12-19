@@ -75,7 +75,7 @@ export const ClimateRepresentativenessOverview: React.FC<ClimateRepresentativene
     return detectIndonesianClimateRegime(coordinates.lat, coordinates.lng, selectedMonth, era5Elevation);
   }, [coordinates.lat, coordinates.lng, selectedMonth, era5Elevation]);
 
-  // 2. Sifat Hujan BMKG (AN / N / BN)
+  // 2. Sifat Hujan (AN / N / BN)
   const rainCharacter = useMemo(() => {
     return classifyBmkgRainCharacter(observedRainTotal, normalRainTotal);
   }, [observedRainTotal, normalRainTotal]);
@@ -85,12 +85,12 @@ export const ClimateRepresentativenessOverview: React.FC<ClimateRepresentativene
     return calculateTemperatureAnomaly(observedTempMean, normalTempMean);
   }, [observedTempMean, normalTempMean]);
 
-  // 4. Klasifikasi Hari Tanpa Hujan (HTH) BMKG
+  // 4. Klasifikasi Hari Tanpa Hujan (HTH)
   const hthInfo = useMemo(() => {
     return classifyBmkgDryDays(consecutiveDryDays);
   }, [consecutiveDryDays]);
 
-  // 5. Kelengkapan Data Observasi (WMO)
+  // 5. Kelengkapan Data Observasi
   const daysInMonth = useMemo(() => {
     return new Date(selectedYear, selectedMonth, 0).getDate();
   }, [selectedYear, selectedMonth]);
@@ -123,7 +123,7 @@ export const ClimateRepresentativenessOverview: React.FC<ClimateRepresentativene
               <div className="flex items-center gap-2 flex-wrap">
                 <Badge className={isRegion ? "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 py-0.5 px-2.5" : "bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-800 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 py-0.5 px-2.5"}>
                   <ShieldCheck className="h-3.5 w-3.5" />
-                  {isRegion ? "Sintesis Iklim Regional Standar WMO & BMKG" : "Sintesis Keterwakilan Iklim Standar BMKG & WMO"}
+                  {isRegion ? "Sintesis Iklim Regional" : "Sintesis Keterwakilan Iklim"}
                 </Badge>
                 <Badge variant="outline" className="text-[10px] font-medium text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
                   {periodLabel}
@@ -150,7 +150,7 @@ export const ClimateRepresentativenessOverview: React.FC<ClimateRepresentativene
                 </div>
                 <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center justify-end gap-1.5">
                   <Sparkles className="h-3 w-3 text-emerald-500 dark:text-emerald-400" />
-                  {isRegion ? "ECMWF ERA5 & WMO" : `${completeness.qualityLevel} (${completeness.percentage}%)`}
+                  {isRegion ? "Reanalisis ERA5" : `${completeness.qualityLevel} (${completeness.percentage}%)`}
                 </div>
               </div>
               <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 flex items-center justify-center font-bold text-xs border border-emerald-200 dark:border-emerald-800">
@@ -181,11 +181,11 @@ export const ClimateRepresentativenessOverview: React.FC<ClimateRepresentativene
               </div>
             </div>
 
-            {/* 2. Sifat Hujan BMKG (Station) atau Normal Curah Hujan Regional (Region) */}
+            {/* 2. Sifat Hujan (Station) atau Normal Curah Hujan Regional (Region) */}
             <div className="p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 flex flex-col justify-between space-y-2 hover:border-teal-400 dark:hover:border-teal-500/50 transition duration-200">
               <div className="flex justify-between items-start">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  {isRegion ? "Curah Hujan Normal WMO" : "Sifat Hujan BMKG"}
+                  {isRegion ? "Curah Hujan Normal" : "Sifat Hujan"}
                 </span>
                 <span className="p-1.5 rounded-lg bg-cyan-50 text-cyan-600 dark:bg-cyan-950/50 dark:text-cyan-300">
                   <CloudRain className="h-4 w-4" />
@@ -209,7 +209,7 @@ export const ClimateRepresentativenessOverview: React.FC<ClimateRepresentativene
                           : normalRainTotal <= 500
                           ? "Tinggi (300–500 mm)"
                           : "Sangat Tinggi (>500 mm)"
-                        : "Standar WMO"}
+                        : "Normal 30-Thn"}
                     </strong>
                   </div>
                 </div>
@@ -235,11 +235,11 @@ export const ClimateRepresentativenessOverview: React.FC<ClimateRepresentativene
               </div>
             </div>
 
-            {/* 3. Anomali Suhu Termal (Station) atau Normal Suhu WMO (Region) */}
+            {/* 3. Anomali Suhu Termal (Station) atau Normal Suhu (Region) */}
             <div className="p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 flex flex-col justify-between space-y-2 hover:border-teal-400 dark:hover:border-teal-500/50 transition duration-200">
               <div className="flex justify-between items-start">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  {isRegion ? "Suhu Normal WMO" : "Anomali Suhu Termal"}
+                  {isRegion ? "Suhu Normal" : "Anomali Suhu Termal"}
                 </span>
                 <span className="p-1.5 rounded-lg bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-300">
                   <ThermometerSun className="h-4 w-4" />
@@ -254,7 +254,7 @@ export const ClimateRepresentativenessOverview: React.FC<ClimateRepresentativene
                     <span className="text-[10px] text-slate-500 dark:text-slate-400">Rerata Grid</span>
                   </div>
                   <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    Acuan: <strong className="text-slate-800 dark:text-slate-200">WMO Standard 1991–2020</strong>
+                    Acuan: <strong className="text-slate-800 dark:text-slate-200">Normal Klimatologi 1991–2020</strong>
                   </div>
                 </div>
               ) : (
@@ -263,7 +263,7 @@ export const ClimateRepresentativenessOverview: React.FC<ClimateRepresentativene
                     <span className="text-xl font-bold text-slate-900 dark:text-slate-100">
                       {tempAnomaly.deltaT > 0 ? `+${tempAnomaly.deltaT}` : tempAnomaly.deltaT}°C
                     </span>
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400">vs Normal WMO/ERA5</span>
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400">vs Normal ERA5</span>
                   </div>
                   <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
                     Rerata: <strong className="text-slate-800 dark:text-slate-200">{observedTempMean?.toFixed(1) ?? "-"}°C</strong> (Norm: {normalTempMean?.toFixed(1) ?? "-"}°C)
@@ -281,7 +281,7 @@ export const ClimateRepresentativenessOverview: React.FC<ClimateRepresentativene
             <div className="p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 flex flex-col justify-between space-y-2 hover:border-teal-400 dark:hover:border-teal-500/50 transition duration-200">
               <div className="flex justify-between items-start">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  {isRegion ? "Estimasi HTH Wilayah" : "Indeks HTH BMKG"}
+                  {isRegion ? "Estimasi HTH Wilayah" : "Indeks HTH"}
                 </span>
                 <span className="p-1.5 rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-300">
                   <Sun className="h-4 w-4" />
@@ -338,7 +338,7 @@ export const ClimateRepresentativenessOverview: React.FC<ClimateRepresentativene
               <p className="leading-relaxed">
                 {isRegion ? (
                   <>
-                    <strong className="text-slate-800 dark:text-slate-200">Interpretasi Wilayah:</strong> Wilayah <strong className="text-slate-800 dark:text-slate-200">{stationName}</strong> berada dalam rezim iklim <strong className="text-slate-800 dark:text-slate-200">{regimeInfo.title}</strong> pada fase <em>{regimeInfo.currentSeasonPhase}</em> dengan proyeksi puncak hujan pada <strong className="text-slate-800 dark:text-slate-200">{regimeInfo.peakRainfallMonths}</strong>. Berdasarkan reanalisis grid WMO 1991–2020, normal curah hujan periode ini adalah <strong className="text-slate-800 dark:text-slate-200">{normalRainTotal?.toFixed(1) ?? "-"} mm</strong> dengan estimasi suhu rata-rata <strong className="text-slate-800 dark:text-slate-200">{normalTempMean?.toFixed(1) ?? "-"}°C</strong>. Neraca air klimatologis wilayah berstatus <strong className="text-slate-800 dark:text-slate-200">{waterDeficit >= 0 ? "Surplus Ketercukupan" : "Defisit Hidrologis"}</strong>.
+                    <strong className="text-slate-800 dark:text-slate-200">Interpretasi Wilayah:</strong> Wilayah <strong className="text-slate-800 dark:text-slate-200">{stationName}</strong> berada dalam rezim iklim <strong className="text-slate-800 dark:text-slate-200">{regimeInfo.title}</strong> pada fase <em>{regimeInfo.currentSeasonPhase}</em> dengan proyeksi puncak hujan pada <strong className="text-slate-800 dark:text-slate-200">{regimeInfo.peakRainfallMonths}</strong>. Berdasarkan reanalisis grid klimatologi 1991–2020, normal curah hujan periode ini adalah <strong className="text-slate-800 dark:text-slate-200">{normalRainTotal?.toFixed(1) ?? "-"} mm</strong> dengan estimasi suhu rata-rata <strong className="text-slate-800 dark:text-slate-200">{normalTempMean?.toFixed(1) ?? "-"}°C</strong>. Neraca air klimatologis wilayah berstatus <strong className="text-slate-800 dark:text-slate-200">{waterDeficit >= 0 ? "Surplus Ketercukupan" : "Defisit Hidrologis"}</strong>.
                   </>
                 ) : (
                   <>

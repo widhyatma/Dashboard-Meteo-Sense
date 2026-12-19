@@ -71,7 +71,7 @@ export default function ReanalysisWorkspace({ ws }: ReanalysisWorkspaceProps) {
           }`}
         >
           <Globe className="h-3.5 w-3.5 text-indigo-500" />
-          <span>Grid Multidekade &amp; Persentil WMO</span>
+          <span>Grid Multidekade &amp; Persentil Iklim</span>
         </button>
 
         <button
@@ -95,7 +95,7 @@ export default function ReanalysisWorkspace({ ws }: ReanalysisWorkspaceProps) {
           }`}
         >
           <CalendarDays className="h-3.5 w-3.5 text-teal-500" />
-          <span>Dinamika 36 Dasarian &amp; ZOM BMKG</span>
+          <span>Dinamika 36 Dasarian &amp; Zona Musim (ZOM)</span>
         </button>
       </div>
 
@@ -139,7 +139,7 @@ export default function ReanalysisWorkspace({ ws }: ReanalysisWorkspaceProps) {
           />
         )}
 
-        {/* 3. ZOM BMKG & DINAMIKA 36 DASARIAN */}
+        {/* 3. ZOM & DINAMIKA 36 DASARIAN */}
         {activeSubTab === "zom-onset" && (
           <ZomDynamicsSection
             dasarians={wmoNormalsData?.normals?.dasarians || null}

@@ -191,7 +191,7 @@ export default function KoreksiDataPage() {
       {/* 1. Header Banner */}
       <PageHeaderBanner
         title="Koreksi & Rekonstruksi Data Sensor"
-        subtitle="Pembersihan anomali, eliminasi radiasi surya berlebih, interpolasi cerdas, dan imputasi celah data kontinu 1440 menit/hari berstandar WMO."
+        subtitle="Pembersihan anomali, eliminasi radiasi surya berlebih, interpolasi cerdas, dan imputasi celah data kontinu 1440 menit/hari."
         icon={Wrench}
         gradient="indigo"
       />

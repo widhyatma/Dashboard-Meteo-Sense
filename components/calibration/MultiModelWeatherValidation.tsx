@@ -1038,7 +1038,7 @@ export const MultiModelWeatherValidation: React.FC<MultiModelWeatherValidationPr
                 <strong>Interpretasi Verifikasi Model:</strong> Nilai <strong>RMSE</strong> yang lebih kecil menunjukkan akurasi prediksi yang lebih tinggi. Nilai <strong>MBE positif (+)</strong> mengindikasikan model memprediksi nilai lebih tinggi daripada kondisi riil lapangan (overestimate), sedangkan <strong>MBE negatif (-)</strong> mengindikasikan underestimasi.
               </p>
               <p className="text-[11px] text-slate-500">
-                Data AWS stasiun otomatis diagregasi per jam menggunakan standar meteorologi WMO/BMKG agar selaras sempurna 1-ke-1 dengan stempel waktu model cuaca global.
+                Data AWS stasiun otomatis diagregasi per jam menggunakan standar sinoptik agar selaras sempurna 1-ke-1 dengan stempel waktu model cuaca global.
               </p>
             </div>
           </div>

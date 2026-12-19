@@ -5,7 +5,7 @@
 <h1 align="center">Dashboard Meteo Sense</h1>
 
 <p align="center">
-  Portal web pemantauan stasiun cuaca otomatis (AWS), prakiraan cuaca, analisis meteorologi-klimatologi, dinamika iklim global, dan pelaporan operasional berbasis standar WMO/BMKG untuk jaringan <b>Jerukagung Meteorologi</b>.
+  Portal web pemantauan stasiun cuaca otomatis (AWS), prakiraan cuaca, analisis meteorologi-klimatologi, dinamika iklim global, dan pelaporan operasional untuk jaringan <b>Jerukagung Meteorologi</b>.
 </p>
 
 <p align="center">
@@ -60,7 +60,7 @@
 ### 5. Kalibrasi, Basis Data & Koreksi Data (Admin)
 - **Kalibrasi & Validasi Bias** (`/dashboard/kalibrasi`): Pencocokan data sensor terhadap referensi (termasuk perbandingan ERA5–AWS), evaluasi metrik statistik (MBE, MAE, RMSE, $R^2$), fitting regresi (offset, linier, polinomial), dan penyimpanan koefisien kalibrasi ke Firestore.
 - **Koreksi Data & Imputasi Celah 1-Menit** (`/dashboard/koreksi-data`):
-  - **Koreksi Nilai & Anomali:** Deteksi otomatis batas WMO, *spike jump*, *flatline*, dan *solar radiative overheating* dengan *dual-threshold hysteresis*, *baseline* malam 22:00–05:00 WIB (median + pemangkasan 3×IQR), rekonstruksi **Cosine-Hermite** 4-variabel, rekalkulasi RH via **August-Roche-Magnus**, grafik diagnostik `Excess_ΔT(t)`, serta ekspor CSV/JSON berstandar `qc_flag (0..3)`.
+  - **Koreksi Nilai & Anomali:** Deteksi otomatis batas fisik meteorologi, *spike jump*, *flatline*, dan *solar radiative overheating* dengan *dual-threshold hysteresis*, *baseline* malam 22:00–05:00 WIB (median + pemangkasan 3×IQR), rekonstruksi **Cosine-Hermite** 4-variabel, rekalkulasi RH via **August-Roche-Magnus**, grafik diagnostik `Excess_ΔT(t)`, serta ekspor CSV/JSON berstandar `qc_flag (0..3)`.
   - **Imputasi Celah Data (1440 Menit/Hari):** Mesin imputasi 2-fase hibrida (mikro PCHIP + makro histori pola node / AWS tetangga / model ECMWF) dilengkapi **4 uji QC otomatis** (*Gross Range*, *Step Check*, *Local MAD / Overshoot*, *Cross-Parameter*), **Heatmap Kelengkapan & QC Imputasi Harian** (2 mode: *Status & QC* piecewise dan *Kontinuitas Nilai* continuous dengan arsiran `decal`), serta sinkronisasi zoom `±30 menit` pada line chart.
 - **Basis Data** (`/dashboard/data`): Eksplorasi dan inspeksi deret waktu observasi historis berbasis Plotly.
 
@@ -72,7 +72,7 @@
 
 ## Standar Meteorologi & Metode Ilmiah
 
-- **Curah Hujan Harian Sinoptik (WMO/BMKG):** Akumulasi 24 jam dihitung pada jendela **00:00:00Z–23:59:59Z** (07:00–07:00 WIB) dengan proteksi *jitter* negatif mikro (`|ΔR| <= 1.0 mm`) dan validasi reset counter harian (`R_t <= 5.0 mm`).
+- **Curah Hujan Harian Sinoptik:** Akumulasi 24 jam dihitung pada jendela **00:00:00Z–23:59:59Z** (07:00–07:00 WIB) dengan proteksi *jitter* negatif mikro (`|ΔR| <= 1.0 mm`) dan validasi reset counter harian (`R_t <= 5.0 mm`).
 - **Termodinamika & Batas Fisik RH:** Rekalkulasi kelembapan relatif memakai persamaan **August-Roche-Magnus** (`a = 17.625`, `b = 243.04`) dengan batas fisik mutlak `0%–100%`, pengamanan $T_d \le T$, serta penyempitan ketidakpastian RH di dekat saturasi ($RH \ge 90\%$).
 - **Quality Control Radiasi Surya & Imputasi:** Rekonstruksi suhu/embun memakai *Cosine-Hermite* berbatas *overshoot* monoton, gerbang drift barometrik (`>= 0.6 hPa`), dan 4 lapis uji QC otomatis untuk penandaan outlier hasil imputasi 1-menit.
 

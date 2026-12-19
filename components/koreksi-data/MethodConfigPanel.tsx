@@ -205,7 +205,7 @@ export function MethodConfigPanel({
             {
               id: "clamp",
               title: "Batas Fisik (Clamp)",
-              desc: "Penjepitan batas WMO",
+              desc: "Penjepitan batas fisik",
               icon: ShieldAlert,
             },
             {
@@ -329,7 +329,7 @@ export function MethodConfigPanel({
             </div>
           )}
 
-          {/* 3. Clamp WMO */}
+          {/* 3. Clamp Fisik */}
           {correctionMethod === "clamp" && (
             <div className="space-y-3">
               <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">

@@ -112,6 +112,13 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **Agregasi Counter Hujan Kumulatif**: `aggregateSensorToHourly()` wajib memeriksa **median interval waktu (`dt <= 1800s`)** (bukan hanya `length > 1500`) dan menggunakan `computeCumulativeRainDeltaStep()` agar curah hujan tidak terkalikan 60x.
 - **Blokir Simpan Sintetis**: Jika fallback sintetis aktif di `/dashboard/kalibrasi`, UI wajib menampilkan banner peringatan dan memblokir penyimpanan draft/commit ke Firestore.
 
+### 13. Kebijakan Netralitas Istilah Instansi Resmi (Anti-Agency Claims)
+- **Larangan Mutlak Pencantuman Istilah Instansi Non-Kredit**:
+  - DILARANG mencantumkan nama, singkatan, atau rujukan instansi/lembaga resmi meteorologi maupun klimatologi (**BMKG**, **WMO**, **NOAA**, **ECMWF**, **BoM**, **NASA**, **NCICS**, **JMA**, **UKMO**, **Météo-France**, dll.) pada judul, subjudul, banner, tombol, badge, tooltip, label sumbu, kop/isi laporan, maupun klaim standar (mis. `"Standar Baku BMKG"`, `"Standar WMO"`, `"UTC (BMKG)"`, `"UTC (WMO)"`, `"Klasifikasi BMKG"`, `"WMO No. 8"`, `"WMO No. 100"`, `"Batas WMO"`, `"Filter Fisika WMO"`).
+  - Gunakan istilah ilmiah netral: `"Standar Sinoptik UTC"`, `"UTC (Sinoptik)"`, `"Klasifikasi Intensitas Curah Hujan"`, `"Batas Fisik Meteorologi"`, `"Filter Fisika Atmosfer"`, `"August-Roche-Magnus"`, `"Normal Klimatologi (30 Tahun)"`.
+- **Pengecualian Tunggal (Kredit Sumber Data Faktual)**:
+  - Nama instansi **hanya boleh** dicantumkan murni sebagai **kredit/atribusi sumber data** (mis. `"Sumber Data: ..."` atau label asal dataset eksternal) bagi data yang benar-benar ditarik dari layanan/API instansi tersebut. Lihat rincian di `.agents/rules/official-agency-naming-policy.md`.
+
 <!-- BEGIN:nextjs-agent-upgrade -->
 
 ## Next.js upgrade reminders

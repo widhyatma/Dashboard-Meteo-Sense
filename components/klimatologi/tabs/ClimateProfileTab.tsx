@@ -27,10 +27,10 @@ export function ClimateProfileTab({
         <div>
           <h2 className="text-base font-bold text-blue-950 dark:text-blue-100 flex items-center gap-2">
             <CloudSun className="h-5 w-5 text-blue-500" />
-            Profil Normal Klimatologis WMO 1991–2020 &amp; Taksonomi Iklim Tropis
+            Profil Normal Klimatologis 1991–2020 &amp; Taksonomi Iklim Tropis
           </h2>
           <p className="text-xs text-blue-800 dark:text-blue-300 mt-0.5">
-            Diagram Iklim Walter-Lieth resmi WMO ($P=2T$) · Klasifikasi Oldeman Pangan · Mohr/Schmidt-Ferguson Kehutanan · Taksonomi Global Köppen-Geiger untuk <strong>{activeLocation.name}</strong>
+            Diagram Iklim Walter-Lieth ($P=2T$) · Klasifikasi Oldeman Pangan · Mohr/Schmidt-Ferguson Kehutanan · Taksonomi Global Köppen-Geiger untuk <strong>{activeLocation.name}</strong>
           </p>
         </div>
         <Button
@@ -47,7 +47,7 @@ export function ClimateProfileTab({
       {isWmoNormalsLoading && !wmoNormalsData ? (
         <div className="flex flex-col items-center justify-center h-64 space-y-3 bg-white dark:bg-slate-900 rounded-xl">
           <Loader2 className="h-8 w-8 animate-spin text-blue-500" />
-          <p className="text-xs text-slate-500 font-medium">Mengambil 30-tahun arsip WMO 1991–2020 dan menghitung bioklimatologi untuk {activeLocation.name}...</p>
+          <p className="text-xs text-slate-500 font-medium">Mengambil arsip normal klimatologi 30-tahun (1991–2020) dan menghitung bioklimatologi untuk {activeLocation.name}...</p>
         </div>
       ) : (
         <>

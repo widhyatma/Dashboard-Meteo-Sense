@@ -434,7 +434,7 @@ export function AgrometTab({
           {/* 1c. Prediksi Ensemble Multi-Model & Google WeatherNext 2 AI */}
           <EnsembleAgrometSection lat={activeCoords.lat} lon={activeCoords.lng} isDarkMode={isDarkMode} />
 
-          {/* 1d. Dinamika Monsun & Kalender Tanam BMKG */}
+          {/* 1d. Dinamika Monsun & Kalender Tanam */}
           <MonsoonAgrometSection isDarkMode={isDarkMode} />
 
           {/* 1e. Peta Lahan & Distribusi Agregasi Waktu */}

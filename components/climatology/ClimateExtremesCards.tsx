@@ -32,7 +32,7 @@ export const ClimateExtremesCards: React.FC<ClimateExtremesCardsProps> = ({
 }) => {
   const [showAverages, setShowAverages] = useState(false);
 
-  // Helper for BMKG Rain Badge styling
+  // Helper for Rain Badge styling
   const getRainBadge = (category: string) => {
     switch (category) {
       case "Ekstrem":
@@ -86,7 +86,7 @@ export const ClimateExtremesCards: React.FC<ClimateExtremesCardsProps> = ({
               </Badge>
             </h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Deteksi rekor puncak dan ambang batas cuaca ekstrem (WMO/BMKG) skala Dasarian, Bulanan, dan Tahunan.
+              Deteksi rekor puncak dan ambang batas cuaca ekstrem skala Dasarian, Bulanan, dan Tahunan.
             </p>
           </div>
         </div>
@@ -290,7 +290,7 @@ export const ClimateExtremesCards: React.FC<ClimateExtremesCardsProps> = ({
                 <span className="text-xs font-bold text-slate-500">hPa</span>
               </div>
               <div className="text-[10px] text-slate-600 dark:text-slate-400 font-medium truncate mt-0.5">
-                {extremes.pressure.minObserved?.dateStr || "Rekor WMO / ERA5"}
+                {extremes.pressure.minObserved?.dateStr || "Rekor ERA5"}
               </div>
             </div>
 

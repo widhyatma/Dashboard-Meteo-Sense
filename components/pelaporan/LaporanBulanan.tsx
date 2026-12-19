@@ -1119,10 +1119,10 @@ Tekanan Udara Rata-Rata: ${pressMin} - ${pressMax} hPa${provenanceNote}`;
                     </CardContent>
                   </Card>
 
-                  {/* Catatan Kaki Provenansi & Integritas Data (WMO No. 100) */}
+                  {/* Catatan Kaki Provenansi & Integritas Data */}
                   {imputationSummary.imputedDays > 0 && (
                     <div className="mt-4 p-3 bg-slate-50 border border-slate-200 rounded text-[10px] text-slate-600 break-inside-avoid">
-                      <div className="font-bold text-slate-800 mb-0.5">Catatan Provenansi & Integritas Data (WMO No. 100):</div>
+                      <div className="font-bold text-slate-800 mb-0.5">Catatan Provenansi & Integritas Data:</div>
                       <p>
                         Sebanyak {imputationSummary.imputedDays} hari data pada periode ini ({imputationSummary.imputedDates.slice(0, 10).join(", ")}{imputationSummary.imputedDates.length > 10 ? "..." : ""}) merupakan hasil estimasi imputasi saintifik berbasis reanalisis atmosferik {imputationSummary.sourceModel} untuk mengisi kekosongan telemetri sensor stasiun cuaca otomatis.
                       </p>
@@ -1222,10 +1222,10 @@ Tekanan Udara Rata-Rata: ${pressMin} - ${pressMax} hPa${provenanceNote}`;
               </CardContent>
             </Card>
 
-            {/* Catatan Kaki Provenansi & Integritas Data (WMO No. 100) */}
+            {/* Catatan Kaki Provenansi & Integritas Data */}
             {imputationSummary.imputedDays > 0 && (
               <div className="mt-4 p-3 bg-slate-50 border border-slate-200 rounded text-[10px] text-slate-600 break-inside-avoid">
-                <div className="font-bold text-slate-800 mb-0.5">Catatan Provenansi & Integritas Data (WMO No. 100):</div>
+                <div className="font-bold text-slate-800 mb-0.5">Catatan Provenansi & Integritas Data:</div>
                 <p>
                   Sebanyak {imputationSummary.imputedDays} hari data pada periode ini ({imputationSummary.imputedDates.slice(0, 10).join(", ")}{imputationSummary.imputedDates.length > 10 ? "..." : ""}) merupakan hasil estimasi imputasi saintifik berbasis reanalisis atmosferik {imputationSummary.sourceModel} untuk mengisi kekosongan telemetri sensor stasiun cuaca otomatis.
                 </p>

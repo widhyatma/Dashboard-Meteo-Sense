@@ -381,7 +381,7 @@ Tekanan Udara Rata-Rata: ${minPress} - ${maxPress} hPa`;
         startMs = start.getTime();
         endMs = end.getTime();
       } else {
-        // BMKG & WMO Standard Synoptic UTC Window (00:00:00.000 – 23:59:59.999 UTC)
+        // Standard Synoptic UTC Window (00:00:00.000 – 23:59:59.999 UTC)
         const fromDate = new Date(dateRange.from);
         const toDate = new Date(dateRange.to);
         startMs = Date.UTC(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate(), 0, 0, 0, 0);
@@ -478,9 +478,9 @@ Tekanan Udara Rata-Rata: ${minPress} - ${maxPress} hPa`;
                     size="sm"
                     onClick={() => setObservationMode('utc')}
                     className={cn("h-7 text-xs px-2 sm:px-2.5 font-medium", observationMode === 'utc' && "bg-white dark:bg-slate-900 text-sky-600 shadow-sm")}
-                    title="00:00 – 24:00 UTC (07:00 – 07:00 WIB H+1) Standar Baku WMO/BMKG"
+                    title="00:00 – 24:00 UTC (07:00 – 07:00 WIB H+1) Standar Sinoptik UTC"
                   >
-                    UTC (BMKG)
+                    UTC (Sinoptik)
                   </Button>
                 </div>
 

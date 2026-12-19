@@ -135,7 +135,7 @@ export const PressureCharts: React.FC<PressureChartsProps> = ({
           data: [
             {
               yAxis: Number(era5NormalPress.toFixed(2)),
-              name: "Normal Iklim (WMO / ERA5)",
+              name: "Normal Iklim (ERA5)",
               lineStyle: { color: "#f59e0b", type: "dashed", width: 2 },
               label: {
                 formatter: `Normal Iklim: ${Number(era5NormalPress.toFixed(2))} hPa`,
@@ -189,7 +189,7 @@ export const PressureCharts: React.FC<PressureChartsProps> = ({
 
     if (preset === "yearly" && monthlyNormals && monthlyNormals.length === 12 && points.length <= 12) {
       series.push({
-        name: "Normal Bulanan (WMO / ERA5)",
+        name: "Normal Bulanan (ERA5)",
         type: "line",
         data: monthlyNormals.map((v) => Number(v.toFixed(2))),
         itemStyle: { color: "#f59e0b" },
@@ -198,7 +198,7 @@ export const PressureCharts: React.FC<PressureChartsProps> = ({
         symbolSize: 6,
         smooth: true,
       });
-      legendNames.push("Normal Bulanan (WMO / ERA5)");
+      legendNames.push("Normal Bulanan (ERA5)");
     }
 
     return {
@@ -271,7 +271,7 @@ export const PressureCharts: React.FC<PressureChartsProps> = ({
               </span>
             </div>
             <div className="flex flex-col">
-              <span className="text-slate-500 dark:text-slate-400 font-medium">Normal Klimatologis (WMO / ERA5)</span>
+              <span className="text-slate-500 dark:text-slate-400 font-medium">Normal Klimatologis (ERA5)</span>
               <span className="text-sm font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">
                 {era5NormalPress.toFixed(2)} hPa
               </span>

@@ -18,7 +18,7 @@ export default function Page() {
                 gradient="sky"
                 icon={CloudSun}
                 title="Prakiraan Cuaca & Outlook"
-                subtitle="Prakiraan cuaca resolusi tinggi BMKG Nowcasting dan penyusunan template laporan outlook cuaca resmi"
+                subtitle="Prakiraan cuaca resolusi tinggi berbasis data publik dan penyusunan template laporan outlook cuaca"
                 actions={
                     <div className="flex items-center gap-2 bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-700/60 text-xs text-slate-300 font-medium">
                         <Calendar className="h-3.5 w-3.5 text-sky-400 shrink-0" />

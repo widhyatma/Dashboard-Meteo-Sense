@@ -971,14 +971,14 @@ export const TropicalWavesViewer: React.FC<TropicalWavesViewerProps> = ({ mjoSta
         </TabsContent>
 
         {/* ========================================================= */}
-        {/* TAB 4: DAMPAK CUACA & PANDUAN PRAKIRAWAN BMKG               */}
+        {/* TAB 4: DAMPAK CUACA & PANDUAN PRAKIRAWAN                    */}
         {/* ========================================================= */}
         <TabsContent value="bmkg_guide" className="space-y-4 mt-0">
           <Card className="border-none shadow-sm dark:bg-slate-900 bg-white">
             <CardHeader className="pb-3 border-b dark:border-slate-800">
               <CardTitle className="text-lg font-bold flex items-center gap-2 text-slate-900 dark:text-slate-100">
                 <ShieldCheck className="h-5 w-5 text-indigo-500" />
-                Panduan Operasional Prakirawan BMKG: Superposisi Gelombang Atmosfer
+                Panduan Operasional Prakirawan: Superposisi Gelombang Atmosfer
               </CardTitle>
               <CardDescription className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
                 Memahami bagaimana interferensi konstruktif antar gelombang memicu cuaca ekstrem di kepulauan Indonesia.

@@ -208,7 +208,7 @@ export function ClimateClassificationCard({
                   </div>
                   <div>
                     <CardTitle className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                      Köppen-Geiger (WMO)
+                      Köppen-Geiger
                     </CardTitle>
                     <CardDescription className="text-[11px] text-slate-500">
                       Standar Taksonomi Iklim Global

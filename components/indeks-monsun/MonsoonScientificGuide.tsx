@@ -143,7 +143,7 @@ export const MonsoonScientificGuide: React.FC = () => {
       id: "csi",
       number: "4",
       name: "CSI (Cold Surge Index — Laut Cina Selatan)",
-      author: "Chang et al. (2005) / Standar Operasional BMKG",
+      author: "Chang et al. (2005) / Konvensi Operasional Monsun",
       formula: "Rata-rata spasial angin meridional V925 pada 10°N–15°N, 110°E–115°E",
       icon: ShieldAlert,
       badgeText: "Seruakan Dingin SCS",

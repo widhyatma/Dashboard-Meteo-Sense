@@ -85,7 +85,7 @@ export default function OverviewWorkspace({ ws }: OverviewWorkspaceProps) {
     <div className="space-y-6">
       {/* ── 1. CONSOLIDATED 6 CORE EXECUTIVE KPIS ── */}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5">
-        {/* KPI 1: Suhu Udara vs WMO */}
+        {/* KPI 1: Suhu Udara vs Normal Klimatologi */}
         <Card className="border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 shadow-2xs">
           <CardContent className="p-3.5 flex flex-col justify-between h-full space-y-2">
             <div className="flex justify-between items-start">
@@ -99,7 +99,7 @@ export default function OverviewWorkspace({ ws }: OverviewWorkspaceProps) {
                 {obsTemp !== null ? `${obsTemp.toFixed(1)}°C` : "-"}
               </div>
               <div className="text-[10px] text-slate-500 mt-0.5">
-                Normal WMO: <strong className="text-slate-700 dark:text-slate-300">{normTemp ? `${normTemp.toFixed(1)}°` : "-"}</strong>
+                Normal 30-Thn: <strong className="text-slate-700 dark:text-slate-300">{normTemp ? `${normTemp.toFixed(1)}°` : "-"}</strong>
                 {tempAnomaly !== null && (
                   <span className={`ml-1 font-bold ${tempAnomaly > 0 ? "text-rose-500" : "text-sky-500"}`}>
                     ({tempAnomaly > 0 ? "+" : ""}{tempAnomaly.toFixed(1)}°)
@@ -110,7 +110,7 @@ export default function OverviewWorkspace({ ws }: OverviewWorkspaceProps) {
           </CardContent>
         </Card>
 
-        {/* KPI 2: Akumulasi Hujan vs WMO */}
+        {/* KPI 2: Akumulasi Hujan vs Normal Klimatologi */}
         <Card className="border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 shadow-2xs">
           <CardContent className="p-3.5 flex flex-col justify-between h-full space-y-2">
             <div className="flex justify-between items-start">

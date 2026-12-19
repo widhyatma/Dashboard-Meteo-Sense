@@ -218,7 +218,7 @@ export const GLOSSARY_DATA: GlossaryTerm[] = [
     category: "cams",
     categoryLabel: "Kualitas Udara / CAMS",
     definition: "Gas beracun tanpa warna dan bau yang dihasilkan dari proses pembakaran tidak sempurna bahan bakar fosil dan biomassa/kebakaran hutan.",
-    impactOrUse: "Mengikat hemoglobin dalam darah jauh lebih kuat daripada oksigen. Ambang batas aman harian < 4000 µg/m³ (WHO/BMKG)."
+    impactOrUse: "Mengikat hemoglobin dalam darah jauh lebih kuat daripada oksigen. Ambang batas aman harian < 4000 µg/m³."
   },
   {
     term: "Karbon Dioksida (Carbon Dioxide)",
