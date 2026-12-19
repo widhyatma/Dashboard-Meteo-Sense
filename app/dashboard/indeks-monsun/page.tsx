@@ -4,7 +4,7 @@
 import React, { useEffect, useState } from "react";
 import useSWR from "swr";
 import { Loader2 } from "lucide-react";
-import type { MonsoonIndicesResponse } from "@/app/api/monsoon-indices/route";
+import type { MonsoonIndicesResponse, MonsoonModelKey } from "@/app/api/monsoon-indices/route";
 import { MonsoonIndicesHeader } from "@/components/indeks-monsun/MonsoonIndicesHeader";
 import { MonsoonIndicesSummaryCards } from "@/components/indeks-monsun/MonsoonIndicesSummaryCards";
 import { MonsoonIndicesCharts } from "@/components/indeks-monsun/MonsoonIndicesCharts";
@@ -26,6 +26,7 @@ const fetcher = async (url: string): Promise<MonsoonApiResult> => {
 };
 
 export default function IndeksMonsunPage() {
+  const [selectedModel, setSelectedModel] = useState<MonsoonModelKey>("ecmwf_ifs025");
   const [refreshKey, setRefreshKey] = useState<number>(0);
   const [isDarkMode, setIsDarkMode] = useState(false);
 
@@ -42,8 +43,9 @@ export default function IndeksMonsunPage() {
     return () => observer.disconnect();
   }, []);
 
+  const apiUrl = `/api/monsoon-indices?model=${selectedModel}${refreshKey ? `&_t=${refreshKey}` : ""}`;
   const { data, error, isLoading, isValidating } = useSWR<MonsoonApiResult>(
-    `/api/monsoon-indices${refreshKey ? `?_t=${refreshKey}` : ""}`,
+    apiUrl,
     fetcher,
     {
       revalidateOnFocus: false,
@@ -51,6 +53,11 @@ export default function IndeksMonsunPage() {
       keepPreviousData: true,
     }
   );
+
+  const handleModelChange = (model: MonsoonModelKey) => {
+    setSelectedModel(model);
+    setRefreshKey(0);
+  };
 
   const handleRefresh = () => {
     setRefreshKey(Date.now());
@@ -66,6 +73,8 @@ export default function IndeksMonsunPage() {
         isRefreshing={isLoading || isValidating}
         lastUpdated={data?.lastUpdated}
         referenceDate={data?.referenceDate}
+        selectedModel={selectedModel}
+        onModelChange={handleModelChange}
       />
 
       {isLoading && !data ? (
@@ -91,6 +100,9 @@ export default function IndeksMonsunPage() {
               timeSeries={data.timeSeries}
               indonesiaSummary={data.current?.indonesiaSummary}
               isDarkMode={isDarkMode}
+              dataSource={data.dataSource}
+              pastDays={data.pastDays}
+              forecastDays={data.forecastDays}
             />
           )}
 

@@ -38,6 +38,9 @@ interface MonsoonIndicesChartsProps {
   timeSeries: MonsoonChartDailyPoint[];
   indonesiaSummary?: IndonesiaMonsoonSummary;
   isDarkMode?: boolean;
+  dataSource?: string;
+  pastDays?: number;
+  forecastDays?: number;
 }
 
 // Helper to compute rounded integer min bound that auto-adapts dynamically to visible series upon legend toggles
@@ -80,6 +83,9 @@ export const MonsoonIndicesCharts: React.FC<MonsoonIndicesChartsProps> = ({
   timeSeries = [],
   indonesiaSummary,
   isDarkMode = false,
+  dataSource,
+  pastDays = 30,
+  forecastDays = 15,
 }) => {
   const [activeTab, setActiveTab] = useState("dipole");
 
@@ -535,7 +541,12 @@ export const MonsoonIndicesCharts: React.FC<MonsoonIndicesChartsProps> = ({
               <Activity className="h-5 w-5 text-teal-500" /> Analisis Indeks Monsun &amp; Sirkulasi Regional
             </CardTitle>
             <CardDescription className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed font-normal">
-              Deret waktu 30 hari observasi &amp; 16 hari prakiraan berbasis rata-rata spasial multi-titik NOAA GFS. Klik legenda untuk menyembunyikan/menampilkan seri dengan sumbu Y otomatis.
+              Deret waktu {pastDays} hari analisis &amp; {forecastDays} hari prakiraan berbasis rata-rata spasial multi-titik. Klik legenda untuk menyembunyikan/menampilkan seri dengan sumbu Y otomatis.
+              {dataSource ? (
+                <span className="block mt-1 text-[11px] font-mono text-slate-400 dark:text-slate-500">
+                  Sumber Data: {dataSource}
+                </span>
+              ) : null}
             </CardDescription>
           </div>
         </div>
@@ -565,7 +576,7 @@ export const MonsoonIndicesCharts: React.FC<MonsoonIndicesChartsProps> = ({
                 Perbandingan Monsun Australia–Indonesia (AUSMI) vs Pasifik Barat Laut (WNPMI) &amp; India (IMI):
               </span>
               <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500">
-                Rentang: 30 Hari Terakhir &amp; 16 Hari Prakiraan
+                Rentang: {pastDays} Hari Terakhir &amp; {forecastDays} Hari Prakiraan
               </span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
@@ -608,7 +619,7 @@ export const MonsoonIndicesCharts: React.FC<MonsoonIndicesChartsProps> = ({
                 Sirkulasi Skala Luas Asia: Webster–Yang (WYI), South Asian (SASMI), &amp; East Asian (EASMI):
               </span>
               <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500">
-                Rentang: 30 Hari Terakhir &amp; 16 Hari Prakiraan
+                Rentang: {pastDays} Hari Terakhir &amp; {forecastDays} Hari Prakiraan
               </span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
@@ -628,7 +639,7 @@ export const MonsoonIndicesCharts: React.FC<MonsoonIndicesChartsProps> = ({
                   Monsun Musim Dingin Asia Timur (EAWMI U300) &amp; Proksi Sirkulasi Walker Pasifik (WCI):
                 </span>
                 <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500">
-                  Rentang: 30 Hari Terakhir &amp; 16 Hari Prakiraan
+                  Rentang: {pastDays} Hari Terakhir &amp; {forecastDays} Hari Prakiraan
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">

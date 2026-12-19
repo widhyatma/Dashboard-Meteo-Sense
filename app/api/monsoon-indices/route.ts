@@ -1,7 +1,51 @@
 // app/api/monsoon-indices/route.ts
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
 export const revalidate = 21600; // 6 hours cache
+
+export type MonsoonModelKey = "ecmwf_ifs025" | "gfs_seamless";
+
+interface MonsoonModelConfig {
+  id: MonsoonModelKey;
+  label: string;
+  forecastDays: number;
+  pastDays: number;
+  dataSource: string;
+}
+
+const DEFAULT_MODEL: MonsoonModelKey = "ecmwf_ifs025";
+
+const MODEL_CONFIGS: Record<MonsoonModelKey, MonsoonModelConfig> = {
+  ecmwf_ifs025: {
+    id: "ecmwf_ifs025",
+    label: "IFS 0.25°",
+    forecastDays: 15,
+    pastDays: 30,
+    dataSource:
+      "ECMWF IFS 0.25° Pressure-Level Analysis & 15-Day Forecast (via Open-Meteo Multi-Point Spatial Mean)",
+  },
+  gfs_seamless: {
+    id: "gfs_seamless",
+    label: "GFS Seamless",
+    forecastDays: 16,
+    pastDays: 30,
+    dataSource:
+      "NOAA GFS Seamless Pressure-Level Analysis & 16-Day Forecast (via Open-Meteo Multi-Point Spatial Mean)",
+  },
+};
+
+const MODEL_ALIASES: Record<string, MonsoonModelKey> = {
+  ecmwf: "ecmwf_ifs025",
+  ecmwf_ifs025: "ecmwf_ifs025",
+  ifs: "ecmwf_ifs025",
+  gfs: "gfs_seamless",
+  gfs_seamless: "gfs_seamless",
+};
+
+function resolveModelParam(raw: string | null): MonsoonModelKey | null {
+  if (!raw || !raw.trim()) return DEFAULT_MODEL;
+  return MODEL_ALIASES[raw.trim().toLowerCase()] ?? null;
+}
 
 export interface MonsoonDailyPoint {
   date: string;
@@ -45,6 +89,10 @@ export interface IndonesiaMonsoonSummary {
 export interface MonsoonIndicesResponse {
   lastUpdated: string;
   referenceDate: string;
+  model: MonsoonModelKey;
+  modelLabel: string;
+  pastDays: number;
+  forecastDays: number;
   dataSource: string;
   current: {
     ausmi: MonsoonIndexMetric;
@@ -221,7 +269,12 @@ async function fetchJsonWithRetry<T>(
         headers: { "User-Agent": "MeteoSense-Dashboard/2.0" },
       });
       if (!res.ok) {
-        throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+        const err = new Error(`HTTP ${res.status}: ${res.statusText}`);
+        if (res.status === 429 && attempt < retries) {
+          await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
+          continue;
+        }
+        throw err;
       }
       return (await res.json()) as T;
     } catch (err) {
@@ -236,7 +289,8 @@ async function fetchJsonWithRetry<T>(
 
 async function fetchMultiPointBatch<T extends Record<string, readonly Coord[]>>(
   regions: T,
-  hourlyVars: string
+  hourlyVars: string,
+  modelConfig: MonsoonModelConfig
 ): Promise<Record<keyof T, OpenMeteoHourly[]>> {
   const keys = Object.keys(regions) as (keyof T)[];
   const lats: number[] = [];
@@ -254,10 +308,10 @@ async function fetchMultiPointBatch<T extends Record<string, readonly Coord[]>>(
     `?latitude=${lats.join(",")}` +
     `&longitude=${lons.join(",")}` +
     `&hourly=${hourlyVars}` +
-    `&models=gfs_seamless` +
+    `&models=${modelConfig.id}` +
     `&wind_speed_unit=ms` +
-    `&past_days=30` +
-    `&forecast_days=16` +
+    `&past_days=${modelConfig.pastDays}` +
+    `&forecast_days=${modelConfig.forecastDays}` +
     `&timezone=Asia%2FJakarta`;
 
   const raw = await fetchJsonWithRetry<OpenMeteoLocationResponse | OpenMeteoLocationResponse[]>(url);
@@ -350,16 +404,32 @@ function spatialVerticalShearMean(
 
 // --- Route Handler ---
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const rawModel = req.nextUrl.searchParams.get("model");
+  const modelKey = resolveModelParam(rawModel);
+
+  if (!modelKey) {
+    return NextResponse.json(
+      {
+        error: `Model '${rawModel}' tidak didukung.`,
+        details: "Gunakan model=ecmwf_ifs025 atau model=gfs_seamless.",
+      },
+      { status: 400 }
+    );
+  }
+
+  const modelConfig = MODEL_CONFIGS[modelKey];
+
   try {
     const [batch850, batch925, batch850_200, batch300] = await Promise.all([
-      fetchMultiPointBatch(REGIONS_850, "wind_speed_850hPa,wind_direction_850hPa"),
-      fetchMultiPointBatch(REGIONS_925, "wind_speed_925hPa,wind_direction_925hPa"),
+      fetchMultiPointBatch(REGIONS_850, "wind_speed_850hPa,wind_direction_850hPa", modelConfig),
+      fetchMultiPointBatch(REGIONS_925, "wind_speed_925hPa,wind_direction_925hPa", modelConfig),
       fetchMultiPointBatch(
         REGIONS_850_200,
-        "wind_speed_850hPa,wind_direction_850hPa,wind_speed_200hPa,wind_direction_200hPa"
+        "wind_speed_850hPa,wind_direction_850hPa,wind_speed_200hPa,wind_direction_200hPa",
+        modelConfig
       ),
-      fetchMultiPointBatch(REGIONS_300, "wind_speed_300hPa,wind_direction_300hPa"),
+      fetchMultiPointBatch(REGIONS_300, "wind_speed_300hPa,wind_direction_300hPa", modelConfig),
     ]);
 
     const times = batch850.ausmi[0]?.time;
@@ -525,7 +595,11 @@ export async function GET() {
         timeZone: "Asia/Jakarta",
       }),
       referenceDate: current.date,
-      dataSource: "NOAA GFS Seamless Pressure-Level Analysis & 16-Day Forecast (via Open-Meteo Multi-Point Spatial Mean)",
+      model: modelConfig.id,
+      modelLabel: modelConfig.label,
+      pastDays: modelConfig.pastDays,
+      forecastDays: modelConfig.forecastDays,
+      dataSource: modelConfig.dataSource,
       current: {
         ausmi: {
           value: current.ausmi,
