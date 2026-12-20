@@ -83,33 +83,33 @@ export function CorrectionConfirmModal({
 
         <div className="space-y-3 py-2 text-xs">
           <div className="p-3 rounded-lg bg-slate-100 dark:bg-slate-900 space-y-1.5 font-mono text-[11px]">
-            <div className="flex justify-between">
-              <span className="text-slate-500">Stasiun:</span>
-              <span className="font-semibold">{selectedStationName}</span>
+            <div className="flex justify-between gap-3">
+              <span className="text-slate-500 shrink-0">Stasiun:</span>
+              <span className="font-semibold text-right">{selectedStationName}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Parameter:</span>
-              <span className="font-semibold text-indigo-600 dark:text-indigo-400">
+            <div className="flex justify-between gap-3">
+              <span className="text-slate-500 shrink-0">Parameter:</span>
+              <span className="font-semibold text-right text-indigo-600 dark:text-indigo-400">
                 {selectedVar.label} ({selectedVar.key})
               </span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Metode:</span>
-              <span className="font-semibold">
+            <div className="flex justify-between gap-3">
+              <span className="text-slate-500 shrink-0">Metode:</span>
+              <span className="font-semibold text-right">
                 {correctionMethod === "interpolate"
                   ? `INTERPOLASI (${interpolationSubMethod.toUpperCase()})`
                   : correctionMethod.toUpperCase()}
               </span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Jumlah Titik Terkoreksi:</span>
-              <span className="font-bold text-emerald-600 dark:text-emerald-400">
+            <div className="flex justify-between gap-3">
+              <span className="text-slate-500 shrink-0">Jumlah Titik Terkoreksi:</span>
+              <span className="font-bold text-right text-emerald-600 dark:text-emerald-400">
                 {modifiedCount} Titik
               </span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Rentang Waktu:</span>
-              <span>
+            <div className="flex justify-between gap-3">
+              <span className="text-slate-500 shrink-0">Rentang Waktu:</span>
+              <span className="text-right">
                 {loadedContext
                   ? `${loadedContext.startDateStr} ${loadedContext.startTimeStr} s/d ${loadedContext.endDateStr} ${loadedContext.endTimeStr}`
                   : `${startDateStr} ${startTimeStr} s/d ${endDateStr} ${endTimeStr}`}{" "}
@@ -136,7 +136,7 @@ export function CorrectionConfirmModal({
             </Label>
             <Input
               id="auditNotes"
-              placeholder="Contoh: Koreksi lonjakan radiasi matahari menggunakan penuntun ECMWF IFS"
+              placeholder="Contoh: Koreksi lonjakan radiasi matahari menggunakan penuntun model global / AWS tetangga"
               value={auditNotes}
               onChange={(e) => setAuditNotes(e.target.value)}
               className="text-xs h-9"

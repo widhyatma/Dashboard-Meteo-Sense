@@ -99,13 +99,15 @@ export function CorrectionChartPanel({
     const a = document.createElement("a");
     a.href = url;
     a.download = `qc_${sensorId}_${selectedVar.key}.${fmt}`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 100);
   };
 
   return (
-    <Card className="border shadow-sm bg-white dark:bg-slate-900">
-      <CardHeader className="py-4 px-5 border-b flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+    <Card className="rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs bg-white dark:bg-slate-900 overflow-hidden">
+      <CardHeader className="py-4 px-5 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div>
           <CardTitle className="text-base font-semibold flex items-center gap-2">
             <Activity className="h-4 w-4 text-emerald-500" />
@@ -145,8 +147,8 @@ export function CorrectionChartPanel({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="reanalysis_firestore">Firestore Reanalisis (30m)</SelectItem>
-                <SelectItem value="ecmwf_ifs">ECMWF IFS</SelectItem>
-                <SelectItem value="era5">ERA5 Reanalysis</SelectItem>
+                <SelectItem value="ecmwf_ifs">Model Global IFS</SelectItem>
+                <SelectItem value="era5">Reanalisis Global ERA5</SelectItem>
               </SelectContent>
             </Select>
           )}

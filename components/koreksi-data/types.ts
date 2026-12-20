@@ -215,11 +215,17 @@ export function formatWibShortDateTime(ms: number): string {
 }
 
 export function formatWibFullDisplayDate(dateStr: string): string {
-  return format(new Date(`${dateStr}T12:00:00+07:00`), "EEEE, dd MMMM yyyy", { locale: localeId });
+  if (!dateStr) return "-";
+  const d = new Date(`${dateStr}T12:00:00+07:00`);
+  if (Number.isNaN(d.getTime())) return dateStr;
+  return format(d, "EEEE, dd MMMM yyyy", { locale: localeId });
 }
 
 export function formatWibMediumDisplayDate(dateStr: string): string {
-  return format(new Date(`${dateStr}T12:00:00+07:00`), "dd MMM yyyy", { locale: localeId });
+  if (!dateStr) return "-";
+  const d = new Date(`${dateStr}T12:00:00+07:00`);
+  if (Number.isNaN(d.getTime())) return dateStr;
+  return format(d, "dd MMM yyyy", { locale: localeId });
 }
 
 export function readFiniteField(rec: Record<string, any> | null | undefined, varKey: string): number | null {

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { filterPhysicalDevices } from "@/lib/nodeRole";
 import type { NodeAlertType, NodeHealthReport } from "@/lib/nodeHealthTypes";
 import {
+  getAdminFirestore,
   getAdminOAuthAccessToken,
   getAdminRtdbBaseUrl,
 } from "@/lib/pws-sync/firebaseAdmin";
@@ -13,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 export type { NodeAlertType, NodeHealthReport };
 
-interface RtdbLogPayload {
+interface FirestoreLogPayload {
   deviceId: string;
   type: "disconnection" | "connection" | "threshold";
   message: string;
@@ -31,6 +32,11 @@ interface NodeHealthStateRecord {
   lastTempAlertType?: string;
   lastCheckedTs?: number;
 }
+
+const USER_LOGS_ROOT = "user_logs";
+const USER_LOGS_SUB = "events";
+const NODE_HEALTH_STATE_COLLECTION = "system_state";
+const NODE_HEALTH_STATE_DOC = "node_health";
 
 async function fetchRtdbJson<T>(
   segments: string[],
@@ -61,26 +67,6 @@ async function fetchRtdbJson<T>(
   }
   const data = (await res.json()) as T | null;
   return data;
-}
-
-async function putRtdbJson(segments: string[], payload: unknown): Promise<void> {
-  const baseUrl = getAdminRtdbBaseUrl();
-  const accessToken = await getAdminOAuthAccessToken();
-  const path = segments.map((s) => encodeURIComponent(s)).join("/");
-  const res = await fetch(`${baseUrl}/${path}.json`, {
-    method: "PUT",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(payload),
-    cache: "no-store",
-    signal: AbortSignal.timeout(6000),
-  });
-
-  if (!res.ok) {
-    throw new Error(`RTDB PUT HTTP ${res.status}`);
-  }
 }
 
 export async function POST(request: Request) {
@@ -134,7 +120,35 @@ export async function POST(request: Request) {
     const now = Date.now();
     const threeMinutesMs = 3 * 60 * 1000;
 
-    // 2. Check each device in parallel using Admin RTDB REST API
+    // 1b. Read all node health dedup states for this user in 1 single Firestore read
+    const adminDb = getAdminFirestore();
+    const stateDocRef = adminDb
+      .collection(NODE_HEALTH_STATE_COLLECTION)
+      .doc(NODE_HEALTH_STATE_DOC)
+      .collection("users")
+      .doc(userId);
+    const existingStatesByDevice: Record<string, NodeHealthStateRecord> = {};
+    try {
+      const stateSnap = await stateDocRef.get();
+      if (stateSnap.exists) {
+        const rawDevices = stateSnap.data()?.devices;
+        if (rawDevices && typeof rawDevices === "object") {
+          Object.assign(existingStatesByDevice, rawDevices);
+        }
+      }
+    } catch (stateErr) {
+      console.warn(
+        "[NodeHealth] Gagal membaca state deduplikasi dari Firestore:",
+        stateErr instanceof Error ? stateErr.message : stateErr
+      );
+    }
+
+    const updatedStatesByDevice: Record<string, NodeHealthStateRecord> = {
+      ...existingStatesByDevice,
+    };
+    const pendingLogs: Array<{ id: string; payload: FirestoreLogPayload }> = [];
+
+    // 2. Check each device in parallel using Admin RTDB REST API (read-only for telemetry)
     const reports: NodeHealthReport[] = await Promise.all(
       userDevices.map(async (device) => {
         const sensorToken = device.authToken || device.id;
@@ -241,15 +255,10 @@ export async function POST(request: Request) {
           }
         }
 
-        // Deduplicated State Check
+        // Deduplicated State Check (Firestore-backed)
         let alert: NodeHealthReport["alert"] = undefined;
         try {
-          const existingState = await fetchRtdbJson<NodeHealthStateRecord>([
-            "system",
-            "node_health_state",
-            userId,
-            device.id,
-          ]);
+          const existingState = existingStatesByDevice[device.id];
           const state: NodeHealthStateRecord = existingState ? { ...existingState } : {};
 
           const lastStatus = state.lastStatus || "unknown";
@@ -273,31 +282,35 @@ export async function POST(request: Request) {
             };
 
             if (lastStatus !== "offline" || now - lastOfflineAlertTs > 6 * 3600 * 1000) {
-              const payload: RtdbLogPayload = {
-                deviceId: device.id,
-                type: "disconnection",
-                message: offlineMsg,
-                severity: "high",
-                timestamp: now,
-                device: device.name,
-                userId,
-              };
-              await putRtdbJson(["logs", userId, String(now)], payload);
+              pendingLogs.push({
+                id: `${now}_${device.id}_conn`,
+                payload: {
+                  deviceId: device.id,
+                  type: "disconnection",
+                  message: offlineMsg,
+                  severity: "high",
+                  timestamp: now,
+                  device: device.name,
+                  userId,
+                },
+              });
               state.lastOfflineAlertTs = now;
             }
             state.lastStatus = "offline";
           } else {
             if (lastStatus === "offline") {
-              const payload: RtdbLogPayload = {
-                deviceId: device.id,
-                type: "connection",
-                message: `Stasiun ${device.name} kembali terhubung (Online).`,
-                severity: "low",
-                timestamp: now,
-                device: device.name,
-                userId,
-              };
-              await putRtdbJson(["logs", userId, String(now)], payload);
+              pendingLogs.push({
+                id: `${now}_${device.id}_conn`,
+                payload: {
+                  deviceId: device.id,
+                  type: "connection",
+                  message: `Stasiun ${device.name} kembali terhubung (Online).`,
+                  severity: "low",
+                  timestamp: now,
+                  device: device.name,
+                  userId,
+                },
+              });
             }
             state.lastStatus = "online";
           }
@@ -313,16 +326,18 @@ export async function POST(request: Request) {
               };
             }
             if (now - lastBatteryAlertTs > 3 * 3600 * 1000) {
-              const payload: RtdbLogPayload = {
-                deviceId: device.id,
-                type: "threshold",
-                message: critMsg,
-                severity: "high",
-                timestamp: now,
-                device: device.name,
-                userId,
-              };
-              await putRtdbJson(["logs", userId, String(now + 1)], payload);
+              pendingLogs.push({
+                id: `${now + 1}_${device.id}_bat`,
+                payload: {
+                  deviceId: device.id,
+                  type: "threshold",
+                  message: critMsg,
+                  severity: "high",
+                  timestamp: now + 1,
+                  device: device.name,
+                  userId,
+                },
+              });
               state.lastBatteryAlertTs = now;
             }
           } else if (batteryStatus === "low") {
@@ -335,16 +350,18 @@ export async function POST(request: Request) {
               };
             }
             if (now - lastBatteryAlertTs > 6 * 3600 * 1000) {
-              const payload: RtdbLogPayload = {
-                deviceId: device.id,
-                type: "threshold",
-                message: lowMsg,
-                severity: "medium",
-                timestamp: now,
-                device: device.name,
-                userId,
-              };
-              await putRtdbJson(["logs", userId, String(now + 1)], payload);
+              pendingLogs.push({
+                id: `${now + 1}_${device.id}_bat`,
+                payload: {
+                  deviceId: device.id,
+                  type: "threshold",
+                  message: lowMsg,
+                  severity: "medium",
+                  timestamp: now + 1,
+                  device: device.name,
+                  userId,
+                },
+              });
               state.lastBatteryAlertTs = now;
             }
           }
@@ -361,7 +378,7 @@ export async function POST(request: Request) {
           } else if (tempStatus === "extreme_high" && rawTemp !== null) {
             tempAlertTyp = "temp_extreme_high";
             tempAlertSev = "high";
-            tempAlertMsg = `Bahaya Panas Ekstrem: Suhu stasiun ${device.name} mencapai ${rawTemp.toFixed(1)}°C (Melampaui batas aman BMKG)!`;
+            tempAlertMsg = `Bahaya Panas Ekstrem: Suhu stasiun ${device.name} mencapai ${rawTemp.toFixed(1)}°C (Melampaui batas aman suhu udara)!`;
           } else if (
             tempStatus === "rapid_rise" &&
             rawTemp !== null &&
@@ -390,16 +407,18 @@ export async function POST(request: Request) {
             }
 
             if (lastTempAlertType !== tempAlertTyp || now - lastTempAlertTs > 2 * 3600 * 1000) {
-              const payload: RtdbLogPayload = {
-                deviceId: device.id,
-                type: "threshold",
-                message: tempAlertMsg,
-                severity: tempAlertSev,
-                timestamp: now,
-                device: device.name,
-                userId,
-              };
-              await putRtdbJson(["logs", userId, String(now + 2)], payload);
+              pendingLogs.push({
+                id: `${now + 2}_${device.id}_temp`,
+                payload: {
+                  deviceId: device.id,
+                  type: "threshold",
+                  message: tempAlertMsg,
+                  severity: tempAlertSev,
+                  timestamp: now + 2,
+                  device: device.name,
+                  userId,
+                },
+              });
               state.lastTempAlertTs = now;
               state.lastTempAlertType = tempAlertTyp;
             }
@@ -408,7 +427,7 @@ export async function POST(request: Request) {
           }
 
           state.lastCheckedTs = now;
-          await putRtdbJson(["system", "node_health_state", userId, device.id], state);
+          updatedStatesByDevice[device.id] = state;
         } catch (err) {
           console.warn(
             `[NodeHealth] Gagal memproses deduplikasi log untuk ${device.id}:`,
@@ -433,6 +452,33 @@ export async function POST(request: Request) {
         };
       })
     );
+
+    // 3. Persist deduplication state + new alert events to Firestore in 1 atomic batch
+    try {
+      const batch = adminDb.batch();
+      batch.set(
+        stateDocRef,
+        {
+          userId,
+          updatedAt: now,
+          devices: updatedStatesByDevice,
+        },
+        { merge: true }
+      );
+      const eventsCol = adminDb
+        .collection(USER_LOGS_ROOT)
+        .doc(userId)
+        .collection(USER_LOGS_SUB);
+      for (const entry of pendingLogs) {
+        batch.set(eventsCol.doc(entry.id), entry.payload);
+      }
+      await batch.commit();
+    } catch (fsWriteErr) {
+      console.warn(
+        "[NodeHealth] Gagal menulis state/log ke Firestore:",
+        fsWriteErr instanceof Error ? fsWriteErr.message : fsWriteErr
+      );
+    }
 
     const offlineCount = reports.filter((r) => r.status === "offline").length;
     const lowBatteryCount = reports.filter((r) => r.batteryStatus === "low").length;

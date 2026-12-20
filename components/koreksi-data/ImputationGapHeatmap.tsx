@@ -649,7 +649,8 @@ export function ImputationGapHeatmap({
           color: getContinuousPalette(selectedVar.key),
         },
         textStyle: { color: textColor, fontSize: 10 },
-        formatter: (val: number) => `${val.toFixed(0)}${selectedVar.unit}`,
+        formatter: (val: number) =>
+          `${val.toFixed(dailyModel.zmax - dailyModel.zmin < 5 ? 1 : 0)}${selectedVar.unit}`,
       },
       series: [
         {
@@ -706,8 +707,8 @@ export function ImputationGapHeatmap({
   const canNextDate = dateIndex >= 0 && dateIndex < availableDates.length - 1;
 
   return (
-    <Card className="border shadow-sm bg-white dark:bg-slate-900">
-      <CardHeader className="py-4 px-5 border-b space-y-3">
+    <Card className="rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs bg-white dark:bg-slate-900 overflow-hidden">
+      <CardHeader className="py-4 px-5 border-b border-slate-200 dark:border-slate-800 space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <CardTitle className="text-base font-semibold flex items-center gap-2">
@@ -766,14 +767,14 @@ export function ImputationGapHeatmap({
 
             {/* Scope Parameter untuk Mode 1 */}
             {displayMode === "status_qc" && (
-              <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-0.5 text-[11px]">
+              <div className="inline-flex rounded-lg border border-slate-300/80 dark:border-slate-700 bg-slate-200/70 dark:bg-slate-800 p-0.5 text-[11px]">
                 <button
                   type="button"
                   onClick={() => setScopeMode("selected")}
-                  className={`px-2.5 py-1 rounded-md font-medium transition-all ${
+                  className={`px-2.5 py-1 rounded-md font-medium transition-all max-w-[160px] truncate ${
                     scopeMode === "selected"
-                      ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-2xs"
-                      : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                      ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs"
+                      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
                   {selectedVar.label}
@@ -783,8 +784,8 @@ export function ImputationGapHeatmap({
                   onClick={() => setScopeMode("all")}
                   className={`px-2.5 py-1 rounded-md font-medium transition-all ${
                     scopeMode === "all"
-                      ? "bg-white dark:bg-slate-800 text-amber-600 dark:text-amber-400 shadow-2xs"
-                      : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                      ? "bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-2xs"
+                      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                   }`}
                   title="Tandai timestamp yang kehilangan salah satu sensor inti (Suhu/RH/Tekanan/Dew) sebagai Parsial"
                 >
@@ -794,14 +795,14 @@ export function ImputationGapHeatmap({
             )}
 
             {/* Toggle 2 Mode Tampilan */}
-            <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 p-0.5 text-xs">
+            <div className="inline-flex rounded-lg border border-slate-300/80 dark:border-slate-700 bg-slate-200/70 dark:bg-slate-800 p-0.5 text-xs">
               <button
                 type="button"
                 onClick={() => handleModeChange("status_qc")}
                 className={`px-2.5 py-1 rounded-md font-semibold flex items-center gap-1.5 transition-all ${
                   displayMode === "status_qc"
-                    ? "bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-2xs"
-                    : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                    ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs"
+                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                 }`}
               >
                 <Layers className="h-3.5 w-3.5" />
@@ -812,8 +813,8 @@ export function ImputationGapHeatmap({
                 onClick={() => handleModeChange("value_continuity")}
                 className={`px-2.5 py-1 rounded-md font-semibold flex items-center gap-1.5 transition-all ${
                   displayMode === "value_continuity"
-                    ? "bg-white dark:bg-slate-800 text-purple-600 dark:text-purple-400 shadow-2xs"
-                    : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                    ? "bg-white dark:bg-slate-900 text-purple-600 dark:text-purple-400 shadow-2xs"
+                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                 }`}
               >
                 <Thermometer className="h-3.5 w-3.5" />

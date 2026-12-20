@@ -563,6 +563,7 @@ export function QcInspectionView({
         backgroundColor: "transparent",
         tooltip: {
           trigger: "axis",
+          confine: true,
           backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
           borderColor: isDark ? "#334155" : "#CBD5E1",
           textStyle: { color: isDark ? "#F8FAFC" : "#0F172A", fontSize: 11 },
@@ -590,11 +591,14 @@ export function QcInspectionView({
           },
         },
         legend: {
+          type: "scroll",
           top: 2,
+          left: 8,
+          right: 8,
           textStyle: { color: axisText, fontSize: 10 },
           data: ["Raw", "Clean", "Reference", "Flag 1", "Flag 2", "Flag 3"],
         },
-        grid: { left: 52, right: 18, top: 34, bottom: 28 },
+        grid: { left: 52, right: 18, top: 44, bottom: 28 },
         xAxis: {
           type: "category",
           data: labels,
@@ -685,6 +689,7 @@ export function QcInspectionView({
       backgroundColor: "transparent",
       tooltip: {
         trigger: "axis",
+        confine: true,
         backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
         borderColor: isDark ? "#334155" : "#CBD5E1",
         textStyle: { color: isDark ? "#F8FAFC" : "#0F172A", fontSize: 11 },
@@ -729,7 +734,12 @@ export function QcInspectionView({
           markLine: {
             silent: true,
             symbol: "none",
-            label: { formatter: "{b}: {c}°C", fontSize: 10 },
+            label: {
+              position: "insideEndTop",
+              formatter: "{b}: {c}°C",
+              fontSize: 10,
+              color: isDark ? "#E2E8F0" : "#334155",
+            },
             data: [
               { yAxis: thH, name: "θ_high", lineStyle: { color: "#EF4444", type: "dashed" } },
               { yAxis: thL, name: "θ_low", lineStyle: { color: "#F59E0B", type: "dashed" } },
@@ -751,7 +761,7 @@ export function QcInspectionView({
   return (
     <div className="space-y-5">
       {/* Parameter & Engine Control Card */}
-      <Card className="border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+      <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
         <CardHeader className="py-4 px-5 border-b border-slate-200 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <CardTitle className="text-base font-bold flex items-center gap-2 text-slate-900 dark:text-slate-100">
@@ -764,7 +774,7 @@ export function QcInspectionView({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {mode === "dual_admin" && (
-              <div className="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700 text-xs">
+              <div className="inline-flex rounded-lg bg-slate-200/70 dark:bg-slate-800 p-1 border border-slate-300/80 dark:border-slate-700 text-xs">
                 <button
                   type="button"
                   onClick={() => setEngineChoice("worker")}
@@ -834,8 +844,8 @@ export function QcInspectionView({
         </CardHeader>
 
         <CardContent className="p-4 space-y-3">
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 items-end">
-            <div className="space-y-1 col-span-2 sm:col-span-2 lg:col-span-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-12 gap-3 items-end">
+            <div className="space-y-1 col-span-2 lg:col-span-2">
               <Label htmlFor="qc-station" className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                 Stasiun Target
               </Label>
@@ -853,7 +863,7 @@ export function QcInspectionView({
               </Select>
             </div>
 
-            <div className="space-y-1 col-span-2 sm:col-span-2 lg:col-span-2">
+            <div className="space-y-1 col-span-2 lg:col-span-2">
               <Label htmlFor="qc-ref-station" className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                 AWS Tetangga (Fallback: ERA5)
               </Label>
@@ -873,7 +883,7 @@ export function QcInspectionView({
               </Select>
             </div>
 
-            <div className="space-y-1">
+            <div className="space-y-1 col-span-1 lg:col-span-2">
               <Label htmlFor="qc-start-date" className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                 Tanggal Mulai
               </Label>
@@ -886,7 +896,7 @@ export function QcInspectionView({
               />
             </div>
 
-            <div className="space-y-1">
+            <div className="space-y-1 col-span-1 lg:col-span-2">
               <Label htmlFor="qc-end-date" className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                 Tanggal Akhir
               </Label>
@@ -899,7 +909,7 @@ export function QcInspectionView({
               />
             </div>
 
-            <div className="space-y-1">
+            <div className="space-y-1 col-span-2 lg:col-span-2">
               <Label htmlFor="qc-theta-high" className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                 θ_high / θ_low (°C)
               </Label>
@@ -924,7 +934,7 @@ export function QcInspectionView({
               </div>
             </div>
 
-            <div className="space-y-1">
+            <div className="space-y-1 col-span-2 lg:col-span-2">
               <Label htmlFor="qc-p-gate" className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                 Gate P (hPa) / Elev (m)
               </Label>
@@ -970,7 +980,7 @@ export function QcInspectionView({
 
       {/* Empty State */}
       {!result && !loading && (
-        <Card className="border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
+        <Card className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs">
           <CardContent className="py-12 flex flex-col items-center justify-center text-center gap-2 text-slate-500 dark:text-slate-400">
             <Activity className="h-8 w-8 text-slate-300 dark:text-slate-700" />
             <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
@@ -987,8 +997,8 @@ export function QcInspectionView({
       {result && (
         <>
           {/* Summary KPI & QC Flag Distribution */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-            <Card className="border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
               <CardContent className="p-3.5 space-y-1">
                 <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                   Sumber Referensi &amp; Mesin
@@ -1009,7 +1019,7 @@ export function QcInspectionView({
               </CardContent>
             </Card>
 
-            <Card className="border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+            <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
               <CardContent className="p-3.5 space-y-1">
                 <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                   Baseline Malam (22:00-05:00 WIB) &amp; Transisi
@@ -1029,7 +1039,7 @@ export function QcInspectionView({
               </CardContent>
             </Card>
 
-            <Card className="border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+            <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
               <CardContent className="p-3.5 space-y-1">
                 <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                   Gerbang Drift Tekanan &amp; Audit Waktu
@@ -1057,7 +1067,7 @@ export function QcInspectionView({
               </CardContent>
             </Card>
 
-            <Card className="border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+            <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
               <CardContent className="p-3.5 space-y-1.5">
                 <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                   Distribusi QC Flag ({result.rows.length} titik)
@@ -1081,12 +1091,12 @@ export function QcInspectionView({
           </div>
 
           {/* 4-Variable Time-Series Overlay Panel */}
-          <Card className="border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+          <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
             <CardHeader className="py-3.5 px-5 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <CardTitle className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 Overlay Time-Series: Raw vs Clean vs Referensi (Kode Warna QC Flag 0-3)
               </CardTitle>
-              <div className="inline-flex flex-wrap gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs">
+              <div className="inline-flex flex-wrap gap-1 p-1 rounded-lg border border-slate-300/80 dark:border-slate-700 bg-slate-200/70 dark:bg-slate-800 text-xs">
                 {(["all", "temperature", "dew", "humidity", "pressure"] as const).map((key) => (
                   <button
                     key={key}
@@ -1143,7 +1153,7 @@ export function QcInspectionView({
 
           {/* Diagnostic Residual Excess_DeltaT(t) Chart */}
           {excessOption && (
-            <Card className="border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+            <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
               <CardHeader className="py-3 px-5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
                 <CardTitle className="text-sm font-bold text-slate-900 dark:text-slate-100">
                   Diagnostik Residual &amp; Hysteresis: Excess_ΔT(t) = (T_target - T_ref) - Baseline Malam
@@ -1166,7 +1176,7 @@ export function QcInspectionView({
           )}
 
           {/* Before vs After Statistics Table */}
-          <Card className="border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+          <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
             <CardHeader className="py-3 px-5 border-b border-slate-200 dark:border-slate-800">
               <CardTitle className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 Statistik Ringkasan Sebelum vs Sesudah QC (4 Variabel)

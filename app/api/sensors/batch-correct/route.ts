@@ -1,24 +1,35 @@
 import { NextResponse } from "next/server";
-import { fetchSensorCorrectionLogs } from "@/lib/FetchingSensorData";
+import {
+  CORRECTION_AUDIT_COLLECTION,
+  fetchSensorCorrectionLogs,
+} from "@/lib/correctionAuditFirestore";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const sensorId = searchParams.get("sensorId");
-  const limitStr = searchParams.get("limit");
-  const limit = limitStr ? parseInt(limitStr, 10) : 20;
-
-  if (!sensorId) {
-    return NextResponse.json({ error: "sensorId is required" }, { status: 400 });
-  }
+  const rawSensorId = (searchParams.get("sensorId") || "").trim();
+  const limitRaw = Number.parseInt(searchParams.get("limit") || "100", 10);
+  const limitCount = Number.isFinite(limitRaw) ? Math.min(500, Math.max(1, limitRaw)) : 100;
 
   try {
-    const logs = await fetchSensorCorrectionLogs(sensorId, limit);
-    return NextResponse.json({ logs });
+    // Opsi B: allow read: if true pada correction_audit_logs, dibaca langsung lewat Web SDK db
+    const logs = await fetchSensorCorrectionLogs({
+      sensorId: rawSensorId || "all",
+      limitCount,
+    });
+
+    return NextResponse.json({
+      source: "firestore",
+      collection: CORRECTION_AUDIT_COLLECTION,
+      logs,
+    });
   } catch (error: any) {
     console.error("Error in GET /api/sensors/batch-correct:", error);
-    return NextResponse.json({ error: error.message || "Failed to fetch logs" }, { status: 500 });
+    return NextResponse.json(
+      { error: error?.message || "Gagal mengambil log audit dari Firestore." },
+      { status: 500 }
+    );
   }
 }
 
@@ -31,4 +42,3 @@ export async function POST() {
     { status: 403 }
   );
 }
-

@@ -84,7 +84,7 @@ export function CorrectionToolbar({
   handleApplyPreset,
 }: CorrectionToolbarProps) {
   return (
-    <Card className="border border-slate-200 dark:border-slate-800 shadow-sm bg-white dark:bg-slate-900">
+    <Card className="rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs bg-white dark:bg-slate-900">
       <CardContent className="p-4 sm:p-5">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
           {/* Station Selector */}
@@ -111,7 +111,7 @@ export function CorrectionToolbar({
                 }
               }}
             >
-              <SelectTrigger className="w-full">
+              <SelectTrigger className="w-full h-9">
                 <SelectValue placeholder="Pilih Stasiun Sensor" />
               </SelectTrigger>
               <SelectContent>
@@ -133,7 +133,7 @@ export function CorrectionToolbar({
               <SlidersHorizontal className="h-3.5 w-3.5 text-indigo-500" /> Parameter Cuaca Target
             </Label>
             <Select value={selectedVarKey} onValueChange={setSelectedVarKey}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger className="w-full h-9">
                 <SelectValue placeholder="Pilih Parameter" />
               </SelectTrigger>
               <SelectContent>
@@ -157,7 +157,7 @@ export function CorrectionToolbar({
             <Label className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
               <Calendar className="h-3.5 w-3.5 text-indigo-500" /> Preset Rentang Cepat
             </Label>
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
               <Button
                 variant="outline"
                 size="sm"
@@ -195,13 +195,13 @@ export function CorrectionToolbar({
         </div>
 
         {/* Stepper Bar */}
-        <div className="mt-4 pt-4 border-t flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-3 bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800">
+        <div className="mt-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-3 bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800">
           <div className="flex items-center gap-2.5">
             <div className="p-2 bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 rounded-lg shrink-0">
               <CalendarDays className="h-4 w-4" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                   Periode Target Observasi Koreksi
                 </span>
@@ -209,7 +209,7 @@ export function CorrectionToolbar({
                   {startDateStr === endDateStr ? "24 Jam Penuh" : "Rentang Multi-Hari"}
                 </Badge>
               </div>
-              <div className="flex items-center gap-2 mt-0.5">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
                 <span className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-slate-100 font-mono">
                   {startDateStr === endDateStr
                     ? formatWibFullDisplayDate(startDateStr)
@@ -262,41 +262,41 @@ export function CorrectionToolbar({
         </div>
 
         {/* Granular Date & Time Selection */}
-        <div className="mt-4 pt-4 border-t grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
-          <div className="space-y-1">
+        <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+          <div className="space-y-1 min-w-0">
             <Label className="text-[11px] text-slate-500">Tanggal Mulai (WIB)</Label>
             <Input
               type="date"
               value={startDateStr}
               onChange={(e) => setStartDateStr(e.target.value)}
-              className="h-9 text-xs"
+              className="h-9 text-xs min-w-0"
             />
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1 min-w-0">
             <Label className="text-[11px] text-slate-500">Jam Mulai</Label>
             <Input
               type="time"
               value={startTimeStr}
               onChange={(e) => setStartTimeStr(e.target.value)}
-              className="h-9 text-xs"
+              className="h-9 text-xs min-w-0"
             />
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1 min-w-0">
             <Label className="text-[11px] text-slate-500">Tanggal Selesai (WIB)</Label>
             <Input
               type="date"
               value={endDateStr}
               onChange={(e) => setEndDateStr(e.target.value)}
-              className="h-9 text-xs"
+              className="h-9 text-xs min-w-0"
             />
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1 min-w-0">
             <Label className="text-[11px] text-slate-500">Jam Selesai</Label>
             <Input
               type="time"
               value={endTimeStr}
               onChange={(e) => setEndTimeStr(e.target.value)}
-              className="h-9 text-xs"
+              className="h-9 text-xs min-w-0"
             />
           </div>
           <div>

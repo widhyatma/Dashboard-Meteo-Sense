@@ -15,9 +15,14 @@ import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { ToastAction } from "@/components/ui/toast";
 import { PageHeaderBanner } from "@/components/ui/PageHeaderBanner";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
+import {
+  epochSecondsToWibParts,
+  type SensorCorrectionAuditLog,
+} from "@/lib/correctionAuditFirestore";
 
 // Domain Types
 import {
@@ -44,16 +49,20 @@ import { CorrectionConfirmModal } from "@/components/koreksi-data/CorrectionConf
 import { ImputationConfirmModal } from "@/components/koreksi-data/ImputationConfirmModal";
 
 export default function KoreksiDataPage() {
-  const { theme } = useTheme();
-  const isDarkMode = theme === "dark";
+  const { resolvedTheme } = useTheme();
+  const isDarkMode = resolvedTheme === "dark";
   const { toast } = useToast();
-  const { user } = useAuth();
+  const { user, profile, isAuthorized } = useAuth();
+  const isAdmin = isAuthorized(["Admin"]);
+  const currentReviewerName =
+    profile?.displayName || user?.displayName || user?.email || "Admin Operator";
 
   // Top-Level Tab State
   const [activeTab, setActiveTab] = useState<"workspace" | "qc_inspection" | "audit">("workspace");
   const [operationMode, setOperationMode] = useState<"point_correction" | "gap_imputation">(
     "point_correction"
   );
+  const [highlightedAuditId, setHighlightedAuditId] = useState<string | null>(null);
 
   // 1. Data Retrieval & Station Selection Hook
   const data = useCorrectionData();
@@ -105,9 +114,28 @@ export default function KoreksiDataPage() {
     isFilterDirty: data.isFilterDirty,
     isDarkMode,
     user: user || undefined,
-    onCorrectionSuccess: async () => {
+    onCorrectionSuccess: async (auditResult) => {
       await data.handleFetchData();
-      await data.loadAuditTrail(data.sensorId);
+      await data.loadAuditTrail("all", 100);
+      if (auditResult) {
+        setHighlightedAuditId(auditResult.id);
+        toast({
+          title: `Koreksi Tersimpan (${auditResult.auditCode})`,
+          description: `Perubahan ${selectedVar.label} telah dicatat ke Firestore.`,
+          variant: "success",
+          action: (
+            <ToastAction
+              altText="Lihat Riwayat Audit"
+              onClick={() => {
+                setHighlightedAuditId(auditResult.id);
+                setActiveTab("audit");
+              }}
+            >
+              Lihat Riwayat Audit
+            </ToastAction>
+          ),
+        });
+      }
     },
   });
 
@@ -142,11 +170,66 @@ export default function KoreksiDataPage() {
     solarRefStationId: data.solarRefStationId,
     isDarkMode,
     user: user || undefined,
-    onImputationSuccess: async () => {
+    onImputationSuccess: async (auditResult) => {
       await data.handleFetchData();
-      await data.loadAuditTrail(data.sensorId);
+      await data.loadAuditTrail("all", 100);
+      if (auditResult) {
+        setHighlightedAuditId(auditResult.id);
+        toast({
+          title: `Imputasi Tersimpan (${auditResult.auditCode})`,
+          description: `Celah data ${selectedVar.label} telah dicatat ke Firestore.`,
+          variant: "success",
+          action: (
+            <ToastAction
+              altText="Lihat Riwayat Audit"
+              onClick={() => {
+                setHighlightedAuditId(auditResult.id);
+                setActiveTab("audit");
+              }}
+            >
+              Lihat Riwayat Audit
+            </ToastAction>
+          ),
+        });
+      }
     },
   });
+
+  // Handler for "Cek Ulang Rentang Data" from Audit Trail
+  const handleRecheckAuditRange = useCallback(
+    async (log: SensorCorrectionAuditLog) => {
+      const targetSensor = log.sensorId;
+      const startParts = epochSecondsToWibParts(log.range.start);
+      const endParts = epochSecondsToWibParts(log.range.end);
+
+      data.suppressNextAutoFetch();
+      data.setSensorId(targetSensor);
+      const matched = data.devices.find((d) => (d.authToken || d.id) === targetSensor);
+      if (matched) {
+        data.setSelectedStationName(`${matched.name} (${matched.location})`);
+      }
+      data.setSelectedVarKey(log.field);
+      data.setStartDateStr(startParts.dateStr);
+      data.setStartTimeStr(startParts.timeStr);
+      data.setEndDateStr(endParts.dateStr);
+      data.setEndTimeStr(endParts.timeStr);
+      setOperationMode(log.actionCategory === "gap_imputation" ? "gap_imputation" : "point_correction");
+      setActiveTab("workspace");
+
+      await data.fetchDataForRange(
+        startParts.dateStr,
+        startParts.timeStr,
+        endParts.dateStr,
+        endParts.timeStr,
+        targetSensor
+      );
+      toast({
+        title: "Rentang Audit Dimuat",
+        description: `Memuat ulang ${targetSensor} (${log.field}) ${startParts.dateStr} ${startParts.timeStr} – ${endParts.dateStr} ${endParts.timeStr} WIB.`,
+      });
+    },
+    [data, toast]
+  );
 
   // Handler for Solar Overheating Quick Action Preset
   const handleApplySolarOverheatingPreset = useCallback(() => {
@@ -269,28 +352,40 @@ export default function KoreksiDataPage() {
       <Tabs
         value={activeTab}
         onValueChange={(v) => setActiveTab(v as "workspace" | "qc_inspection" | "audit")}
+        className="w-full"
       >
-        <TabsList className="grid grid-cols-3 max-w-lg bg-slate-100 dark:bg-slate-800 p-1">
-          <TabsTrigger value="workspace" className="text-xs flex items-center gap-1.5">
-            <Wrench className="h-3.5 w-3.5" /> Area Koreksi
-          </TabsTrigger>
-          <TabsTrigger value="qc_inspection" className="text-xs flex items-center gap-1.5">
-            <ShieldCheck className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" /> Inspeksi QC 4-Var
-          </TabsTrigger>
-          <TabsTrigger value="audit" className="text-xs flex items-center gap-1.5">
-            <History className="h-3.5 w-3.5" /> Riwayat Audit ({data.auditLogs.length})
-          </TabsTrigger>
-        </TabsList>
+        <div className="overflow-x-auto pb-1">
+          <TabsList className="inline-flex sm:inline-grid sm:grid-cols-3 h-auto w-max min-w-full sm:min-w-0 sm:w-auto gap-1 rounded-xl border border-slate-300/80 dark:border-slate-700/80 bg-slate-200/75 dark:bg-slate-800/85 p-1 shadow-xs">
+            <TabsTrigger
+              value="workspace"
+              className="text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg px-3.5 py-2 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:text-indigo-600 dark:data-[state=active]:text-indigo-400 data-[state=active]:shadow-sm transition-all"
+            >
+              <Wrench className="h-3.5 w-3.5" /> Area Koreksi
+            </TabsTrigger>
+            <TabsTrigger
+              value="qc_inspection"
+              className="text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg px-3.5 py-2 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:text-teal-600 dark:data-[state=active]:text-teal-400 data-[state=active]:shadow-sm transition-all"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" /> Inspeksi QC 4-Var
+            </TabsTrigger>
+            <TabsTrigger
+              value="audit"
+              className="text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg px-3.5 py-2 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-sm transition-all"
+            >
+              <History className="h-3.5 w-3.5" /> Riwayat Audit ({data.auditLogs.length})
+            </TabsTrigger>
+          </TabsList>
+        </div>
 
         {/* ================= TAB 1: WORKSPACE KOREKSI ================= */}
         <TabsContent value="workspace" className="space-y-6 mt-4">
           {/* Operation Mode Toggle Bar */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3 bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800">
-            <div className="flex items-center gap-2.5">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
+            <div className="flex flex-wrap items-center gap-2.5">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
                 Mode Operasi:
               </span>
-              <div className="inline-flex rounded-lg bg-slate-200/70 dark:bg-slate-800 p-1 border border-slate-300 dark:border-slate-700">
+              <div className="flex flex-wrap rounded-lg bg-slate-200/70 dark:bg-slate-800 p-1 border border-slate-300 dark:border-slate-700 gap-1">
                 <button
                   type="button"
                   onClick={() => setOperationMode("point_correction")}
@@ -533,9 +628,14 @@ export default function KoreksiDataPage() {
           <CorrectionAuditTab
             selectedStationName={data.selectedStationName}
             sensorId={data.sensorId}
+            devices={data.devices}
+            isAdmin={isAdmin}
+            currentReviewerName={currentReviewerName}
             loadAuditTrail={data.loadAuditTrail}
             loadingAudit={data.loadingAudit}
             auditLogs={data.auditLogs}
+            highlightedAuditId={highlightedAuditId}
+            onRecheckRange={handleRecheckAuditRange}
           />
         </TabsContent>
       </Tabs>

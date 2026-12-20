@@ -1,6 +1,16 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { format } from "date-fns";
-import { SensorDate, batchWriteGapImputedNodes, logSensorCorrection } from "@/lib/FetchingSensorData";
+import {
+  SensorDate,
+  batchWriteGapImputedNodes,
+  logSensorCorrection,
+  type LogCorrectionResult,
+} from "@/lib/FetchingSensorData";
+import {
+  computeStatsSummary,
+  pickRepresentativeSampleDiffs,
+  type AuditSampleDiff,
+} from "@/lib/correctionAuditHelpers";
 import {
   WeatherVarMeta,
   LoadedDataContext,
@@ -34,7 +44,7 @@ export interface UseGapImputationParams {
   solarRefStationId: string;
   isDarkMode: boolean;
   user?: { displayName?: string | null; email?: string | null };
-  onImputationSuccess?: () => Promise<void>;
+  onImputationSuccess?: (auditResult?: LogCorrectionResult | null) => Promise<void>;
 }
 
 export function useGapImputation({
@@ -200,6 +210,11 @@ export function useGapImputation({
     setChartFocusWindow(null);
   }, []);
 
+  // Reset zoomed focus window whenever the loaded dataset or selected variable changes
+  useEffect(() => {
+    setChartFocusWindow(null);
+  }, [loadedContext?.sensorId, loadedContext?.startMs, loadedContext?.endMs, selectedVar.key]);
+
   // ECharts Option for Gap Imputation Preview
   const gapChartOptions = useMemo(() => {
     if (imputationResult.grid.length === 0) return {};
@@ -273,14 +288,21 @@ export function useGapImputation({
 
           let html = `<div style="padding:2px; font-family:Inter,sans-serif; max-width:300px; white-space:normal;"><div style="font-weight:700; font-size:12px; margin-bottom:4px;">${formatWibShortDateTime(pt.timestamp)} WIB</div>`;
           if (pt.isOriginal) {
-            html += `<div style="font-size:11px; display:flex; justify-content:space-between; gap:14px;"><span style="color:#0EA5E9">Observasi Asli:</span> <strong>${pt.rawVal?.toFixed(selectedVar.decimals)} ${selectedVar.unit}</strong></div>`;
+            const rawDisplay =
+              pt.rawVal !== null && Number.isFinite(pt.rawVal)
+                ? `${pt.rawVal.toFixed(selectedVar.decimals)} ${selectedVar.unit}`
+                : "-";
+            html += `<div style="font-size:11px; display:flex; justify-content:space-between; gap:14px;"><span style="color:#0EA5E9">Observasi Asli:</span> <strong>${rawDisplay}</strong></div>`;
           } else {
             const qc = imputationQc.byTimestamp.get(Math.round(pt.timestamp / 60000) * 60000);
             const isSuspect = qc?.qcStatus === "suspect";
             const statusColor = isSuspect ? "#d946ef" : "#3b82f6";
             const statusLabel = isSuspect ? "Imputasi Suspect (Outlier)" : "Imputasi Wajar (Lolos QC)";
+            const impDisplay = Number.isFinite(pt.imputedVal)
+              ? `${pt.imputedVal.toFixed(selectedVar.decimals)} ${selectedVar.unit}`
+              : "-";
 
-            html += `<div style="font-size:11px; display:flex; justify-content:space-between; gap:14px;"><span style="color:${statusColor}; font-weight:600;">${statusLabel}:</span> <strong>${pt.imputedVal.toFixed(selectedVar.decimals)} ${selectedVar.unit}</strong></div>`;
+            html += `<div style="font-size:11px; display:flex; justify-content:space-between; gap:14px;"><span style="color:${statusColor}; font-weight:600;">${statusLabel}:</span> <strong>${impDisplay}</strong></div>`;
             html += `<div style="font-size:10px; color:#94a3b8; margin-top:2px; display:flex; justify-content:space-between; gap:14px;"><span>Metode Rekonstruksi:</span> <span style="font-family:monospace;">${pt.imputationPhase || "Hibrida"}</span></div>`;
 
             if (isSuspect && qc && qc.qcReasons.length > 0) {
@@ -432,6 +454,48 @@ export function useGapImputation({
       );
 
       const writtenNodes = await batchWriteGapImputedNodes(sensorId, nodePayloads);
+      await invalidateServerSensorCache(sensorId);
+
+      // Hitung variabel riil yang benar-benar terisi pada nodePayloads
+      const fieldCounts: Record<string, number> = {};
+      for (const node of nodePayloads) {
+        for (const [key, val] of Object.entries(node.fields)) {
+          if (key === "status" || key === "timestamp") continue;
+          if (val === undefined || val === null) continue;
+          if (typeof val === "number" && !Number.isFinite(val)) continue;
+          fieldCounts[key] = (fieldCounts[key] || 0) + 1;
+        }
+      }
+      const affectedFields = Object.keys(fieldCounts).length > 0 ? Object.keys(fieldCounts) : [selectedVar.key];
+
+      const pairsByField: Record<string, Array<{ raw: number | null; corrected: number | null }>> = {
+        [selectedVar.key]: imputationResult.grid.map((pt) => ({
+          raw: pt.isImputed ? null : pt.rawVal ?? null,
+          corrected: Number.isFinite(pt.imputedVal) ? pt.imputedVal : null,
+        })),
+      };
+      const statsSummary = computeStatsSummary(pairsByField, {
+        [selectedVar.key]: selectedVar.decimals,
+      });
+
+      const sampleCandidates: AuditSampleDiff[] = imputedPoints.map((pt) => {
+        const qc = imputationQc.byTimestamp.get(pt.timestamp);
+        const qcNote =
+          qc && qc.qcStatus === "suspect" && qc.qcReasons.length > 0
+            ? `QC Suspect: ${qc.qcReasons[0]}`
+            : `Imputasi (${pt.imputationPhase})`;
+        return {
+          timestamp: pt.timestamp,
+          field: selectedVar.key,
+          rawVal: null,
+          correctedVal: Number.isFinite(pt.imputedVal)
+            ? Number(pt.imputedVal.toFixed(selectedVar.decimals))
+            : null,
+          diff: null,
+          reason: qcNote,
+        };
+      });
+      const sampleDiffs = pickRepresentativeSampleDiffs(sampleCandidates, 25);
 
       const startEpoch = Math.floor(loadedContext.startMs / 1000);
       const endEpoch = Math.floor(effectiveEndMs / 1000);
@@ -439,47 +503,69 @@ export function useGapImputation({
         ? `${formatWibYmd(effectiveEndMs)} ${getWibTimeComponents(effectiveEndMs).timeFormatted.slice(0, 5)} WIB`
         : `${loadedContext.endDateStr} ${loadedContext.endTimeStr} WIB`;
 
-      await logSensorCorrection({
-        sensorId,
-        timestamp: Date.now(),
-        field: selectedVar.key,
-        method: `GAP_IMPUTATION_${gapImputeMethod.toUpperCase()}`,
-        pointCount: writtenNodes,
-        range: {
-          start: startEpoch,
-          end: endEpoch,
-          startDateFormatted: `${loadedContext.startDateStr} ${loadedContext.startTimeStr} WIB`,
-          endDateFormatted: effectiveEndDateFormatted,
-        },
-        parameters: {
-          microGapLimit: gapMicroLimitMinutes,
-          gapMethod: gapImputeMethod,
-          boundaryBridging: enableGapBridging,
-          physicsPostProcess: enableGapPhysics,
-          totalGapsFilled: writtenNodes,
-          multiVarCompleted: true,
-          companionStation:
-            solarRefStationId && solarRefStationId !== sensorId ? solarRefStationId : undefined,
-        },
-        appliedAt: format(new Date(), "yyyy-MM-dd HH:mm:ss") + " WIB",
-        appliedBy: user?.displayName || user?.email || "Admin Operator",
-        notes:
-          imputationAuditNotes.trim() ||
-          `Imputasi celah data ${writtenNodes} menit lengkap multi-variabel menggunakan algoritma 2-Fase Hibrida`,
-      });
+      const nowMs = Date.now();
+      let auditResult: LogCorrectionResult | null = null;
+      try {
+        auditResult = await logSensorCorrection({
+          sensorId,
+          timestamp: nowMs,
+          actionCategory: "gap_imputation",
+          field: selectedVar.key,
+          affectedFields,
+          fieldCounts,
+          method: `GAP_IMPUTATION_${gapImputeMethod.toUpperCase()}`,
+          pointCount: writtenNodes,
+          totalCheckedCount: imputationResult.grid.length,
+          statsSummary,
+          sampleDiffs,
+          range: {
+            start: startEpoch,
+            end: endEpoch,
+            startDateFormatted: `${loadedContext.startDateStr} ${loadedContext.startTimeStr} WIB`,
+            endDateFormatted: effectiveEndDateFormatted,
+          },
+          parameters: {
+            microGapLimit: gapMicroLimitMinutes,
+            gapMethod: gapImputeMethod,
+            boundaryBridging: enableGapBridging,
+            physicsPostProcess: enableGapPhysics,
+            totalGapsFilled: writtenNodes,
+            multiVarCompleted: affectedFields.length > 1,
+            companionStation:
+              solarRefStationId && solarRefStationId !== sensorId ? solarRefStationId : undefined,
+          },
+          appliedAt: new Date(nowMs).toISOString(),
+          appliedBy: user?.displayName || user?.email || "Admin Operator",
+          notes:
+            imputationAuditNotes.trim() ||
+            `Imputasi celah data ${writtenNodes} menit (${affectedFields.length} variabel)`,
+        });
+      } catch (auditErr: any) {
+        console.error("Imputasi RTDB tersimpan, tetapi gagal menulis audit Firestore:", auditErr);
+        toast({
+          title: "Peringatan: Log Audit Gagal Disimpan",
+          description: `Imputasi ${writtenNodes} node berhasil tersimpan di RTDB, tetapi gagal mencatat riwayat audit ke Firestore: ${auditErr?.message || "Akses ditolak / jaringan bermasalah"}.`,
+          variant: "warning",
+        });
+      }
 
-      await invalidateServerSensorCache(sensorId);
-
-      toast({
-        title: "Imputasi Celah Berhasil Disimpan",
-        description: `Berhasil menuliskan ${writtenNodes} node waktu lengkap (multi-variabel + ${selectedVar.key}) ke Firebase RTDB.`,
-      });
+      if (auditResult && !onImputationSuccess) {
+        toast({
+          title: `Imputasi Celah Tersimpan (${auditResult.auditCode})`,
+          description: `Berhasil menuliskan ${writtenNodes} node waktu lengkap (${affectedFields.length} variabel) ke Firebase RTDB.`,
+        });
+      }
 
       setShowImputationConfirmModal(false);
       setImputationAuditNotes("");
 
       if (onImputationSuccess) {
-        await onImputationSuccess();
+        await onImputationSuccess(auditResult);
+      } else if (!auditResult) {
+        toast({
+          title: "Imputasi RTDB Tersimpan Tanpa Log Audit",
+          description: `${writtenNodes} node waktu lengkap (${affectedFields.length} variabel) tersimpan di RTDB.`,
+        });
       }
     } catch (err: any) {
       console.error("Gagal menyimpan imputasi celah:", err);

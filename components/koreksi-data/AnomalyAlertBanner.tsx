@@ -35,7 +35,7 @@ export function AnomalyAlertBanner({
   return (
     <Alert className="border-amber-500/50 bg-amber-500/10 text-amber-900 dark:text-amber-200">
       <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-      <AlertTitle className="text-sm font-semibold flex items-center justify-between">
+      <AlertTitle className="text-sm font-semibold flex flex-wrap items-center justify-between gap-2">
         <span>
           Terdeteksi {anomalies.length} Titik Anomali Meteorologi pada Parameter {selectedVar.label}
         </span>

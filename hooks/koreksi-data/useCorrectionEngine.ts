@@ -1,6 +1,19 @@
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback, useEffect } from "react";
 import { format } from "date-fns";
-import { SensorDate, BatchSensorFieldUpdate, SensorCorrectionAuditLog, batchUpdateSensorFields, logSensorCorrection } from "@/lib/FetchingSensorData";
+import {
+  SensorDate,
+  BatchSensorFieldUpdate,
+  SensorCorrectionAuditLog,
+  batchUpdateSensorFields,
+  logSensorCorrection,
+  type LogCorrectionResult,
+} from "@/lib/FetchingSensorData";
+import {
+  computeStatsSummary,
+  pickRepresentativeSampleDiffs,
+  type AuditSampleDiff,
+  type CorrectionActionCategory,
+} from "@/lib/correctionAuditHelpers";
 import {
   WeatherVarMeta,
   CorrectionMethod,
@@ -42,7 +55,7 @@ export interface UseCorrectionEngineParams {
   isFilterDirty: boolean;
   isDarkMode: boolean;
   user?: { displayName?: string | null; email?: string | null };
-  onCorrectionSuccess?: () => Promise<void>;
+  onCorrectionSuccess?: (auditResult?: LogCorrectionResult | null) => Promise<void>;
 }
 
 export function useCorrectionEngine({
@@ -75,6 +88,12 @@ export function useCorrectionEngine({
   const [clampMin, setClampMin] = useState<number>(selectedVar.wmoMin);
   const [clampMax, setClampMax] = useState<number>(selectedVar.wmoMax);
   const [scaleFactor, setScaleFactor] = useState<number>(1.0);
+
+  // Sync clamp boundaries whenever user switches target weather variable
+  useEffect(() => {
+    setClampMin(selectedVar.wmoMin);
+    setClampMax(selectedVar.wmoMax);
+  }, [selectedVar.key, selectedVar.wmoMin, selectedVar.wmoMax]);
   const [onlyAnomalies, setOnlyAnomalies] = useState<boolean>(true);
   const [enableSolarAnomalyCheck, setEnableSolarAnomalyCheck] = useState<boolean>(false);
   const [interpolationSubMethod, setInterpolationSubMethod] = useState<InterpolationSubMethod>("solar_cosine_hermite");
@@ -605,7 +624,7 @@ export function useCorrectionEngine({
       const countSuffix = count > 1 ? ` (${count}p)` : "";
       const labelText =
         c.type === "wmo_boundary"
-          ? `WMO${countSuffix}`
+          ? `Fisik${countSuffix}`
           : c.type === "solar_overheating"
           ? `Surya${countSuffix}`
           : c.type === "flatline"
@@ -704,11 +723,12 @@ export function useCorrectionEngine({
     return {
       tooltip: {
         trigger: "axis",
+        confine: true,
         axisPointer: {
           type: "cross",
           crossStyle: { color: isDarkMode ? "#64748B" : "#94A3B8" },
         },
-        backgroundColor: isDarkMode ? "rgba(15, 23, 42, 0.95)" : "rgba(255, 255, 255, 0.95)",
+        backgroundColor: isDarkMode ? "rgba(15, 23, 42, 0.95)" : "rgba(255, 255, 255, 0.97)",
         borderColor: isDarkMode ? "#334155" : "#E2E8F0",
         textStyle: { color: isDarkMode ? "#F8FAFC" : "#0F172A", fontSize: 12 },
         formatter: (params: any) => {
@@ -718,26 +738,34 @@ export function useCorrectionEngine({
           const r = correctedResults[idx];
           if (!r) return "";
 
-          let html = `<div class="p-1 font-sans"><div class="font-bold text-xs mb-1.5">${formatWibShortDateTime(r.timestamp)}</div>`;
-          const rawDisplay = r.rawVal !== null ? `${r.rawVal} ${selectedVar.unit}` : "null";
+          let html = `<div style="padding:2px;font-family:inherit;"><div style="font-weight:700;font-size:12px;margin-bottom:6px;">${formatWibShortDateTime(r.timestamp)} WIB</div>`;
+          const rawDisplay = r.rawVal !== null ? `${r.rawVal} ${selectedVar.unit}` : "-";
           const corrDisplay = r.correctedVal !== null ? `${r.correctedVal} ${selectedVar.unit}` : "-";
           const diffDisplay =
             r.diff !== null
               ? `${r.diff >= 0 ? "+" : ""}${r.diff} ${selectedVar.unit}`
               : "-";
 
-          html += `<div class="text-[11px] flex justify-between gap-4"><span style="color:#EF4444">Mentah:</span> <strong>${rawDisplay}</strong></div>`;
-          html += `<div class="text-[11px] flex justify-between gap-4"><span style="color:#10B981">Terkoreksi:</span> <strong>${corrDisplay}</strong></div>`;
+          html += `<div style="font-size:11px;display:flex;justify-content:space-between;gap:14px;"><span style="color:#EF4444">Mentah:</span> <strong>${rawDisplay}</strong></div>`;
+          html += `<div style="font-size:11px;display:flex;justify-content:space-between;gap:14px;"><span style="color:#10B981">Terkoreksi:</span> <strong>${corrDisplay}</strong></div>`;
           if (r.isModified) {
-            html += `<div class="text-[11px] flex justify-between gap-4 text-emerald-600 font-bold"><span>Selisih (Δ):</span> <span>${diffDisplay}</span></div>`;
+            html += `<div style="font-size:11px;display:flex;justify-content:space-between;gap:14px;color:${isDarkMode ? "#34D399" : "#059669"};font-weight:700;"><span>Selisih (Δ):</span> <span>${diffDisplay}</span></div>`;
+          }
+
+          if (r.recoveredDewVal != null && r.isDewModified) {
+            html += `<div style="margin-top:4px;padding-top:4px;border-top:1px solid ${isDarkMode ? "#334155" : "#E2E8F0"};font-size:11px;display:flex;justify-content:space-between;gap:14px;color:${isDarkMode ? "#A5B4FC" : "#4F46E5"};font-weight:600;"><span>Titik Embun:</span> <span>${r.rawDewVal ?? "-"} → <strong>${r.recoveredDewVal}°C</strong></span></div>`;
           }
 
           if (r.recoveredRhVal != null && r.isRhModified) {
-            html += `<div class="mt-1 pt-1 border-t text-[11px] flex justify-between gap-4 text-blue-500 font-semibold"><span>Pemulihan RH:</span> <span>${r.rawRhVal ?? "-"}% → <strong>${r.recoveredRhVal}%</strong> (${r.diffRh && r.diffRh >= 0 ? "+" : ""}${r.diffRh}%)</span></div>`;
+            html += `<div style="margin-top:4px;padding-top:4px;border-top:1px solid ${isDarkMode ? "#334155" : "#E2E8F0"};font-size:11px;display:flex;justify-content:space-between;gap:14px;color:${isDarkMode ? "#38BDF8" : "#0284C7"};font-weight:600;"><span>Pemulihan RH:</span> <span>${r.rawRhVal ?? "-"}% → <strong>${r.recoveredRhVal}%</strong> (${r.diffRh != null && r.diffRh >= 0 ? "+" : ""}${r.diffRh ?? 0}%)</span></div>`;
+          }
+
+          if (r.recoveredPressureVal != null && r.isPressureModified) {
+            html += `<div style="margin-top:4px;padding-top:4px;border-top:1px solid ${isDarkMode ? "#334155" : "#E2E8F0"};font-size:11px;display:flex;justify-content:space-between;gap:14px;color:${isDarkMode ? "#FBBF24" : "#D97706"};font-weight:600;"><span>Tekanan:</span> <span>${r.rawPressureVal ?? "-"} → <strong>${r.recoveredPressureVal} hPa</strong></span></div>`;
           }
 
           if (showReferenceGuide && refSeries[idx] !== null) {
-            html += `<div class="text-[11px] flex justify-between gap-4 text-cyan-600"><span>${activeRefLabel}:</span> <span>${refSeries[idx]} ${selectedVar.unit}</span></div>`;
+            html += `<div style="font-size:11px;display:flex;justify-content:space-between;gap:14px;color:${isDarkMode ? "#22D3EE" : "#0891B2"};margin-top:4px;"><span>${activeRefLabel}:</span> <span>${refSeries[idx]} ${selectedVar.unit}</span></div>`;
           }
 
           html += `</div>`;
@@ -745,15 +773,17 @@ export function useCorrectionEngine({
         },
       },
       legend: {
+        type: "scroll",
         data: seriesList.map((s) => s.name),
         textStyle: { color: isDarkMode ? "#94A3B8" : "#475569", fontSize: 11 },
         top: 0,
+        left: 10,
         right: 10,
       },
       grid: {
         left: 45,
         right: 20,
-        top: 35,
+        top: 44,
         bottom: 30,
         containLabel: true,
       },
@@ -817,9 +847,15 @@ export function useCorrectionEngine({
     try {
       setIsApplying(true);
       const updates: BatchSensorFieldUpdate[] = [];
+      let primaryUpdateCount = 0;
       let rhUpdateCount = 0;
       let dewUpdateCount = 0;
       let pressureUpdateCount = 0;
+
+      const pairsByField: Record<string, Array<{ raw: number | null; corrected: number | null }>> = {
+        [selectedVar.key]: [],
+      };
+      const sampleCandidates: AuditSampleDiff[] = [];
 
       for (const item of modifiedItems) {
         if (item.correctedVal === null) continue;
@@ -827,6 +863,23 @@ export function useCorrectionEngine({
           timestampInSeconds: Math.floor(item.timestamp / 1000),
           field: selectedVar.key,
           newValue: item.correctedVal,
+        });
+        primaryUpdateCount++;
+        pairsByField[selectedVar.key].push({
+          raw: item.rawVal,
+          corrected: item.correctedVal,
+        });
+        sampleCandidates.push({
+          timestamp: item.timestamp,
+          field: selectedVar.key,
+          rawVal: item.rawVal,
+          correctedVal: item.correctedVal,
+          diff: item.diff,
+          reason:
+            item.anomalyFlag?.reason ||
+            (correctionMethod === "interpolate"
+              ? `Interpolasi (${interpolationSubMethod})`
+              : `Koreksi ${correctionMethod}`),
         });
 
         if (
@@ -842,6 +895,19 @@ export function useCorrectionEngine({
             newValue: item.recoveredDewVal,
           });
           dewUpdateCount++;
+          if (!pairsByField.dew) pairsByField.dew = [];
+          pairsByField.dew.push({
+            raw: item.rawDewVal ?? null,
+            corrected: item.recoveredDewVal,
+          });
+          sampleCandidates.push({
+            timestamp: item.timestamp,
+            field: "dew",
+            rawVal: item.rawDewVal ?? null,
+            correctedVal: item.recoveredDewVal,
+            diff: item.diffDew ?? null,
+            reason: "Pemulihan simultan Titik Embun (Td ≤ T)",
+          });
         }
 
         if (
@@ -857,6 +923,19 @@ export function useCorrectionEngine({
             newValue: item.recoveredRhVal,
           });
           rhUpdateCount++;
+          if (!pairsByField.humidity) pairsByField.humidity = [];
+          pairsByField.humidity.push({
+            raw: item.rawRhVal ?? null,
+            corrected: item.recoveredRhVal,
+          });
+          sampleCandidates.push({
+            timestamp: item.timestamp,
+            field: "humidity",
+            rawVal: item.rawRhVal ?? null,
+            correctedVal: item.recoveredRhVal,
+            diff: item.diffRh ?? null,
+            reason: "Pemulihan RH (August-Roche-Magnus)",
+          });
         }
 
         if (
@@ -872,15 +951,68 @@ export function useCorrectionEngine({
             newValue: item.recoveredPressureVal,
           });
           pressureUpdateCount++;
+          if (!pairsByField.pressure) pairsByField.pressure = [];
+          pairsByField.pressure.push({
+            raw: item.rawPressureVal ?? null,
+            corrected: item.recoveredPressureVal,
+          });
+          sampleCandidates.push({
+            timestamp: item.timestamp,
+            field: "pressure",
+            rawVal: item.rawPressureVal ?? null,
+            correctedVal: item.recoveredPressureVal,
+            diff: item.diffPressure ?? null,
+            reason: `Pemulihan drift tekanan (≥ ${pressureDriftThreshold} hPa)`,
+          });
         }
       }
 
       const updatedCount = await batchUpdateSensorFields(sensorId, updates);
+      await invalidateServerSensorCache(sensorId);
 
+      const affectedFields: string[] = [selectedVar.key];
+      const fieldCounts: Record<string, number> = {
+        [selectedVar.key]: primaryUpdateCount,
+      };
+      if (dewUpdateCount > 0) {
+        affectedFields.push("dew");
+        fieldCounts.dew = dewUpdateCount;
+      }
+      if (rhUpdateCount > 0) {
+        affectedFields.push("humidity");
+        fieldCounts.humidity = rhUpdateCount;
+      }
+      if (pressureUpdateCount > 0) {
+        affectedFields.push("pressure");
+        fieldCounts.pressure = pressureUpdateCount;
+      }
+
+      const actionCategory: CorrectionActionCategory =
+        selectedVar.key === "temperature" &&
+        ((correctionMethod === "interpolate" &&
+          interpolationSubMethod === "solar_cosine_hermite") ||
+          enableSolarAnomalyCheck)
+          ? "solar_qc"
+          : onlyAnomalies
+            ? "anomaly_fix"
+            : "batch_correction";
+
+      const statsSummary = computeStatsSummary(pairsByField, {
+        [selectedVar.key]: selectedVar.decimals,
+        dew: 2,
+        humidity: 1,
+        pressure: 2,
+      });
+      const sampleDiffs = pickRepresentativeSampleDiffs(sampleCandidates, 25);
+
+      const nowMs = Date.now();
       const auditLog: SensorCorrectionAuditLog = {
-        timestamp: Date.now(),
+        timestamp: nowMs,
         sensorId,
+        actionCategory,
         field: selectedVar.key,
+        affectedFields,
+        fieldCounts,
         method: correctionMethod,
         parameters: {
           offsetValue: correctionMethod === "offset" ? offsetValue : undefined,
@@ -889,6 +1021,7 @@ export function useCorrectionEngine({
           clampMin: correctionMethod === "clamp" ? clampMin : undefined,
           clampMax: correctionMethod === "clamp" ? clampMax : undefined,
           scaleFactor: correctionMethod === "scale" ? scaleFactor : undefined,
+          onlyAnomalies: onlyAnomalies ? true : undefined,
           interpolationSubMethod:
             correctionMethod === "interpolate" ? interpolationSubMethod : undefined,
           referenceModel:
@@ -908,43 +1041,76 @@ export function useCorrectionEngine({
             (interpolationSubMethod === "solar_cosine_hermite" || enableSolarAnomalyCheck)
               ? solarThreshold
               : undefined,
+          pressureDriftThreshold:
+            syncPressureRecovery && selectedVar.key === "temperature"
+              ? pressureDriftThreshold
+              : undefined,
+          syncDewRecovery:
+            syncDewRecovery && selectedVar.key === "temperature" ? true : undefined,
+          dewRecoveredCount: dewUpdateCount > 0 ? dewUpdateCount : undefined,
           syncRhRecovery:
             syncRhRecovery && selectedVar.key === "temperature" ? true : undefined,
           rhRecoveredCount: rhUpdateCount > 0 ? rhUpdateCount : undefined,
+          syncPressureRecovery:
+            syncPressureRecovery && selectedVar.key === "temperature" ? true : undefined,
+          pressureRecoveredCount: pressureUpdateCount > 0 ? pressureUpdateCount : undefined,
         },
         pointCount: updatedCount,
+        totalCheckedCount: correctedResults.length,
+        statsSummary,
+        sampleDiffs,
         range: {
           start: Math.floor(loadedContext.startMs / 1000),
           end: Math.floor(loadedContext.endMs / 1000),
           startDateFormatted: `${loadedContext.startDateStr} ${loadedContext.startTimeStr} WIB`,
           endDateFormatted: `${loadedContext.endDateStr} ${loadedContext.endTimeStr} WIB`,
         },
-        appliedAt: format(new Date(), "yyyy-MM-dd HH:mm:ss") + " WIB",
+        appliedAt: new Date(nowMs).toISOString(),
         appliedBy: user?.displayName || user?.email || "Admin Operator",
         notes: auditNotes.trim() || undefined,
       };
 
-      await logSensorCorrection(auditLog);
-      await invalidateServerSensorCache(sensorId);
+      // Pisahkan try/catch agar kegagalan penulisan audit Firestore tidak pernah tersamar
+      let auditResult: LogCorrectionResult | null = null;
+      try {
+        auditResult = await logSensorCorrection(auditLog);
+      } catch (auditErr: any) {
+        console.error("Data RTDB tersimpan, tetapi gagal menulis audit Firestore:", auditErr);
+        toast({
+          title: "Peringatan: Log Audit Gagal Disimpan",
+          description: `Data sensor berhasil diperbarui di RTDB (${updatedCount} titik), tetapi gagal mencatat riwayat audit ke Firestore: ${auditErr?.message || "Akses ditolak / jaringan bermasalah"}.`,
+          variant: "warning",
+        });
+      }
 
       const secondarySummary: string[] = [];
       if (dewUpdateCount > 0) secondarySummary.push(`${dewUpdateCount} Titik Embun`);
       if (rhUpdateCount > 0) secondarySummary.push(`${rhUpdateCount} RH (Magnus)`);
       if (pressureUpdateCount > 0) secondarySummary.push(`${pressureUpdateCount} Tekanan Udara`);
 
-      toast({
-        title: "Koreksi Berhasil Diterapkan!",
-        description:
-          secondarySummary.length > 0
-            ? `${modifiedItems.length} titik ${selectedVar.label} diperbarui sekaligus memulihkan ${secondarySummary.join(", ")} di database.`
-            : `${updatedCount} titik data untuk ${selectedVar.label} berhasil diperbarui di database.`,
-      });
+      if (auditResult && !onCorrectionSuccess) {
+        toast({
+          title: `Koreksi Berhasil (${auditResult.auditCode})`,
+          description:
+            secondarySummary.length > 0
+              ? `${modifiedItems.length} titik ${selectedVar.label} diperbarui sekaligus memulihkan ${secondarySummary.join(", ")}.`
+              : `${updatedCount} titik data untuk ${selectedVar.label} berhasil diperbarui.`,
+        });
+      }
 
       setShowConfirmModal(false);
       setAuditNotes("");
 
       if (onCorrectionSuccess) {
-        await onCorrectionSuccess();
+        await onCorrectionSuccess(auditResult);
+      } else if (!auditResult) {
+        toast({
+          title: "Data RTDB Diperbarui Tanpa Log Audit",
+          description:
+            secondarySummary.length > 0
+              ? `${modifiedItems.length} titik ${selectedVar.label} + ${secondarySummary.join(", ")} tersimpan di RTDB.`
+              : `${updatedCount} titik data ${selectedVar.label} tersimpan di RTDB.`,
+        });
       }
     } catch (err: any) {
       console.error("Gagal menerapkan batch koreksi:", err);
@@ -1040,19 +1206,32 @@ export function useCorrectionEngine({
 
     const thetaHigh = Number.isFinite(solarThreshold) ? solarThreshold : 0.7;
     const thetaLow = Math.max(0.25, Math.min(thetaHigh * 0.6, thetaHigh * 0.45));
+    const finiteExcess = excessSeries.filter((v): v is number => v !== null && Number.isFinite(v));
+    const yMinRaw = Math.min(...finiteExcess, 0, -0.3);
+    const yMaxRaw = Math.max(...finiteExcess, thetaHigh + 0.3);
+    const yPad = Math.max(0.15, (yMaxRaw - yMinRaw) * 0.08);
 
     return {
       backgroundColor: "transparent",
-      tooltip: { trigger: "axis" },
-      grid: { left: 48, right: 20, top: 32, bottom: 32 },
+      tooltip: {
+        trigger: "axis",
+        confine: true,
+        backgroundColor: isDarkMode ? "rgba(15, 23, 42, 0.95)" : "rgba(255, 255, 255, 0.97)",
+        borderColor: isDarkMode ? "#334155" : "#E2E8F0",
+        textStyle: { color: isDarkMode ? "#F8FAFC" : "#0F172A", fontSize: 11 },
+      },
+      grid: { left: 52, right: 20, top: 32, bottom: 32 },
       xAxis: {
         type: "category",
         data: labels,
         axisLabel: { color: isDarkMode ? "#94A3B8" : "#64748B", fontSize: 10 },
+        axisLine: { lineStyle: { color: isDarkMode ? "#334155" : "#CBD5E1" } },
       },
       yAxis: {
         type: "value",
         name: "Excess ΔT (°C)",
+        min: Number((yMinRaw - yPad).toFixed(2)),
+        max: Number((yMaxRaw + yPad).toFixed(2)),
         nameTextStyle: { color: isDarkMode ? "#94A3B8" : "#64748B", fontSize: 10 },
         axisLabel: { color: isDarkMode ? "#94A3B8" : "#64748B", fontSize: 10 },
         splitLine: { lineStyle: { color: isDarkMode ? "#1E293B" : "#F1F5F9" } },
@@ -1069,11 +1248,16 @@ export function useCorrectionEngine({
           markLine: {
             silent: true,
             symbol: "none",
-            label: { formatter: "{b}: {c}°C", fontSize: 10 },
+            label: {
+              position: "insideEndTop",
+              formatter: "{b}: {c}°C",
+              fontSize: 10,
+              color: isDarkMode ? "#E2E8F0" : "#334155",
+            },
             data: [
               { yAxis: thetaHigh, name: "θ_high", lineStyle: { color: "#EF4444", type: "dashed" } },
               { yAxis: Number(thetaLow.toFixed(2)), name: "θ_low", lineStyle: { color: "#F59E0B", type: "dashed" } },
-              { yAxis: 0, name: "Baseline Mlm (0.00)", lineStyle: { color: "#10B981", type: "solid" } },
+              { yAxis: 0, name: "Baseline Mlm", lineStyle: { color: "#10B981", type: "solid" } },
             ],
           },
         },

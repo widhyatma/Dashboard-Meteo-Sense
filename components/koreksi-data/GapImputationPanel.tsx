@@ -119,7 +119,7 @@ export function GapImputationPanel({
     <div className="space-y-6">
       {/* 1. Summary KPI Grid */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-        <Card className="border shadow-2xs bg-white dark:bg-slate-900">
+        <Card className="rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs bg-white dark:bg-slate-900">
           <CardContent className="p-4">
             <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
               Grid Waktu Target
@@ -135,7 +135,7 @@ export function GapImputationPanel({
           </CardContent>
         </Card>
 
-        <Card className="border shadow-2xs bg-white dark:bg-slate-900">
+        <Card className="rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs bg-white dark:bg-slate-900">
           <CardContent className="p-4">
             <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
               Observasi Riil
@@ -154,7 +154,7 @@ export function GapImputationPanel({
           </CardContent>
         </Card>
 
-        <Card className="border shadow-2xs bg-white dark:bg-slate-900">
+        <Card className="rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs bg-white dark:bg-slate-900">
           <CardContent className="p-4">
             <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
               Celah Kosong (Gaps)
@@ -163,12 +163,12 @@ export function GapImputationPanel({
               {imputationResult.summary.originalMissingCount.toLocaleString("id-ID")} Menit
             </div>
             <span className="text-[10px] text-slate-400 mt-0.5 block">
-              {imputationResult.summary.microGapsCount} Mikro (≤15m) • {imputationResult.summary.macroGapsCount} Makro (&gt;15m)
+              {imputationResult.summary.microGapsCount} Mikro (≤{gapMicroLimitMinutes}m) • {imputationResult.summary.macroGapsCount} Makro (&gt;{gapMicroLimitMinutes}m)
             </span>
           </CardContent>
         </Card>
 
-        <Card className="border shadow-2xs bg-white dark:bg-slate-900">
+        <Card className="rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs bg-white dark:bg-slate-900">
           <CardContent className="p-4">
             <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
               Kelengkapan Imputasi
@@ -177,15 +177,21 @@ export function GapImputationPanel({
               {imputationResult.summary.completenessPercent}%
             </div>
             <span className="text-[10px] text-indigo-600/80 mt-0.5 block">
-              100% Kontinu Tanpa Celah
+              {imputationResult.summary.totalExpectedMinutes === 0
+                ? "Belum ada data target"
+                : imputationResult.summary.originalMissingCount === 0
+                ? "Lengkap alami (tanpa celah)"
+                : imputationResult.summary.completenessPercent >= 100
+                ? "100% Kontinu setelah imputasi"
+                : "Sebagian celah belum terisi"}
             </span>
           </CardContent>
         </Card>
       </div>
 
       {/* 2. Method Configuration Panel for Imputation */}
-      <Card className="border shadow-sm">
-        <CardHeader className="py-4 px-5 border-b">
+      <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
+        <CardHeader className="py-4 px-5 border-b border-slate-200 dark:border-slate-800">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <CardTitle className="text-base font-semibold flex items-center gap-2">
@@ -220,8 +226,8 @@ export function GapImputationPanel({
               },
               {
                 id: "model_guided",
-                title: "Model ECMWF / ERA5",
-                desc: "Penuntun atmosfer Open-Meteo",
+                title: "Model Global / ERA5",
+                desc: "Penuntun atmosfer global",
                 icon: Sun,
               },
               {
@@ -407,8 +413,8 @@ export function GapImputationPanel({
       </Card>
 
       {/* 3. ECharts Gap Imputation Visualizer */}
-      <Card className="border shadow-sm">
-        <CardHeader className="py-4 px-5 border-b flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
+        <CardHeader className="py-4 px-5 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div>
             <CardTitle className="text-base font-semibold flex items-center gap-2">
               <Activity className="h-4 w-4 text-purple-500" />
@@ -517,8 +523,8 @@ export function GapImputationPanel({
       )}
 
       {/* 4. Table of Gap Segments */}
-      <Card className="border shadow-sm">
-        <CardHeader className="py-3 px-5 border-b">
+      <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
+        <CardHeader className="py-3 px-5 border-b border-slate-200 dark:border-slate-800">
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
             <History className="h-4 w-4 text-slate-500" />
             Daftar Segmen Celah Data yang Terdeteksi &amp; Terisi (
@@ -527,7 +533,8 @@ export function GapImputationPanel({
         </CardHeader>
         <CardContent className="p-0">
           <ScrollArea className="h-60">
-            <table className="w-full text-xs text-left border-collapse">
+            <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-xs text-left border-collapse">
               <thead className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 sticky top-0 z-10">
                 <tr>
                   <th className="p-2.5 pl-5 font-semibold">Segmen ID</th>
@@ -599,6 +606,7 @@ export function GapImputationPanel({
                 )}
               </tbody>
             </table>
+            </div>
           </ScrollArea>
         </CardContent>
       </Card>

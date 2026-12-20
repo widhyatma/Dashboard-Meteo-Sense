@@ -74,7 +74,12 @@ export interface MethodConfigPanelProps {
   referenceModelName: string;
   referenceGuidePoints: any[];
   loadingReference: boolean;
-  fetchReferenceGuide: () => void;
+  fetchReferenceGuide: (
+    dev?: any,
+    s?: string,
+    e?: string,
+    m?: "ecmwf_ifs" | "era5" | "reanalysis_firestore"
+  ) => void;
   solarThreshold: number;
   setSolarThreshold: (val: number) => void;
   syncRhRecovery: boolean;
@@ -145,8 +150,8 @@ export function MethodConfigPanel({
   baselineNightOffset,
 }: MethodConfigPanelProps) {
   return (
-    <Card className="border shadow-sm">
-      <CardHeader className="py-4 px-5 border-b">
+    <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
+      <CardHeader className="py-4 px-5 border-b border-slate-200 dark:border-slate-800">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div>
             <CardTitle className="text-base font-semibold flex items-center gap-2">
@@ -606,10 +611,10 @@ export function MethodConfigPanel({
                             }
                           }}
                         >
-                          <Sparkles className="h-3.5 w-3.5 mr-1" /> Model ECMWF
+                          <Sparkles className="h-3.5 w-3.5 mr-1" /> Model Global
                         </Button>
 
-                        <div className="flex items-center gap-1 ml-auto bg-white/70 dark:bg-slate-900/60 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700">
+                        <div className="flex items-center gap-1 sm:ml-auto bg-white/70 dark:bg-slate-900/60 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700">
                           <span className="text-[10px] text-slate-500">Histori:</span>
                           {([1, 3, 7] as const).map((d) => (
                             <button
@@ -712,6 +717,7 @@ export function MethodConfigPanel({
                               value={referenceModelType}
                               onValueChange={(val: "ecmwf_ifs" | "era5" | "reanalysis_firestore") => {
                                 setReferenceModelType(val);
+                                fetchReferenceGuide(undefined, undefined, undefined, val);
                               }}
                             >
                               <SelectTrigger className="h-8 text-xs flex-1">
@@ -721,8 +727,8 @@ export function MethodConfigPanel({
                                 <SelectItem value="reanalysis_firestore">
                                   Reanalisis Firestore (30m · GEE+EQM)
                                 </SelectItem>
-                                <SelectItem value="ecmwf_ifs">ECMWF IFS (9 km)</SelectItem>
-                                <SelectItem value="era5">ERA5 Reanalysis (31 km)</SelectItem>
+                                <SelectItem value="ecmwf_ifs">Model Global IFS (9 km)</SelectItem>
+                                <SelectItem value="era5">Reanalisis Global ERA5 (31 km)</SelectItem>
                               </SelectContent>
                             </Select>
                             <Button
@@ -758,7 +764,7 @@ export function MethodConfigPanel({
                           <Label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
                             Ambang ΔT Surya: +{solarThreshold.toFixed(1)} °C
                           </Label>
-                          <span className="text-[10px] text-slate-400 font-mono">09:00–17:30 WIB</span>
+                          <span className="text-[10px] text-slate-400 font-mono">07:00–18:00 WIB</span>
                         </div>
                         <div className="flex items-center gap-2.5">
                           <NumericInputField
@@ -772,9 +778,9 @@ export function MethodConfigPanel({
                           <input
                             type="range"
                             min={0.5}
-                            max={8.0}
+                            max={10.0}
                             step={0.1}
-                            value={solarThreshold}
+                            value={Math.min(10.0, Math.max(0.5, solarThreshold))}
                             onChange={(e) => {
                               const v = Number(e.target.value);
                               if (Number.isFinite(v)) setSolarThreshold(v);

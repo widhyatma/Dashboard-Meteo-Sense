@@ -69,7 +69,7 @@ export function useAnomalyQC({
         continue;
       }
 
-      // 1. Cek Batas Fisik WMO
+      // 1. Cek Batas Fisik Meteorologi
       if (numVal < selectedVar.wmoMin || numVal > selectedVar.wmoMax) {
         inSolarHysteresis = false;
         flags.push({
@@ -77,7 +77,7 @@ export function useAnomalyQC({
           timestamp: rec.timestamp,
           value: numVal,
           type: "wmo_boundary",
-          reason: `Melebihi batas WMO [${selectedVar.wmoMin} s/d ${selectedVar.wmoMax} ${selectedVar.unit}]`,
+          reason: `Melebihi batas fisik meteorologi [${selectedVar.wmoMin} s/d ${selectedVar.wmoMax} ${selectedVar.unit}]`,
         });
         continue;
       }

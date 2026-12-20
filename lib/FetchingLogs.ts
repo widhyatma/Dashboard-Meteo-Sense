@@ -1,116 +1,141 @@
-import { ref, set, get, query, limitToLast, orderByKey, remove } from "firebase/database"
-import { rtdb } from "@/lib/ConfigFirebase"
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  limit as fsLimit,
+  orderBy,
+  query,
+  setDoc,
+} from "firebase/firestore";
+import { db } from "@/lib/ConfigFirebase";
 
 export interface LogEvent {
-  id: string
-  type: "alert" | "connection" | "disconnection" | "configuration" | "threshold"
-  message: string
-  severity: "high" | "medium" | "low"
-  timestamp: Date
-  device: string
-  deviceId: string
-  userId: string
+  id: string;
+  type: "alert" | "connection" | "disconnection" | "configuration" | "threshold";
+  message: string;
+  severity: "high" | "medium" | "low";
+  timestamp: Date;
+  device: string;
+  deviceId: string;
+  userId: string;
 }
 
 export interface LogFilters {
-  searchTerm?: string
-  type?: string
-  severity?: string
-  dateRange?: string
+  searchTerm?: string;
+  type?: string;
+  severity?: string;
+  dateRange?: string;
 }
 
-export async function fetchLogs(userId: string, limit = 100): Promise<LogEvent[]> {
-  try {
-    const logsRef = ref(rtdb, `logs/${userId}`)
-    const logsQuery = query(logsRef, orderByKey(), limitToLast(limit))
-    const snapshot = await get(logsQuery)
+const USER_LOGS_ROOT = "user_logs";
+const USER_LOGS_SUB = "events";
 
-    if (!snapshot.exists()) {
-      return []
+function eventsCollectionRef(userId: string) {
+  return collection(db, USER_LOGS_ROOT, userId, USER_LOGS_SUB);
+}
+
+export async function fetchLogs(userId: string, limitCount = 100): Promise<LogEvent[]> {
+  if (!userId) return [];
+  try {
+    const safeLimit = Math.min(500, Math.max(1, limitCount));
+    const logsQuery = query(
+      eventsCollectionRef(userId),
+      orderBy("timestamp", "desc"),
+      fsLimit(safeLimit)
+    );
+    const snapshot = await getDocs(logsQuery);
+    if (snapshot.empty) {
+      return [];
     }
 
-    const logs: LogEvent[] = []
-    snapshot.forEach((childSnapshot) => {
-      const data = childSnapshot.val()
-      logs.push({
-        id: childSnapshot.key!,
-        type: data.type,
-        message: data.message,
-        severity: data.severity,
-        timestamp: new Date(data.timestamp),
-        device: data.device,
-        deviceId: data.deviceId,
-        userId: data.userId || userId,
-      })
-    })
+    return snapshot.docs.map((docSnap) => {
+      const data = docSnap.data();
+      const rawTs = data.timestamp;
+      const tsMs =
+        typeof rawTs === "number" && Number.isFinite(rawTs)
+          ? rawTs
+          : rawTs?.toMillis
+            ? rawTs.toMillis()
+            : Number(docSnap.id) || Date.now();
 
-    return logs.reverse() // Most recent first
+      return {
+        id: docSnap.id,
+        type: (data.type || "alert") as LogEvent["type"],
+        message: String(data.message || ""),
+        severity: (data.severity || "low") as LogEvent["severity"],
+        timestamp: new Date(tsMs),
+        device: String(data.device || data.deviceId || ""),
+        deviceId: String(data.deviceId || ""),
+        userId: String(data.userId || userId),
+      };
+    });
   } catch (error) {
-    console.error("Error fetching logs:", error)
-    return []
+    console.error("Error fetching logs from Firestore:", error);
+    return [];
   }
 }
 
 export async function fetchFilteredLogs(userId: string, filters: LogFilters): Promise<LogEvent[]> {
   try {
-    const allLogs = await fetchLogs(userId, 500) // Get more logs for filtering
+    const allLogs = await fetchLogs(userId, 500);
+    let filteredLogs = allLogs;
 
-    let filteredLogs = allLogs
-
-    // Apply search filter
     if (filters.searchTerm) {
-      const searchTerm = filters.searchTerm.toLowerCase()
+      const searchTerm = filters.searchTerm.toLowerCase();
       filteredLogs = filteredLogs.filter(
-        (log) => log.message.toLowerCase().includes(searchTerm) || log.device.toLowerCase().includes(searchTerm),
-      )
+        (log) =>
+          log.message.toLowerCase().includes(searchTerm) ||
+          log.device.toLowerCase().includes(searchTerm)
+      );
     }
 
-    // Apply type filter
     if (filters.type) {
-      filteredLogs = filteredLogs.filter((log) => log.type === filters.type)
+      filteredLogs = filteredLogs.filter((log) => log.type === filters.type);
     }
 
-    // Apply severity filter
     if (filters.severity) {
-      filteredLogs = filteredLogs.filter((log) => log.severity === filters.severity)
+      filteredLogs = filteredLogs.filter((log) => log.severity === filters.severity);
     }
 
-    // Apply date range filter
     if (filters.dateRange) {
-      const now = new Date()
-      let startDate: Date
+      const now = new Date();
+      let startDate: Date;
 
       switch (filters.dateRange) {
         case "today":
-          startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-          break
+          startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+          break;
         case "week":
-          startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
-          break
+          startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+          break;
         case "month":
-          startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
-          break
+          startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+          break;
         default:
-          startDate = new Date(0)
+          startDate = new Date(0);
       }
 
-      filteredLogs = filteredLogs.filter((log) => log.timestamp >= startDate)
+      filteredLogs = filteredLogs.filter((log) => log.timestamp >= startDate);
     }
 
-    return filteredLogs
+    return filteredLogs;
   } catch (error) {
-    console.error("Error filtering logs:", error)
-    return []
+    console.error("Error filtering logs from Firestore:", error);
+    return [];
   }
 }
 
-export async function fetchRecentAlerts(userId: string, limit = 5): Promise<LogEvent[]> {
+export async function fetchRecentAlerts(userId: string, limitCount = 5): Promise<LogEvent[]> {
   try {
-    const allLogs = await fetchLogs(userId, 100)
-    return allLogs.filter((log) => log.type === "alert" || log.severity === "high").slice(0, limit)
+    // 1 single-field ordered query (no composite index required on Standard Edition)
+    const allLogs = await fetchLogs(userId, 50);
+    return allLogs
+      .filter((log) => log.type === "alert" || log.severity === "high")
+      .slice(0, limitCount);
   } catch (error) {
-    console.error("Error fetching recent alerts:", error)
-    return []
+    console.error("Error fetching recent alerts from Firestore:", error);
+    return [];
   }
 }
 
@@ -120,32 +145,32 @@ export async function addLogEvent(
   type: LogEvent["type"],
   message: string,
   severity: LogEvent["severity"],
-  deviceName: string,
+  deviceName: string
 ): Promise<void> {
   try {
-    const timestamp = Date.now()
-    const logRef = ref(rtdb, `logs/${userId}/${timestamp}`)
-    await set(logRef, {
+    const timestamp = Date.now();
+    const docRef = doc(db, USER_LOGS_ROOT, userId, USER_LOGS_SUB, String(timestamp));
+    await setDoc(docRef, {
       deviceId,
       type,
-      message,
+      message: String(message).slice(0, 1000),
       severity,
-      timestamp: timestamp,
-      device: deviceName,
+      timestamp,
+      device: String(deviceName).slice(0, 120),
       userId,
-    })
+    });
   } catch (error) {
-    console.error("Error adding log event:", error)
-    throw error
+    console.error("Error adding log event to Firestore:", error);
+    throw error;
   }
 }
 
 export async function deleteLogEvent(userId: string, logId: string): Promise<void> {
   try {
-    const logRef = ref(rtdb, `logs/${userId}/${logId}`)
-    await remove(logRef)
+    const docRef = doc(db, USER_LOGS_ROOT, userId, USER_LOGS_SUB, logId);
+    await deleteDoc(docRef);
   } catch (error) {
-    console.error("Error deleting log event:", error)
-    throw error
+    console.error("Error deleting log event from Firestore:", error);
+    throw error;
   }
 }

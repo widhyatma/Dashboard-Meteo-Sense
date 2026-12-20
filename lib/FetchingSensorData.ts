@@ -612,24 +612,19 @@ export interface BatchSensorFieldUpdate {
   newValue: number | string;
 }
 
-export interface SensorCorrectionAuditLog {
-  id?: string;
-  timestamp: number;
-  sensorId: string;
-  field: string;
-  method: 'offset' | 'drift' | 'clamp' | 'scale' | 'interpolate' | string;
-  parameters: Record<string, any>;
-  range: {
-    start: number;
-    end: number;
-    startDateFormatted?: string;
-    endDateFormatted?: string;
-  };
-  pointCount: number;
-  notes?: string;
-  appliedBy: string;
-  appliedAt: string;
-}
+export type {
+  SensorCorrectionAuditLog,
+  CorrectionActionCategory,
+  VariableStatsSummary,
+  AuditSampleDiff,
+  LogCorrectionResult,
+  FetchAuditLogsOptions,
+} from "@/lib/correctionAuditFirestore";
+export {
+  logSensorCorrection,
+  fetchSensorCorrectionLogs,
+  updateSensorCorrectionReviewNote,
+} from "@/lib/correctionAuditFirestore";
 
 export interface GapImputedNodePayload {
   timestampInSeconds: number;
@@ -742,46 +737,4 @@ export async function batchWriteGapImputedNodes(
   }
 
   return writtenNodeCount;
-}
-
-/**
- * Menyimpan rekaman log audit tindakan koreksi data ke Firebase RTDB.
- */
-export async function logSensorCorrection(log: SensorCorrectionAuditLog): Promise<void> {
-  const ts = Date.now();
-  const logRef = ref(rtdb, `sensor_correction_logs/${log.sensorId}/${ts}`);
-  const cleanPayload = stripUndefinedForRtdb({
-    ...log,
-    timestamp: ts,
-  });
-  await update(logRef, cleanPayload);
-}
-
-/**
- * Mengambil histori log koreksi data sensor untuk audit trail.
- */
-export async function fetchSensorCorrectionLogs(
-  sensorId: string,
-  limitCount: number = 20
-): Promise<SensorCorrectionAuditLog[]> {
-  try {
-    const logsRef = query(
-      ref(rtdb, `sensor_correction_logs/${sensorId}`),
-      orderByKey(),
-      limitToLast(limitCount)
-    );
-    const snapshot = await get(logsRef);
-    if (!snapshot.exists()) return [];
-    const logs: SensorCorrectionAuditLog[] = [];
-    snapshot.forEach((child) => {
-      logs.push({
-        id: child.key || undefined,
-        ...child.val(),
-      });
-    });
-    return logs.reverse();
-  } catch (error) {
-    console.error("Gagal mengambil histori audit koreksi:", error);
-    return [];
-  }
 }

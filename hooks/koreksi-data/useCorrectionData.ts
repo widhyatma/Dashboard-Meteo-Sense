@@ -66,7 +66,7 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
   // Open-Meteo / Firestore Reanalysis Reference Guide State
   const [showReferenceGuide, setShowReferenceGuide] = useState<boolean>(true);
   const [referenceGuidePoints, setReferenceGuidePoints] = useState<ReferenceGuidePoint[]>([]);
-  const [referenceModelName, setReferenceModelName] = useState<string>("ECMWF IFS (9 km Operasional)");
+  const [referenceModelName, setReferenceModelName] = useState<string>("Model Global IFS (9 km)");
   const [referenceModelType, setReferenceModelType] = useState<"ecmwf_ifs" | "era5" | "reanalysis_firestore">("ecmwf_ifs");
   const [loadingReference, setLoadingReference] = useState<boolean>(false);
 
@@ -494,22 +494,32 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
     loadDevices();
   }, [userId]);
 
-  // Load audit trail
+  // Load audit trail from Firestore (supports "all" across stations)
   const loadAuditTrail = useCallback(
-    async (sid?: string) => {
-      const targetId = sid || sensorId;
-      if (!targetId) return;
+    async (sid?: string, limitCount: number = 100) => {
+      const targetId = sid !== undefined ? sid : "all";
       try {
         setLoadingAudit(true);
-        const logs = await fetchSensorCorrectionLogs(targetId, 20);
+        const logs = await fetchSensorCorrectionLogs({
+          sensorId: targetId,
+          limitCount,
+        });
         setAuditLogs(logs);
-      } catch (e) {
-        console.warn("Gagal memuat histori audit:", e);
+      } catch (e: any) {
+        console.warn("Gagal memuat histori audit Firestore:", e);
+        toast({
+          title: "Gagal Memuat Riwayat Audit",
+          description:
+            e?.code === "permission-denied"
+              ? "Akses baca koleksi correction_audit_logs ditolak oleh Firestore rules."
+              : e?.message || "Terjadi kesalahan saat membaca riwayat audit dari Firestore.",
+          variant: "destructive",
+        });
       } finally {
         setLoadingAudit(false);
       }
     },
-    [sensorId]
+    [toast]
   );
 
   // Check calibration status
@@ -533,15 +543,17 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
     }
   }, []);
 
-  // Fetch data for target range
+  // Fetch data for target range (supports overrideSensorId for cross-station audit recheck)
   const fetchDataForRange = useCallback(
     async (
       sDate = startDateStr,
       sTime = startTimeStr,
       eDate = endDateStr,
-      eTime = endTimeStr
+      eTime = endTimeStr,
+      overrideSensorId?: string
     ) => {
-      if (!sensorId) {
+      const activeSensorId = overrideSensorId || sensorId;
+      if (!activeSensorId) {
         toast({
           title: "Pilih Sensor",
           description: "Harap pilih stasiun sensor terlebih dahulu.",
@@ -566,7 +578,7 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
         }
 
         const data = await fetchSensorDataByDateRange(
-          sensorId,
+          activeSensorId,
           startMs,
           endMs,
           false,
@@ -577,7 +589,7 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
         const sorted = [...data].sort((a, b) => a.timestamp - b.timestamp);
         setRawRecords(sorted);
         setLoadedContext({
-          sensorId,
+          sensorId: activeSensorId,
           startDateStr: sDate,
           startTimeStr: sTime,
           endDateStr: eDate,
@@ -586,10 +598,10 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
           endMs,
         });
 
-        fetchSelfHistoryData(sensorId, startMs, historyLookbackDays);
+        fetchSelfHistoryData(activeSensorId, startMs, historyLookbackDays);
         fetchReferenceGuide(undefined, sDate, eDate, referenceModelType, historyLookbackDays);
         const effectiveRefId =
-          solarRefStationId && solarRefStationId !== sensorId ? solarRefStationId : "";
+          solarRefStationId && solarRefStationId !== activeSensorId ? solarRefStationId : "";
         if (effectiveRefId) {
           fetchRefStationData(effectiveRefId, sDate, sTime, eDate, eTime, historyLookbackDays);
         } else {
@@ -756,6 +768,11 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
   const handleFetchDataRef = useRef(handleFetchData);
   const loadAuditTrailRef = useRef(loadAuditTrail);
   const loadCalibrationStatusRef = useRef(loadCalibrationStatus);
+  const skipNextAutoFetchRef = useRef(false);
+
+  const suppressNextAutoFetch = useCallback(() => {
+    skipNextAutoFetchRef.current = true;
+  }, []);
 
   useEffect(() => {
     handleFetchDataRef.current = handleFetchData;
@@ -766,8 +783,12 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
   // Auto load ONLY when sensorId changes (prevents infinite loop when loadedContext updates)
   useEffect(() => {
     if (sensorId) {
-      handleFetchDataRef.current();
-      loadAuditTrailRef.current(sensorId);
+      if (skipNextAutoFetchRef.current) {
+        skipNextAutoFetchRef.current = false;
+      } else {
+        handleFetchDataRef.current();
+      }
+      loadAuditTrailRef.current("all", 100);
       loadCalibrationStatusRef.current(sensorId);
     }
   }, [sensorId]);
@@ -841,6 +862,7 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
     loadAuditTrail,
     fetchDataForRange,
     handleFetchData,
+    suppressNextAutoFetch,
     handlePrevDay,
     handleNextDay,
     handleToday,

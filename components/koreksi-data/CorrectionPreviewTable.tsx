@@ -123,8 +123,8 @@ export function CorrectionPreviewTable({
   };
 
   return (
-    <Card className="border shadow-sm bg-white dark:bg-slate-900">
-      <CardHeader className="py-3 px-5 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+    <Card className="rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs bg-white dark:bg-slate-900 overflow-hidden">
+      <CardHeader className="py-3 px-5 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
             <Database className="h-4 w-4 text-slate-500" />
@@ -160,7 +160,8 @@ export function CorrectionPreviewTable({
       </CardHeader>
       <CardContent className="p-0">
         <ScrollArea className="h-64">
-          <table className="w-full text-xs text-left border-collapse">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] text-xs text-left border-collapse">
             <thead className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 sticky top-0 z-10">
               <tr>
                 <th className="p-2.5 pl-5 font-semibold">Waktu (WIB)</th>
@@ -188,17 +189,29 @@ export function CorrectionPreviewTable({
                     <td className="p-2.5 pl-5 font-mono text-slate-600 dark:text-slate-400">
                       {row.record.dateFormatted || formatWibShortDateTime(row.timestamp)}
                     </td>
-                    <td className="p-2.5 font-mono">{row.rawVal} {selectedVar.unit}</td>
+                    <td className="p-2.5 font-mono">
+                      {row.rawVal != null ? `${row.rawVal} ${selectedVar.unit}` : "—"}
+                    </td>
                     <td className="p-2.5 font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                      <div>{row.correctedVal} {selectedVar.unit}</div>
-                      {row.isRhModified && row.recoveredRhVal !== undefined && (
+                      <div>{row.correctedVal != null ? `${row.correctedVal} ${selectedVar.unit}` : "—"}</div>
+                      {row.isDewModified && row.recoveredDewVal != null && (
+                        <div className="text-[10px] text-indigo-600 dark:text-indigo-400 font-normal">
+                          Dew: {row.rawDewVal ?? "—"}°C → {row.recoveredDewVal}°C ({row.diffDew != null && row.diffDew > 0 ? `+${row.diffDew}` : row.diffDew ?? 0}°C)
+                        </div>
+                      )}
+                      {row.isRhModified && row.recoveredRhVal != null && (
                         <div className="text-[10px] text-cyan-600 dark:text-cyan-400 font-normal">
-                          RH: {row.rawRhVal}% → {row.recoveredRhVal}% ({row.diffRh && row.diffRh > 0 ? `+${row.diffRh}` : row.diffRh}%)
+                          RH: {row.rawRhVal ?? "—"}% → {row.recoveredRhVal}% ({row.diffRh != null && row.diffRh > 0 ? `+${row.diffRh}` : row.diffRh ?? 0}%)
+                        </div>
+                      )}
+                      {row.isPressureModified && row.recoveredPressureVal != null && (
+                        <div className="text-[10px] text-amber-600 dark:text-amber-400 font-normal">
+                          P: {row.rawPressureVal ?? "—"} hPa → {row.recoveredPressureVal} hPa ({row.diffPressure != null && row.diffPressure > 0 ? `+${row.diffPressure}` : row.diffPressure ?? 0} hPa)
                         </div>
                       )}
                     </td>
                     <td className="p-2.5 font-mono">
-                      {row.diff != null && row.diff > 0 ? `+${row.diff}` : row.diff} {selectedVar.unit}
+                      {row.diff != null ? `${row.diff > 0 ? `+${row.diff}` : row.diff} ${selectedVar.unit}` : "—"}
                     </td>
                     <td className="p-2.5 pr-5">
                       {isAnomaly ? (
@@ -225,6 +238,7 @@ export function CorrectionPreviewTable({
               )}
             </tbody>
           </table>
+          </div>
         </ScrollArea>
       </CardContent>
       {previewRows.length > 0 && (

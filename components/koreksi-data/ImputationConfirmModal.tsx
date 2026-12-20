@@ -79,29 +79,29 @@ export function ImputationConfirmModal({
 
         <div className="space-y-3 py-2 text-xs">
           <div className="p-3 rounded-lg bg-slate-100 dark:bg-slate-900 space-y-1.5 font-mono text-[11px]">
-            <div className="flex justify-between">
-              <span className="text-slate-500">Stasiun Target:</span>
-              <span className="font-semibold">{selectedStationName}</span>
+            <div className="flex justify-between gap-3">
+              <span className="text-slate-500 shrink-0">Stasiun Target:</span>
+              <span className="font-semibold text-right">{selectedStationName}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Parameter:</span>
-              <span className="font-semibold text-purple-600 dark:text-purple-400">
+            <div className="flex justify-between gap-3">
+              <span className="text-slate-500 shrink-0">Parameter:</span>
+              <span className="font-semibold text-right text-purple-600 dark:text-purple-400">
                 {selectedVar.label} ({selectedVar.key})
               </span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Metode Imputasi:</span>
-              <span className="font-semibold">{gapImputeMethod.toUpperCase()}</span>
+            <div className="flex justify-between gap-3">
+              <span className="text-slate-500 shrink-0">Metode Imputasi:</span>
+              <span className="font-semibold text-right">{gapImputeMethod.toUpperCase()}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Total Menit Kosong Diisi:</span>
-              <span className="font-bold text-purple-600 dark:text-purple-400">
+            <div className="flex justify-between gap-3">
+              <span className="text-slate-500 shrink-0">Total Menit Kosong Diisi:</span>
+              <span className="font-bold text-right text-purple-600 dark:text-purple-400">
                 {missingCount} Menit ({segmentsCount} Segmen)
               </span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Rentang Waktu:</span>
-              <span>
+            <div className="flex justify-between gap-3">
+              <span className="text-slate-500 shrink-0">Rentang Waktu:</span>
+              <span className="text-right">
                 {loadedContext
                   ? `${loadedContext.startDateStr} ${loadedContext.startTimeStr} s/d ${
                       isClampedToLastData && effectiveEndMs
