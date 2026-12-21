@@ -26,7 +26,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import { useToast } from "@/hooks/use-toast"
-import { formatYMD, formatIdDateDash, WeatherRecord, aggregateDaily } from "@/lib/weatherUtils"
+import { formatYMD, formatIdDateDash, WeatherRecord, aggregateDaily, aggregateDailyUTC } from "@/lib/weatherUtils"
 import { generateCanvasFromDOM, exportAsPNG, exportAsPDF, printCanvas } from "@/lib/exportUtils"
 import { APP_CONFIG } from "@/lib/appConfig"
 import { fetchSensorDataByDateRange } from "@/lib/apiClient"
@@ -109,6 +109,7 @@ const WeatherStatRow = ({
 export default function LaporanHarian({ sensorId, sensorName, displayName }: LaporanHarianProps) {
   const { toast } = useToast()
   const [selectedDate, setSelectedDate] = useState<Date>(() => getYesterday());
+  const [observationMode, setObservationMode] = useState<"utc" | "calendar">("utc");
   const [viewMode, setViewMode] = useState<'web' | 'print'>('web');
   const [loading, setLoading] = useState(false)
   const [rawRecords, setRawRecords] = useState<WeatherRecord[]>([])
@@ -139,6 +140,9 @@ export default function LaporanHarian({ sensorId, sensorName, displayName }: Lap
   const publicationCaption = useMemo(() => {
     if (!dayRecord || !selectedDate) return ""
     const dateFormatted = format(selectedDate, "dd MMMM yyyy", { locale: id }).toUpperCase()
+    const windowLabel = observationMode === "utc"
+      ? "00:00 – 24:00 UTC / 07:00 – 07:00 WIB (+1)"
+      : "00:00 – 23:59 WIB (Kalender Lokal)"
     const rainCat = getDailyRainfallCategory(dayRecord.rainfallTot || 0)
     const rainText = `${(dayRecord.rainfallTot || 0).toFixed(1)} mm (${dayRecord.rainfallTot === 0 ? "Tidak ada hujan" : rainCat})`
     const tempAvg = dayRecord.temperatureAvg != null ? `${dayRecord.temperatureAvg.toFixed(1)}°C` : "—"
@@ -151,11 +155,12 @@ export default function LaporanHarian({ sensorId, sensorName, displayName }: Lap
     const pressMax = dayRecord.pressureMax != null ? dayRecord.pressureMax.toFixed(1) : "—"
 
     return `LAPORAN CUACA HARIAN (${dateFormatted})
+Periode: ${windowLabel}
 Curah Hujan: ${rainText}
 Suhu Udara Rata-Rata: ${tempAvg} (Min: ${tempMin}, Maks: ${tempMax})
 Kelembapan Udara Rata-Rata: ${humAvg} (Min: ${humMin}, Maks: ${humMax})
 Tekanan Udara Rata-Rata: ${pressMin} - ${pressMax} hPa`
-  }, [dayRecord, selectedDate]);
+  }, [dayRecord, selectedDate, observationMode]);
 
   useEffect(() => {
     const handleResize = () => {
@@ -187,7 +192,8 @@ Tekanan Udara Rata-Rata: ${pressMin} - ${pressMax} hPa`
         setIsExporting(false);
         return;
       }
-      const filename = `Infografis_Harian_${sensorName.replace(/\s+/g, '_')}_${formatYMD(selectedDate)}`;
+      const modeSuffix = observationMode === "utc" ? "UTC" : "WIB";
+      const filename = `Infografis_Harian_${sensorName.replace(/\s+/g, '_')}_${formatYMD(selectedDate)}_${modeSuffix}`;
       if (type === 'png') exportAsPNG(canvas, filename);
       else if (type === 'pdf') exportAsPDF([canvas], filename, 'portrait');
       else if (type === 'print') printCanvas(canvas, 'portrait');
@@ -196,7 +202,7 @@ Tekanan Udara Rata-Rata: ${pressMin} - ${pressMax} hPa`
     }, 150);
   };
 
-  const generateReport = async (date: Date) => {
+  const generateReport = async (date: Date, mode: "utc" | "calendar" = observationMode) => {
     if (!sensorId) {
       toast({ title: "Peringatan", description: "Pilih sensor terlebih dahulu", variant: "destructive" })
       return
@@ -204,12 +210,23 @@ Tekanan Udara Rata-Rata: ${pressMin} - ${pressMax} hPa`
     setLoading(true);
     setRawRecords([]);
     try {
-      const start = new Date(date);
-      start.setHours(0, 0, 0, 0);
-      const end = new Date(date);
-      end.setHours(23, 59, 59, 999);
+      let startMs: number;
+      let endMs: number;
 
-      const raw = await fetchSensorDataByDateRange(sensorId, start.getTime(), end.getTime());
+      if (mode === "utc") {
+        // Standar Sinoptik UTC (00:00:00Z – 23:59:59Z / 07:00 – 07:00 WIB H+1)
+        startMs = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0, 0);
+        endMs = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 23, 59, 59, 999);
+      } else {
+        const start = new Date(date);
+        start.setHours(0, 0, 0, 0);
+        const end = new Date(date);
+        end.setHours(23, 59, 59, 999);
+        startMs = start.getTime();
+        endMs = end.getTime();
+      }
+
+      const raw = await fetchSensorDataByDateRange(sensorId, startMs, endMs);
 
       if (!raw || raw.length === 0) {
         toast({ title: "Informasi", description: "Tidak ada data untuk tanggal tersebut" });
@@ -217,7 +234,7 @@ Tekanan Udara Rata-Rata: ${pressMin} - ${pressMax} hPa`
         return;
       }
 
-      const records = aggregateDaily(raw);
+      const records = mode === "utc" ? aggregateDailyUTC(raw) : aggregateDaily(raw);
       setRawRecords(records);
     } catch (err) {
       console.error(err);
@@ -227,14 +244,11 @@ Tekanan Udara Rata-Rata: ${pressMin} - ${pressMax} hPa`
     }
   };
 
-  const initRef = useRef(false);
   useEffect(() => {
-    if (sensorId && !initRef.current) {
-      initRef.current = true;
-      generateReport(getYesterday());
-    }
+    if (!sensorId) return;
+    generateReport(selectedDate, observationMode);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sensorId]);
+  }, [sensorId, observationMode]);
 
   const nowWib = new Date(Date.now() + 7 * 3600_000);
   const isAfter7am = nowWib.getUTCHours() >= 7;
@@ -257,26 +271,50 @@ Tekanan Udara Rata-Rata: ${pressMin} - ${pressMax} hPa`
                 )}
               </div>
 
-              {/* View Mode Toggle */}
-              <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg border">
-                <Button
-                  variant={viewMode === 'web' ? 'default' : 'ghost'}
-                  size="sm"
-                  onClick={() => setViewMode('web')}
-                  className={cn("h-7 text-xs px-3 font-medium", viewMode === 'web' && "bg-white dark:bg-slate-900 text-blue-600 shadow-sm")}
-                >
-                  <LayoutDashboard className="w-3.5 h-3.5 mr-1.5" />
-                  Dashboard Web
-                </Button>
-                <Button
-                  variant={viewMode === 'print' ? 'default' : 'ghost'}
-                  size="sm"
-                  onClick={() => setViewMode('print')}
-                  className={cn("h-7 text-xs px-3 font-medium", viewMode === 'print' && "bg-white dark:bg-slate-900 text-indigo-600 shadow-sm")}
-                >
-                  <Eye className="w-3.5 h-3.5 mr-1.5" />
-                  Pratinjau Infografis
-                </Button>
+              {/* Observation Standard & View Mode Toggle */}
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg border">
+                  <Button
+                    variant={observationMode === 'utc' ? 'default' : 'ghost'}
+                    size="sm"
+                    onClick={() => setObservationMode('utc')}
+                    className={cn("h-7 text-xs px-2.5 font-medium", observationMode === 'utc' && "bg-white dark:bg-slate-900 text-sky-600 shadow-sm")}
+                    title="00:00 – 24:00 UTC (07:00 – 07:00 WIB H+1) Standar Sinoptik UTC"
+                  >
+                    UTC (Sinoptik)
+                  </Button>
+                  <Button
+                    variant={observationMode === 'calendar' ? 'default' : 'ghost'}
+                    size="sm"
+                    onClick={() => setObservationMode('calendar')}
+                    className={cn("h-7 text-xs px-2.5 font-medium", observationMode === 'calendar' && "bg-white dark:bg-slate-900 text-blue-600 shadow-sm")}
+                    title="00:00 – 23:59 WIB (Hari Kalender Lokal)"
+                  >
+                    Localtime (WIB)
+                  </Button>
+                </div>
+
+                {/* View Mode Toggle */}
+                <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg border">
+                  <Button
+                    variant={viewMode === 'web' ? 'default' : 'ghost'}
+                    size="sm"
+                    onClick={() => setViewMode('web')}
+                    className={cn("h-7 text-xs px-3 font-medium", viewMode === 'web' && "bg-white dark:bg-slate-900 text-blue-600 shadow-sm")}
+                  >
+                    <LayoutDashboard className="w-3.5 h-3.5 mr-1.5" />
+                    Dashboard Web
+                  </Button>
+                  <Button
+                    variant={viewMode === 'print' ? 'default' : 'ghost'}
+                    size="sm"
+                    onClick={() => setViewMode('print')}
+                    className={cn("h-7 text-xs px-3 font-medium", viewMode === 'print' && "bg-white dark:bg-slate-900 text-indigo-600 shadow-sm")}
+                  >
+                    <Eye className="w-3.5 h-3.5 mr-1.5" />
+                    Pratinjau Infografis
+                  </Button>
+                </div>
               </div>
             </div>
 
@@ -478,6 +516,9 @@ Tekanan Udara Rata-Rata: ${pressMin} - ${pressMax} hPa`
                 </h2>
                 <p className="text-6xl font-black text-sky-600 mt-3 tracking-wide">
                   {selectedDate ? format(selectedDate, "dd MMMM yyyy") : ""}
+                </p>
+                <p className="text-base font-semibold tracking-wider text-slate-500 mt-2">
+                  {observationMode === "utc" ? "00:00 – 24:00 UTC (07:00 – 07:00 WIB H+1)" : "00:00 – 23:59 WIB (Kalender Lokal)"}
                 </p>
               </div>
 

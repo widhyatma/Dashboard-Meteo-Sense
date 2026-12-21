@@ -1,104 +1,48 @@
 // lib/climatology/aggregateHourly.ts
 import { SensorDate } from "@/lib/FetchingSensorData";
 import { AggregatedPoint } from "@/lib/climatology/climatologyTypes";
+import { computeCumulativeRainDeltaStep, RainStepInput } from "@/lib/rainCounterUtils";
 
 /**
  * Computes rainfall contribution (rainDelta in mm) for each reading in the time series.
  *
- * SENSOR REALITY & WMO METEOROLOGICAL STANDARDS:
- *  - Physical AWS stations report running cumulative daily rainfall (`rainfall`), reset at 00:00 UTC (07:00 WIB).
- *  - Primary accumulation is computed via positive incremental deltas between consecutive readings:
- *      ΔR = R_t - R_{t-1} (for 0 <= ΔR <= 50 mm/interval)
- *    When counter reset occurs (ΔR < 0, e.g. at 00:00 UTC or reboot):
- *      ΔR = R_t (if R_t >= 0 and R_t <= 50 mm)
- *  - Pre-aggregated hourly inputs (marked by tempMax) already represent hourly totals, so rainDelta = p.rainfall.
- *  - Secondary fallback: when cumulative `rainfall` is missing or NaN, integrate instantaneous `rainrate` (mm/hr) over Δt.
+ * Delegates raw cumulative counter delta calculation to `computeCumulativeRainDeltaStep`
+ * so climatology, meteorological, and daily rainfall reports share one consistent engine:
+ *  - Pre-aggregated hourly inputs (marked by tempMax) already represent hourly totals.
+ *  - Valid UTC midnight resets (including previous day totals <= 1.0 mm) reset cleanly.
+ *  - Intra-day micro-jitter (|ΔR| <= 1.0 mm) and transient zero-drops are suppressed.
+ *  - Secondary fallback integrates instantaneous `rainrate` (mm/hr) over Δt when `rainfall` is missing.
  */
 export function computeRainDeltas(rawPoints: SensorDate[]): (SensorDate & { rainDelta: number })[] {
   if (rawPoints.length === 0) return [];
 
   const sorted = [...rawPoints].sort((a, b) => a.timestamp - b.timestamp);
-  const MAX_RAINRATE_MM_HR = 300;   // World-record-level cap
-  const MAX_INTERVAL_SEC   = 1800;  // 30-minute gap cap — ignore large data gaps
-  const MAX_DELTA_PER_INTERVAL = 50; // Plausible physical rain increment limit per reading (mm)
-  const SENSOR_JITTER_THRESHOLD = 1.0; // mm (noise / 1-tip vibration tolerance)
-  const MAX_RESET_BASE = 5.0; // mm (max plausible counter value on daily reset)
+  const rainInputs: RainStepInput[] = sorted.map((p) => ({
+    tsMs: p.timestamp,
+    rainfall: p.rainfall,
+    rainrate: p.rainrate,
+  }));
 
   let prevValidRainfall: number | null = null;
 
   return sorted.map((p, index) => {
-    // 0. Pre-aggregated hourly record: rainfall is already the accumulated delta for this hour
+    // Pre-aggregated hourly record: rainfall is already the accumulated delta for this hour
     if ((p as any).tempMax != null) {
       const r = Number(p.rainfall);
       return { ...p, rainDelta: Number.isFinite(r) && r >= 0 ? r : 0 };
     }
 
-    let rainDelta = 0;
+    const deltaSeconds =
+      index > 0 ? (p.timestamp - sorted[index - 1].timestamp) / 1000 : 0;
+    const { delta, nextPrevValidRainfall } = computeCumulativeRainDeltaStep(
+      rainInputs,
+      index,
+      prevValidRainfall,
+      deltaSeconds
+    );
+    prevValidRainfall = nextPrevValidRainfall;
 
-    if (index > 0) {
-      const prev = sorted[index - 1];
-      const deltaSeconds = (p.timestamp - prev.timestamp) / 1000;
-
-      // 1. Primary: Cumulative rainfall counter delta
-      if (
-        p.rainfall != null &&
-        Number.isFinite(Number(p.rainfall)) &&
-        prevValidRainfall !== null
-      ) {
-        const curRf = Number(p.rainfall);
-        const prevRf = prevValidRainfall;
-        const diff = curRf - prevRf;
-
-        if (diff >= 0 && diff <= MAX_DELTA_PER_INTERVAL) {
-          // Normal physical accumulation between readings
-          rainDelta = diff;
-          prevValidRainfall = curRf;
-        } else if (diff < 0) {
-          if (Math.abs(diff) <= SENSOR_JITTER_THRESHOLD) {
-            // Micro-jitter / sensor noise drop (e.g. 1-tip vibration <= 1.0 mm): ignore, keep prevValidRainfall
-            rainDelta = 0;
-          } else if (curRf >= 0 && curRf <= MAX_RESET_BASE) {
-            // Valid daily counter reset (00:00 UTC / 07:00 WIB or logger reboot) returning near zero
-            rainDelta = curRf;
-            prevValidRainfall = curRf;
-          } else {
-            // Anomalous negative drop while counter remains high (> 5.0 mm): do NOT add curRf
-            rainDelta = 0;
-            prevValidRainfall = curRf;
-          }
-        } else if (diff > MAX_DELTA_PER_INTERVAL) {
-          // Spurious spike / sensor glitch (> 50 mm in single reading): do not accumulate and keep prevValidRainfall
-          rainDelta = 0;
-        }
-      } else if (p.rainfall != null && Number.isFinite(Number(p.rainfall))) {
-        prevValidRainfall = Number(p.rainfall);
-      }
-
-      // 2. Secondary fallback: When rainfall counter is unavailable/NaN, integrate instantaneous rainrate
-      if (
-        (p.rainfall == null || !Number.isFinite(Number(p.rainfall))) &&
-        deltaSeconds > 0 &&
-        deltaSeconds <= MAX_INTERVAL_SEC
-      ) {
-        const rr = Number(p.rainrate);
-        if (Number.isFinite(rr) && rr > 0) {
-          const validRR = Math.min(rr, MAX_RAINRATE_MM_HR);
-          rainDelta = validRR * (deltaSeconds / 3600);
-        }
-      }
-    } else {
-      // First reading (index === 0):
-      if (p.rainfall != null && Number.isFinite(Number(p.rainfall))) {
-        const r0 = Number(p.rainfall);
-        if (r0 >= 0 && r0 <= MAX_DELTA_PER_INTERVAL) {
-          prevValidRainfall = r0;
-          // If first reading is right around start of day with small value (<= 5 mm), count it; else 0
-          rainDelta = r0 <= 5 ? r0 : 0;
-        }
-      }
-    }
-
-    return { ...p, rainDelta };
+    return { ...p, rainDelta: delta };
   });
 }
 

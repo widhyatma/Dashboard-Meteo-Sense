@@ -53,17 +53,30 @@ export function computeCumulativeRainDeltaStep(
     }
 
     if (diff < 0) {
+      const curSec = Math.floor(cur.tsMs / 1000);
+      const secOfDay = ((curSec % 86400) + 86400) % 86400;
+      const nearUtcReset =
+        secOfDay <= UTC_RESET_GUARD_SEC || secOfDay >= 86400 - UTC_RESET_GUARD_SEC;
+      const curDay = Math.floor(cur.tsMs / 86400000);
+      const prevDay = Math.floor(items[index - 1].tsMs / 86400000);
+
+      // Reset harian UTC sah (termasuk saat akumulasi hari sebelumnya <= 1.0 mm)
+      const isUtcDailyReset =
+        curDay > prevDay &&
+        curRf >= 0 &&
+        curRf <= MAX_RESET_BASE_MM &&
+        (curRf === 0 || nearUtcReset);
+
+      if (isUtcDailyReset) {
+        return { delta: curRf, nextPrevValidRainfall: curRf };
+      }
+
       if (Math.abs(diff) <= SENSOR_JITTER_MM) {
         return { delta: 0, nextPrevValidRainfall: prevRf };
       }
 
       if (curRf >= 0 && curRf <= MAX_RESET_BASE_MM) {
-        const curSec = Math.floor(cur.tsMs / 1000);
-        const secOfDay = ((curSec % 86400) + 86400) % 86400;
-        const nearUtcReset = secOfDay <= UTC_RESET_GUARD_SEC || secOfDay >= 86400 - UTC_RESET_GUARD_SEC;
-
         if (!nearUtcReset && prevRf > 0.1) {
-          const curDay = Math.floor(cur.tsMs / 86400000);
           for (let j = index + 1; j < items.length; j++) {
             const nxt = items[j];
             if (nxt.tsMs - cur.tsMs > TRANSIENT_RECOVERY_WINDOW_MS) break;

@@ -41,7 +41,6 @@ import {
   formatYMD
 } from "@/lib/weatherUtils"
 import { getCalibrationDocument } from "@/lib/calibration/calibrationCrud"
-import { applyCalibrationToSeries } from "@/lib/calibration/calibrationEngine"
 import type { StationCalibrationDocument } from "@/lib/calibration/calibrationTypes"
 import { ReportPublicationCard } from "./ReportPublicationCard"
 import { APP_CONFIG } from "@/lib/appConfig"
@@ -209,12 +208,7 @@ export default function LaporanCurahHujan({
           endMs = Date.UTC(year, month, date, 23, 59, 59, 999);
         }
 
-        let raw = await fetchSensorDataByDateRange(sensorId, startMs, endMs);
-        
-        // Apply station calibration if active
-        if (calConfig && calConfig.enabled && raw && raw.length > 0) {
-          raw = applyCalibrationToSeries(raw, calConfig);
-        }
+        const raw = await fetchSensorDataByDateRange(sensorId, startMs, endMs);
 
         // Advanced Rain Statistics (Peak Intensity, Rain Duration, Peak Time)
         let maxRate = 0;

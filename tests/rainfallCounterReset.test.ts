@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { computeRainDeltas } from "../lib/climatology/aggregateHourly";
 import { aggregateDaily } from "../lib/climatology/aggregateDaily";
 import { aggregateHourly, aggregateDailyUTC } from "../lib/weatherUtils";
+import { computeCumulativeRainDeltaStep } from "../lib/rainCounterUtils";
 import { SensorDate } from "../lib/FetchingSensorData";
 
 describe("Rainfall Counter Reset & Sensor Jitter Protection", () => {
@@ -147,6 +148,120 @@ describe("Rainfall Counter Reset & Sensor Jitter Protection", () => {
       const dailyUTC = aggregateDailyUTC(records);
       assert.equal(dailyUTC.length, 1);
       assert.equal(dailyUTC[0].rainfallTot, 0);
+    });
+  });
+
+  describe("UTC Midnight Reset vs Intra-Day Jitter (id-05 Dec 2026 regression)", () => {
+    function makeAt(iso: string, rainfall: number, rainrate: number = 0): SensorDate {
+      return {
+        timestamp: Date.parse(iso),
+        temperature: 25.0,
+        humidity: 80,
+        pressure: 1010,
+        dew: 21.0,
+        rainfall,
+        rainrate,
+        volt: 12.0,
+        lux: 0,
+        soil_temp: 24.0,
+        timeFormatted: "00:00",
+        dateFormatted: iso.slice(0, 10),
+      };
+    }
+
+    it("resets cleanly at 00:00 UTC when previous day ended with <= 1.0 mm (0.3215 -> 0 -> 11.574)", () => {
+      const records: SensorDate[] = [
+        makeAt("2026-12-19T23:59:27Z", 0.3215),
+        makeAt("2026-12-20T00:00:27Z", 0),
+        makeAt("2026-12-20T22:24:25Z", 0.643),
+        makeAt("2026-12-20T23:55:25Z", 11.574),
+      ];
+
+      const climDaily = aggregateDaily(records);
+      const repDaily = aggregateDailyUTC(records);
+
+      const climDec20 = climDaily.find((d) => d.timeKey === "2026-12-20");
+      const repDec20 = repDaily.find((d) => d.date === "2026-12-20");
+
+      assert.ok(climDec20);
+      assert.ok(repDec20);
+      assert.equal(climDec20.rainfallAccumulation, 11.57);
+      assert.equal(repDec20.rainfallTot, 11.57);
+    });
+
+    it("does not carry <= 1.0 mm plateau across consecutive UTC midnights (Dec 14-17 sequence)", () => {
+      const records: SensorDate[] = [
+        makeAt("2026-12-14T23:59:35Z", 0.9645),
+        makeAt("2026-12-15T00:00:35Z", 0),
+        makeAt("2026-12-15T12:00:00Z", 0.643),
+        makeAt("2026-12-16T00:00:34Z", 0),
+        makeAt("2026-12-17T00:00:32Z", 0),
+        makeAt("2026-12-17T11:36:31Z", 2.2505),
+      ];
+
+      const climDaily = aggregateDaily(records);
+      const repDaily = aggregateDailyUTC(records);
+
+      assert.equal(climDaily.find((d) => d.timeKey === "2026-12-15")?.rainfallAccumulation, 0.64);
+      assert.equal(repDaily.find((d) => d.date === "2026-12-15")?.rainfallTot, 0.64);
+      assert.equal(climDaily.find((d) => d.timeKey === "2026-12-16")?.rainfallAccumulation, 0);
+      assert.equal(climDaily.find((d) => d.timeKey === "2026-12-17")?.rainfallAccumulation, 2.25);
+      assert.equal(repDaily.find((d) => d.date === "2026-12-17")?.rainfallTot, 2.25);
+    });
+
+    it("handles reset + rain tip inside the 00:00 UTC reset minute (0.9645 -> 0.3215)", () => {
+      const records: SensorDate[] = [
+        makeAt("2026-12-19T23:59:27Z", 0.9645),
+        makeAt("2026-12-20T00:00:27Z", 0.3215),
+        makeAt("2026-12-20T00:05:27Z", 0.643),
+      ];
+
+      const repDaily = aggregateDailyUTC(records);
+      assert.equal(repDaily.find((d) => d.date === "2026-12-20")?.rainfallTot, 0.64);
+    });
+
+    it("does not fabricate phantom rain when counter does not reset across midnight (0.3215 -> 0.3215)", () => {
+      const records: SensorDate[] = [
+        makeAt("2026-12-19T23:59:27Z", 0.3215),
+        makeAt("2026-12-20T00:00:27Z", 0.3215),
+      ];
+
+      const repDaily = aggregateDailyUTC(records);
+      assert.equal(repDaily.find((d) => d.date === "2026-12-20")?.rainfallTot, 0);
+    });
+
+    it("keeps intra-day micro-jitter and small transient zero-drop suppressed", () => {
+      const records: SensorDate[] = [
+        makeAt("2026-12-20T14:10:00Z", 0.643),
+        makeAt("2026-12-20T14:11:00Z", 0),
+        makeAt("2026-12-20T14:12:00Z", 0.643),
+      ];
+
+      const withDeltas = computeRainDeltas(records);
+      assert.equal(withDeltas[1].rainDelta, 0);
+      assert.equal(withDeltas[2].rainDelta, 0);
+
+      // Direct parity check with computeCumulativeRainDeltaStep
+      const stepInputs = records.map((r) => ({ tsMs: r.timestamp, rainfall: r.rainfall, rainrate: r.rainrate }));
+      let prev: number | null = null;
+      stepInputs.forEach((it, idx) => {
+        const dt = idx > 0 ? (it.tsMs - stepInputs[idx - 1].tsMs) / 1000 : 0;
+        const res = computeCumulativeRainDeltaStep(stepInputs, idx, prev, dt);
+        assert.equal(res.delta, withDeltas[idx].rainDelta);
+        prev = res.nextPrevValidRainfall;
+      });
+    });
+
+    it("still suppresses large intra-day transient zero-drop recovering within 30 minutes", () => {
+      const records: SensorDate[] = [
+        makeAt("2026-12-20T14:10:00Z", 10.0),
+        makeAt("2026-12-20T14:11:00Z", 0),
+        makeAt("2026-12-20T14:12:00Z", 10.0),
+      ];
+
+      const withDeltas = computeRainDeltas(records);
+      assert.equal(withDeltas[1].rainDelta, 0);
+      assert.equal(withDeltas[2].rainDelta, 0);
     });
   });
 });
