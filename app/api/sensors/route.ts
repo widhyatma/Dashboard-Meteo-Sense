@@ -1,52 +1,37 @@
 import { NextResponse } from "next/server";
 import {
-  fetchSensorData,
-  fetchSensorDataByDateRange,
-  fetchSensorDataByValue,
-  fetchSensorMetadata,
-  fetchLatestSensorSnapshot,
-  fetchSensorDataDelta,
-  type LatestSensorSnapshot,
-} from "@/lib/FetchingSensorData";
-import { aggregateSensorToHourly } from "@/lib/bias-correction/preprocessing/hourlyAggregation";
+  fetchRtdbByValueRest,
+  fetchRtdbDeltaRest,
+  fetchRtdbLatestRest,
+  fetchRtdbLatestSnapshotRest,
+  fetchRtdbMetadataRest,
+  fetchRtdbRangeRest,
+} from "@/lib/server/rtdbRestReader";
+import {
+  buildCacheHeaders,
+  getRuntimeCached,
+  invalidateRuntimeCache,
+  isHistoricalEndMs,
+} from "@/lib/server/vercelCache";
 import { compressTimeSeries } from "@/lib/compression/adaptiveTimeSeries";
 
-type CacheEntry = {
-  data: any;
-  cachedAt: number;
-};
-const rangeCache = new Map<string, CacheEntry>();
-const MAX_CACHE_ENTRIES = 50;
-const CACHE_TTL_MS = 5 * 60 * 1000; // 5 menit TTL
-const COALESCED_LATEST_TTL_MS = 12 * 1000; // 12 detik coalesced cache untuk polling 15 detik multi-user
-
-const dashboardLatestCache = new Map<
-  string,
-  { fetchedAt: number; items: LatestSensorSnapshot[] }
->();
-const inFlightDashboardLatest = new Map<string, Promise<LatestSensorSnapshot[]>>();
-
-export const revalidate = 60; // Cache for 1 minute
+export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const action = searchParams.get("action");
   const sensorId = searchParams.get("sensorId");
   const calibrationStr = searchParams.get("calibration");
-  const applyCalibration = calibrationStr !== "false"; // Default to true unless explicitly false
+  const applyCalibration = calibrationStr !== "false";
 
   if (!action || (!sensorId && action !== "dashboard-latest")) {
     return NextResponse.json({ error: "sensorId and action are required" }, { status: 400 });
   }
 
-  const isRefresh = searchParams.get("refresh") === "true" || searchParams.has("_t") || searchParams.has("force");
-  const responseOptions = {
-    headers: {
-      "Cache-Control": isRefresh
-        ? "no-store, no-cache, must-revalidate, proxy-revalidate"
-        : "public, s-maxage=60, stale-while-revalidate=120",
-    },
-  };
+  const isRefresh =
+    searchParams.get("refresh") === "true" ||
+    searchParams.has("_t") ||
+    searchParams.has("force");
 
   const isCompact = searchParams.get("compact") === "true";
   const maxPoints = parseInt(searchParams.get("maxPoints") || "300", 10);
@@ -66,115 +51,180 @@ export async function GET(request: Request) {
         if (ids.length === 0) {
           return NextResponse.json({ error: "ids query parameter is required" }, { status: 400 });
         }
-        const cacheKey = `${ids.join(",")}:${applyCalibration}`;
-        const now = Date.now();
-        const cached = dashboardLatestCache.get(cacheKey);
-        if (!isRefresh && cached && now - cached.fetchedAt < COALESCED_LATEST_TTL_MS) {
-          return NextResponse.json(
-            { fetchedAt: cached.fetchedAt, cacheHit: true, items: cached.items },
-            { headers: { "Cache-Control": "no-store", "X-Cache": "COALESCED-HIT" } }
-          );
-        }
 
-        let promise = inFlightDashboardLatest.get(cacheKey);
-        if (!promise) {
-          promise = Promise.all(ids.map((id) => fetchLatestSensorSnapshot(id, applyCalibration)))
-            .then((items) => {
-              dashboardLatestCache.set(cacheKey, { fetchedAt: Date.now(), items });
-              return items;
-            })
-            .finally(() => {
-              inFlightDashboardLatest.delete(cacheKey);
-            });
-          inFlightDashboardLatest.set(cacheKey, promise);
-        }
+        const cacheKey = `sensors:dashboard-latest:${ids.join(",")}:${applyCalibration}`;
+        const { value, hit, layer } = await getRuntimeCached(
+          cacheKey,
+          {
+            ttlSeconds: 15,
+            tags: ["sensors-latest", ...ids.map((id) => `sensor:${id}`)],
+            bypass: isRefresh,
+            name: "sensors-dashboard-latest",
+          },
+          async () => {
+            const items = await Promise.all(
+              ids.map((id) => fetchRtdbLatestSnapshotRest(id, applyCalibration))
+            );
+            return { fetchedAt: Date.now(), items };
+          }
+        );
 
-        const items = await promise;
         return NextResponse.json(
-          { fetchedAt: Date.now(), cacheHit: false, items },
-          { headers: { "Cache-Control": "no-store" } }
+          { fetchedAt: value.fetchedAt, cacheHit: hit, items: value.items },
+          {
+            headers: buildCacheHeaders({
+              sMaxAge: 15,
+              swr: 30,
+              tags: ["sensors-latest", ...ids.map((id) => `sensor:${id}`)],
+              isRefresh,
+              xCache: hit ? `HIT-${layer}` : "MISS",
+            }),
+          }
         );
       }
+
       case "delta": {
         const sinceStr = searchParams.get("since");
         const sinceMs = sinceStr ? parseInt(sinceStr, 10) : 0;
         if (!Number.isFinite(sinceMs) || sinceMs <= 0) {
           return NextResponse.json({ error: "Valid since timestamp (ms) is required" }, { status: 400 });
         }
-        const data = await fetchSensorDataDelta(sensorId!, sinceMs, applyCalibration);
+        const data = await fetchRtdbDeltaRest(sensorId!, sinceMs, applyCalibration);
         return NextResponse.json(data, {
           headers: { "Cache-Control": "no-store, no-cache, must-revalidate" },
         });
       }
+
       case "metadata": {
-        const data = await fetchSensorMetadata(sensorId!);
-        return NextResponse.json(data, responseOptions);
+        const cacheKey = `sensors:metadata:${sensorId}`;
+        const { value, hit, layer } = await getRuntimeCached(
+          cacheKey,
+          {
+            ttlSeconds: 30,
+            tags: ["sensors-metadata", `sensor:${sensorId}`],
+            bypass: isRefresh,
+            name: "sensors-metadata",
+          },
+          () => fetchRtdbMetadataRest(sensorId!)
+        );
+        return NextResponse.json(value, {
+          headers: buildCacheHeaders({
+            sMaxAge: 30,
+            swr: 60,
+            tags: ["sensors-metadata", `sensor:${sensorId}`],
+            isRefresh,
+            xCache: hit ? `HIT-${layer}` : "MISS",
+          }),
+        });
       }
+
       case "latest": {
         const limitStr = searchParams.get("limit");
         const limit = limitStr ? parseInt(limitStr, 10) : 1;
-        const data = await fetchSensorData(sensorId!, limit, applyCalibration);
-        if (isCompact && Array.isArray(data) && data.length > 0) {
-          return NextResponse.json(compressTimeSeries(data, maxPoints), responseOptions);
-        }
-        return NextResponse.json(data, responseOptions);
+        const cacheKey = `sensors:latest:${sensorId}:${limit}:${applyCalibration}:${isCompact ? `c:${maxPoints}` : "r"}`;
+        const { value, hit, layer } = await getRuntimeCached(
+          cacheKey,
+          {
+            ttlSeconds: 30,
+            tags: ["sensors-latest", `sensor:${sensorId}`],
+            bypass: isRefresh,
+            name: "sensors-latest",
+          },
+          async () => {
+            const data = await fetchRtdbLatestRest(sensorId!, limit, applyCalibration);
+            return isCompact && Array.isArray(data) && data.length > 0
+              ? compressTimeSeries(data, maxPoints)
+              : data;
+          }
+        );
+
+        return NextResponse.json(value, {
+          headers: buildCacheHeaders({
+            sMaxAge: 30,
+            swr: 60,
+            tags: ["sensors-latest", `sensor:${sensorId}`],
+            isRefresh,
+            xCache: hit ? `HIT-${layer}` : "MISS",
+          }),
+        });
       }
+
       case "range": {
         const startStr = searchParams.get("start");
         const endStr = searchParams.get("end");
         if (!startStr || !endStr) {
-          return NextResponse.json({ error: "start and end timestamps are required for range action" }, { status: 400 });
+          return NextResponse.json(
+            { error: "start and end timestamps are required for range action" },
+            { status: 400 }
+          );
         }
         const startTimestamp = parseInt(startStr, 10);
         const endTimestamp = parseInt(endStr, 10);
         const resolution = searchParams.get("resolution") || searchParams.get("aggregate");
-        const cacheKey = `${sensorId}:${startTimestamp}:${endTimestamp}:${applyCalibration}:${resolution}:${isCompact ? `compact:${maxPoints}` : "raw"}`;
+        const historical = isHistoricalEndMs(endTimestamp);
+        const sMaxAge = historical ? 3600 : 120;
+        const swr = historical ? 86400 : 300;
+        const runtimeTtl = historical ? 21600 : 120;
+        const cacheKey = `sensors:range:${sensorId}:${startTimestamp}:${endTimestamp}:${applyCalibration}:${resolution}:${isCompact ? `compact:${maxPoints}` : "raw"}`;
 
-        if (!isRefresh) {
-          const cached = rangeCache.get(cacheKey);
-          if (cached && Date.now() - cached.cachedAt < CACHE_TTL_MS) {
-            return NextResponse.json(cached.data, {
-              headers: {
-                "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
-                "X-Cache": "HIT",
-              },
-            });
+        const { value, hit, layer } = await getRuntimeCached(
+          cacheKey,
+          {
+            ttlSeconds: runtimeTtl,
+            tags: ["sensors-range", `sensor:${sensorId}`],
+            bypass: isRefresh,
+            name: "sensors-range",
+          },
+          async () => {
+            const data = await fetchRtdbRangeRest(
+              sensorId!,
+              startTimestamp,
+              endTimestamp,
+              applyCalibration,
+              resolution === "hourly" ? "hourly" : "raw"
+            );
+            return isCompact && Array.isArray(data) && data.length > 0
+              ? compressTimeSeries(data, maxPoints)
+              : data;
           }
-        }
-
-        const data = await fetchSensorDataByDateRange(
-          sensorId!,
-          startTimestamp,
-          endTimestamp,
-          applyCalibration,
-          resolution === "hourly" ? "hourly" : "raw"
         );
 
-        const responsePayload = isCompact && Array.isArray(data) && data.length > 0
-          ? compressTimeSeries(data, maxPoints)
-          : data;
-
-        if (rangeCache.size >= MAX_CACHE_ENTRIES) {
-          const oldestKey = rangeCache.keys().next().value;
-          if (oldestKey) rangeCache.delete(oldestKey);
-        }
-        rangeCache.set(cacheKey, { data: responsePayload, cachedAt: Date.now() });
-
-        return NextResponse.json(responsePayload, responseOptions);
+        return NextResponse.json(value, {
+          headers: buildCacheHeaders({
+            sMaxAge,
+            swr,
+            tags: ["sensors-range", `sensor:${sensorId}`],
+            isRefresh,
+            xCache: hit ? `HIT-${layer}` : "MISS",
+          }),
+        });
       }
+
       case "value": {
         const field = searchParams.get("field");
         const valueStr = searchParams.get("value");
         if (!field || !valueStr) {
-          return NextResponse.json({ error: "field and value are required for value action" }, { status: 400 });
+          return NextResponse.json(
+            { error: "field and value are required for value action" },
+            { status: 400 }
+          );
         }
         const value = parseFloat(valueStr);
-        const data = await fetchSensorDataByValue(sensorId!, field, value, applyCalibration);
-        if (isCompact && Array.isArray(data) && data.length > 0) {
-          return NextResponse.json(compressTimeSeries(data, maxPoints), responseOptions);
-        }
-        return NextResponse.json(data, responseOptions);
+        const data = await fetchRtdbByValueRest(sensorId!, field, value, applyCalibration);
+        const payload =
+          isCompact && Array.isArray(data) && data.length > 0
+            ? compressTimeSeries(data, maxPoints)
+            : data;
+        return NextResponse.json(payload, {
+          headers: buildCacheHeaders({
+            sMaxAge: 60,
+            swr: 120,
+            tags: ["sensors-range", `sensor:${sensorId}`],
+            isRefresh,
+          }),
+        });
       }
+
       default:
         return NextResponse.json({ error: "Invalid action" }, { status: 400 });
     }
@@ -194,19 +244,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unsupported action" }, { status: 400 });
     }
 
-    let cleared = 0;
-    if (body.sensorId) {
-      const prefix = `${body.sensorId}:`;
-      for (const key of Array.from(rangeCache.keys())) {
-        if (key.startsWith(prefix)) {
-          rangeCache.delete(key);
-          cleared++;
-        }
-      }
-    } else {
-      cleared = rangeCache.size;
-      rangeCache.clear();
-    }
+    const tags = body.sensorId
+      ? [`sensor:${body.sensorId}`]
+      : ["sensors-latest", "sensors-range", "sensors-metadata", "climatology", "analysis-daily", "analysis-weekly"];
+    const cleared = await invalidateRuntimeCache(
+      tags,
+      body.sensorId ? `sensors:range:${body.sensorId}:` : "sensors:"
+    );
 
     return NextResponse.json({ invalidated: true, cleared, sensorId: body.sensorId ?? "*" });
   } catch (error: any) {

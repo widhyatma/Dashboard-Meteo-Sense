@@ -1,20 +1,19 @@
 // app/api/analysis/daily/route.ts
 import { NextResponse } from "next/server";
-import { fetchSensorDataByDateRange } from "@/lib/FetchingSensorData";
+import { fetchRtdbRangeRest } from "@/lib/server/rtdbRestReader";
+import {
+  buildCacheHeaders,
+  getRuntimeCached,
+  isHistoricalEndMs,
+} from "@/lib/server/vercelCache";
 import {
   aggregateHourlyAnalysis,
   calculateParameterStats,
-  generateDailyHeatmapMatrix
+  generateDailyHeatmapMatrix,
 } from "@/lib/climatology/aggregateAnalysis";
 import { AnalysisStats } from "@/lib/climatology/analysisTypes";
-type CacheEntry = {
-  data: any;
-  cachedAt: number;
-};
-const dailyCache = new Map<string, CacheEntry>();
-const CACHE_TTL_MS = 5 * 60 * 1000; // 5 menit TTL
 
-export const revalidate = 60; // Cache for 1 minute
+export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -29,7 +28,10 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "sensorId is required" }, { status: 400 });
   }
 
-  const isRefresh = searchParams.get("refresh") === "true" || searchParams.has("_t") || searchParams.has("force");
+  const isRefresh =
+    searchParams.get("refresh") === "true" ||
+    searchParams.has("_t") ||
+    searchParams.has("force");
 
   try {
     let yyyy: number;
@@ -50,63 +52,67 @@ export async function GET(request: Request) {
       dd = targetNow.getUTCDate();
     }
 
-    // Hitung startTimestamp dan endTimestamp (dalam UTC Epoch)
-    // WIB: 00:00:00 WIB = Date.UTC(yyyy, mm, dd, 0, 0, 0) - 7 jam
-    // UTC: 00:00:00 UTC = Date.UTC(yyyy, mm, dd, 0, 0, 0)
     const baseUtcEpoch = Date.UTC(yyyy, mm, dd, 0, 0, 0, 0);
     const startTimestamp = timezone === "WIB" ? baseUtcEpoch - 7 * 3600 * 1000 : baseUtcEpoch;
     const endTimestamp = startTimestamp + 24 * 3600 * 1000 - 1;
 
-    const cacheKey = `${sensorId}:${startTimestamp}:${endTimestamp}:${useCalibration}:${timezone}`;
-    if (!isRefresh) {
-      const cached = dailyCache.get(cacheKey);
-      if (cached && Date.now() - cached.cachedAt < CACHE_TTL_MS) {
-        return NextResponse.json(cached.data, {
-          headers: {
-            "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120",
-            "X-Cache": "HIT",
-          },
-        });
+    const historical = isHistoricalEndMs(endTimestamp);
+    const sMaxAge = historical ? 3600 : 120;
+    const swr = historical ? 86400 : 300;
+    const runtimeTtl = historical ? 21600 : 120;
+
+    const cacheKey = `analysis:daily:${sensorId}:${startTimestamp}:${endTimestamp}:${useCalibration}:${timezone}`;
+    const tags = ["analysis-daily", `sensor:${sensorId}`];
+
+    const { value: payload, hit, layer } = await getRuntimeCached(
+      cacheKey,
+      {
+        ttlSeconds: runtimeTtl,
+        tags,
+        bypass: isRefresh,
+        name: "analysis-daily",
+      },
+      async () => {
+        const rawPoints = await fetchRtdbRangeRest(
+          sensorId,
+          startTimestamp,
+          endTimestamp,
+          useCalibration
+        );
+        const points = aggregateHourlyAnalysis(rawPoints, timezone);
+
+        const stats: AnalysisStats = {
+          temperature: calculateParameterStats(rawPoints.map((p) => p.temperature)),
+          humidity: calculateParameterStats(rawPoints.map((p) => p.humidity)),
+          pressure: calculateParameterStats(rawPoints.map((p) => p.pressure)),
+        };
+
+        const heatmaps = {
+          temperature: generateDailyHeatmapMatrix(rawPoints, (p) => p.temperature, timezone),
+          humidity: generateDailyHeatmapMatrix(rawPoints, (p) => p.humidity, timezone),
+          pressure: generateDailyHeatmapMatrix(rawPoints, (p) => p.pressure, timezone),
+        };
+        const formattedDate = `${yyyy}-${String(mm + 1).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
+
+        return {
+          sensorId,
+          date: formattedDate,
+          timezone,
+          points,
+          stats,
+          heatmaps,
+        };
       }
-    }
-
-    const rawPoints = await fetchSensorDataByDateRange(sensorId, startTimestamp, endTimestamp, useCalibration);
-    const points = aggregateHourlyAnalysis(rawPoints, timezone);
-
-    const stats: AnalysisStats = {
-      temperature: calculateParameterStats(rawPoints.map((p) => p.temperature)),
-      humidity: calculateParameterStats(rawPoints.map((p) => p.humidity)),
-      pressure: calculateParameterStats(rawPoints.map((p) => p.pressure)),
-    };
-
-    const heatmaps = {
-      temperature: generateDailyHeatmapMatrix(rawPoints, (p) => p.temperature, timezone),
-      humidity: generateDailyHeatmapMatrix(rawPoints, (p) => p.humidity, timezone),
-      pressure: generateDailyHeatmapMatrix(rawPoints, (p) => p.pressure, timezone),
-    };
-    const formattedDate = `${yyyy}-${String(mm + 1).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
-
-    const payload = {
-      sensorId,
-      date: formattedDate,
-      timezone,
-      points,
-      stats,
-      heatmaps,
-    };
-
-    dailyCache.set(cacheKey, { data: payload, cachedAt: Date.now() });
-    if (dailyCache.size > 50) {
-      const oldestKey = dailyCache.keys().next().value;
-      if (oldestKey) dailyCache.delete(oldestKey);
-    }
+    );
 
     return NextResponse.json(payload, {
-      headers: {
-        "Cache-Control": isRefresh
-          ? "no-store, no-cache, must-revalidate, proxy-revalidate"
-          : "public, s-maxage=60, stale-while-revalidate=120",
-      },
+      headers: buildCacheHeaders({
+        sMaxAge,
+        swr,
+        tags,
+        isRefresh,
+        xCache: hit ? `HIT-${layer}` : "MISS",
+      }),
     });
   } catch (error: any) {
     console.error("Error in GET /api/analysis/daily:", error);

@@ -89,7 +89,7 @@ export async function fetchDashboardLatestBatch(
     return { fetchedAt: Date.now(), cacheHit: true, items: [] };
   }
   const url = `/api/sensors?action=dashboard-latest&ids=${encodeURIComponent(cleanIds.join(","))}&calibration=${applyCalibration}${forceRefresh ? `&refresh=true&_t=${Date.now()}` : ""}`;
-  const res = await fetch(url, { cache: "no-store" });
+  const res = await fetch(url, forceRefresh ? { cache: "no-store" } : undefined);
   if (!res.ok) {
     const error = await res.json().catch(() => ({}));
     throw new Error(error.error || "Failed to fetch latest dashboard telemetry");

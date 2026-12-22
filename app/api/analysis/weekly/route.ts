@@ -1,23 +1,21 @@
 // app/api/analysis/weekly/route.ts
 import { NextResponse } from "next/server";
-import { fetchSensorDataByDateRange } from "@/lib/FetchingSensorData";
+import { fetchRtdbRangeRest } from "@/lib/server/rtdbRestReader";
+import {
+  buildCacheHeaders,
+  getRuntimeCached,
+  isHistoricalEndMs,
+} from "@/lib/server/vercelCache";
 import {
   aggregateHourlyAnalysis,
   calculateParameterStats,
   calculateHistogramBins,
   generateHeatmapMatrix,
   getTimeParts,
-  getWibTimeParts
 } from "@/lib/climatology/aggregateAnalysis";
 import { AnalysisStats } from "@/lib/climatology/analysisTypes";
-type CacheEntry = {
-  data: any;
-  cachedAt: number;
-};
-const weeklyCache = new Map<string, CacheEntry>();
-const CACHE_TTL_MS = 5 * 60 * 1000; // 5 menit TTL
 
-export const revalidate = 60; // Cache for 1 minute
+export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -34,7 +32,10 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "sensorId is required" }, { status: 400 });
   }
 
-  const isRefresh = searchParams.get("refresh") === "true" || searchParams.has("_t") || searchParams.has("force");
+  const isRefresh =
+    searchParams.get("refresh") === "true" ||
+    searchParams.has("_t") ||
+    searchParams.has("force");
 
   try {
     let yyyy: number;
@@ -58,99 +59,101 @@ export async function GET(request: Request) {
 
     const baseUtcEpoch = Date.UTC(yyyy, mm, dd, 0, 0, 0, 0);
     const startTimestamp = timezone === "WIB" ? baseUtcEpoch - 7 * 3600 * 1000 : baseUtcEpoch;
-    // Dynamic days = days * 24 * 60 * 60 * 1000 ms
     const endTimestamp = startTimestamp + days * 24 * 60 * 60 * 1000 - 1;
 
-    const cacheKey = `${sensorId}:${startTimestamp}:${endTimestamp}:${useCalibration}:${timezone}`;
-    if (!isRefresh) {
-      const cached = weeklyCache.get(cacheKey);
-      if (cached && Date.now() - cached.cachedAt < CACHE_TTL_MS) {
-        return NextResponse.json(cached.data, {
-          headers: {
-            "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120",
-            "X-Cache": "HIT",
-          },
+    const historical = isHistoricalEndMs(endTimestamp);
+    const sMaxAge = historical ? 3600 : 180;
+    const swr = historical ? 86400 : 600;
+    const runtimeTtl = historical ? 21600 : 180;
+
+    const cacheKey = `analysis:weekly:${sensorId}:${startTimestamp}:${endTimestamp}:${useCalibration}:${timezone}`;
+    const tags = ["analysis-weekly", `sensor:${sensorId}`];
+
+    const { value: payload, hit, layer } = await getRuntimeCached(
+      cacheKey,
+      {
+        ttlSeconds: runtimeTtl,
+        tags,
+        bypass: isRefresh,
+        name: "analysis-weekly",
+      },
+      async () => {
+        const rawPoints = await fetchRtdbRangeRest(
+          sensorId,
+          startTimestamp,
+          endTimestamp,
+          useCalibration
+        );
+
+        const hourlyWeekly = aggregateHourlyAnalysis(rawPoints, timezone);
+        const points = hourlyWeekly.map((p) => {
+          const wib = getTimeParts(p.timestamp, "WIB");
+          const utc = getTimeParts(p.timestamp, "UTC");
+          const activeTp = timezone === "WIB" ? wib : utc;
+          return {
+            ...p,
+            dayLabel: activeTp.dayLabel,
+            dayLabelWib: wib.dayLabel,
+            dayLabelUtc: utc.dayLabel,
+          };
         });
+
+        const stats: AnalysisStats = {
+          temperature: calculateParameterStats(rawPoints.map((p) => p.temperature)),
+          humidity: calculateParameterStats(rawPoints.map((p) => p.humidity)),
+          pressure: calculateParameterStats(rawPoints.map((p) => p.pressure)),
+          rainfall: calculateParameterStats(rawPoints.map((p) => p.rainfall)),
+          windSpeed: calculateParameterStats(
+            rawPoints.map((p) => (p as any).windSpeed ?? (p as any).wind_speed ?? 0)
+          ),
+          solarRadiation: calculateParameterStats(rawPoints.map((p) => p.lux ?? 0)),
+        };
+
+        const histograms = {
+          temperature: {
+            bins: calculateHistogramBins(rawPoints.map((p) => p.temperature)),
+            stats: stats.temperature,
+          },
+          humidity: {
+            bins: calculateHistogramBins(rawPoints.map((p) => p.humidity)),
+            stats: stats.humidity,
+          },
+          pressure: {
+            bins: calculateHistogramBins(rawPoints.map((p) => p.pressure)),
+            stats: stats.pressure,
+          },
+        };
+
+        const heatmaps = {
+          temperature: generateHeatmapMatrix(rawPoints, (p) => p.temperature, timezone),
+          humidity: generateHeatmapMatrix(rawPoints, (p) => p.humidity, timezone),
+          pressure: generateHeatmapMatrix(rawPoints, (p) => p.pressure, timezone),
+        };
+
+        const startDateFormatted = getTimeParts(startTimestamp, timezone).ymd;
+        const endDateFormatted = getTimeParts(endTimestamp, timezone).ymd;
+
+        return {
+          sensorId,
+          startDate: startDateFormatted,
+          endDate: endDateFormatted,
+          timezone,
+          points,
+          stats,
+          histograms,
+          heatmaps,
+        };
       }
-    }
-
-    console.log(`Weekly Analysis API Request: sensorId=${sensorId}, tz=${timezone}, startUTC=${new Date(startTimestamp).toISOString()}, endUTC=${new Date(endTimestamp).toISOString()}`);
-
-    const rawPoints = await fetchSensorDataByDateRange(sensorId, startTimestamp, endTimestamp, useCalibration);
-    
-    // 1. Weekly Hourly points (168 points max)
-    const hourlyWeekly = aggregateHourlyAnalysis(rawPoints, timezone);
-    const points = hourlyWeekly.map((p) => {
-      const wib = getTimeParts(p.timestamp, "WIB");
-      const utc = getTimeParts(p.timestamp, "UTC");
-      const activeTp = timezone === "WIB" ? wib : utc;
-      return {
-        ...p,
-        dayLabel: activeTp.dayLabel,
-        dayLabelWib: wib.dayLabel, // e.g. "20/06"
-        dayLabelUtc: utc.dayLabel,
-      };
-    });
-
-    // 2. Compute parameters stats
-    const stats: AnalysisStats = {
-      temperature: calculateParameterStats(rawPoints.map((p) => p.temperature)),
-      humidity: calculateParameterStats(rawPoints.map((p) => p.humidity)),
-      pressure: calculateParameterStats(rawPoints.map((p) => p.pressure)),
-      rainfall: calculateParameterStats(rawPoints.map((p) => p.rainfall)),
-      windSpeed: calculateParameterStats(rawPoints.map((p) => (p as any).windSpeed ?? (p as any).wind_speed ?? 0)),
-      solarRadiation: calculateParameterStats(rawPoints.map((p) => p.lux ?? 0)),
-    };
-
-    // 3. Compute histogram bins & stats
-    const histograms = {
-      temperature: {
-        bins: calculateHistogramBins(rawPoints.map((p) => p.temperature)),
-        stats: stats.temperature,
-      },
-      humidity: {
-        bins: calculateHistogramBins(rawPoints.map((p) => p.humidity)),
-        stats: stats.humidity,
-      },
-      pressure: {
-        bins: calculateHistogramBins(rawPoints.map((p) => p.pressure)),
-        stats: stats.pressure,
-      },
-    };
-
-    // 4. Generate diurnal heatmap matrices (24 hours x Days)
-    const heatmaps = {
-      temperature: generateHeatmapMatrix(rawPoints, (p) => p.temperature, timezone),
-      humidity: generateHeatmapMatrix(rawPoints, (p) => p.humidity, timezone),
-      pressure: generateHeatmapMatrix(rawPoints, (p) => p.pressure, timezone),
-    };
-
-    const startDateFormatted = getTimeParts(startTimestamp, timezone).ymd;
-    const endDateFormatted = getTimeParts(endTimestamp, timezone).ymd;
-
-    const payload = {
-      sensorId,
-      startDate: startDateFormatted,
-      endDate: endDateFormatted,
-      timezone,
-      points,
-      stats,
-      histograms,
-      heatmaps,
-    };
-
-    weeklyCache.set(cacheKey, { data: payload, cachedAt: Date.now() });
-    if (weeklyCache.size > 50) {
-      const oldestKey = weeklyCache.keys().next().value;
-      if (oldestKey) weeklyCache.delete(oldestKey);
-    }
+    );
 
     return NextResponse.json(payload, {
-      headers: {
-        "Cache-Control": isRefresh
-          ? "no-store, no-cache, must-revalidate, proxy-revalidate"
-          : "public, s-maxage=60, stale-while-revalidate=120",
-      },
+      headers: buildCacheHeaders({
+        sMaxAge,
+        swr,
+        tags,
+        isRefresh,
+        xCache: hit ? `HIT-${layer}` : "MISS",
+      }),
     });
   } catch (error: any) {
     console.error("Error in GET /api/analysis/weekly:", error);
