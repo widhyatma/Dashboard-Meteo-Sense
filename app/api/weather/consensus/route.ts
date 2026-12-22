@@ -1,5 +1,6 @@
 // app/api/weather/consensus/route.ts
 import { NextResponse } from "next/server";
+import { getWeatherNext3Flag } from "@/lib/flags";
 import { GLOBAL_NWP_MODELS } from "@/lib/forecast/nwpConsensusEngine";
 import {
   generateSyntheticWeatherNext3Forecast,
@@ -268,7 +269,7 @@ export async function GET(request: Request) {
 
     // 2. Fetch Multi-Model Forecast dari Open-Meteo dengan start_date & end_date spesifik
     const enableWeatherNext3 =
-      process.env.ENABLE_WEATHERNEXT3 === "true" ||
+      (await getWeatherNext3Flag()) ||
       searchParams.get("weathernext") === "true";
     const wn3Forecast = enableWeatherNext3
       ? generateSyntheticWeatherNext3Forecast(lat, lon, targetDateStr, "hourly_48h")

@@ -1,3 +1,5 @@
+import createWithVercelToolbar from '@vercel/toolbar/plugins/next';
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   typescript: {
@@ -68,4 +70,8 @@ const nextConfig = {
   },
 };
 
-export default nextConfig;
+const withVercelToolbar = createWithVercelToolbar();
+
+export default process.env.VERCEL_ENV === 'production'
+  ? nextConfig
+  : withVercelToolbar(nextConfig);
