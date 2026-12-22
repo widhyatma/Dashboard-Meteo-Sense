@@ -6,6 +6,8 @@ import { AuthProvider } from "@/context/AuthContext"
 
 const inter = Inter({ subsets: ["latin"] });
 
+const isNonProduction = process.env.VERCEL_ENV !== "production";
+
 export const metadata: Metadata = {
   title: {
     template: "%s | Meteo Sense",
@@ -28,10 +30,15 @@ export const metadata: Metadata = {
     "Kualitas Udara",
     "Lingkungan",
   ],
-  robots: {
-    index: true,
-    follow: true,
-  },
+  robots: isNonProduction
+    ? {
+        index: false,
+        follow: false,
+      }
+    : {
+        index: true,
+        follow: true,
+      },
   icons: {
     icon: [
       {
