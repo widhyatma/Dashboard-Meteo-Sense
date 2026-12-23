@@ -1,10 +1,10 @@
 import { NextRequest } from "next/server"
 import { createFlagsDiscoveryEndpoint } from "flags/next"
 import { getProviderData } from "@flags-sdk/vercel"
-import * as flags from "@/lib/flags"
+import { enableWeatherNext3Flag } from "@/lib/flags"
 
 const discoveryHandler = createFlagsDiscoveryEndpoint(async () => {
-  return getProviderData(flags)
+  return getProviderData({ enableWeatherNext3Flag })
 })
 
 /**

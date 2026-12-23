@@ -302,6 +302,7 @@ export default function DashboardPage() {
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all")
   const [nowMs, setNowMs] = useState<number | null>(null)
+  const [lastLoadedAt, setLastLoadedAt] = useState<Date | null>(null)
   const devicesCacheRef = useRef<Device[]>([])
   const hasLoadedOnceRef = useRef(false)
 
@@ -415,6 +416,7 @@ export default function DashboardPage() {
           fetchRecentAlerts(user.uid, 5),
         ])
         setRecentAlerts(alerts)
+        setLastLoadedAt(new Date())
         hasLoadedOnceRef.current = true
       } catch (error) {
         console.error("Failed to load dashboard data:", error)
@@ -491,7 +493,7 @@ export default function DashboardPage() {
     () =>
       devices
         .filter((d) => d.status === "online")
-        .sort((a, b) => (b.lastUpdate ?? 0) - (a.lastUpdate ?? 0)),
+        .sort((a, b) => a.name.localeCompare(b.name, "id", { numeric: true })),
     [devices]
   )
 
@@ -526,7 +528,7 @@ export default function DashboardPage() {
     return [...list].sort((a, b) => {
       const diff = getPriority(a) - getPriority(b)
       if (diff !== 0) return diff
-      return (b.lastUpdate ?? 0) - (a.lastUpdate ?? 0)
+      return a.name.localeCompare(b.name, "id", { numeric: true })
     })
   }, [
     devices,
@@ -551,6 +553,7 @@ export default function DashboardPage() {
   }
 
   const effectiveNowMs = nowMs ?? Date.now()
+  const effectiveSyncedAt = lastSyncedAt ?? lastLoadedAt
   const headerDateStr = nowMs ? JAKARTA_DATE_FORMATTER.format(new Date(nowMs)) : null
   const healthCheckedTimeStr = formatWibClock(healthLastChecked)
 
@@ -614,14 +617,14 @@ export default function DashboardPage() {
                     ? "Live (Dijeda)"
                     : "Live"}
             </Button>
-            {lastSyncedAt && (
-              <Badge
-                variant="outline"
-                className="text-[11px] font-mono h-8 px-2.5 bg-slate-800/80 border-slate-700/80 text-slate-200"
-              >
-                Sinkron {JAKARTA_TIME_FORMATTER.format(lastSyncedAt)} WIB
-              </Badge>
-            )}
+            <Badge
+              variant="outline"
+              className="text-[11px] font-mono tabular-nums h-8 min-w-[148px] justify-center px-2.5 bg-slate-800/80 border-slate-700/80 text-slate-200"
+            >
+              Sinkron{" "}
+              {effectiveSyncedAt ? JAKARTA_TIME_FORMATTER.format(effectiveSyncedAt) : "--:--:--"}{" "}
+              WIB
+            </Badge>
             <Button
               onClick={handleRefresh}
               disabled={isRefreshing}
@@ -738,7 +741,7 @@ export default function DashboardPage() {
                   Perangkat Aktif
                 </CardTitle>
                 <CardDescription className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Monitoring real-time (diurutkan dari update terbaru)
+                  Monitoring real-time stasiun aktif
                 </CardDescription>
               </div>
               <Badge
