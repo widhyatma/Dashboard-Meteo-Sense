@@ -71,11 +71,18 @@ function errorResponse(
   );
 }
 
+export interface RequireAdminAuthOptions {
+  forbiddenMessage?: string;
+}
+
 /**
  * Verifies caller Firebase ID Token (checkRevoked = true) and checks Admin role via
  * Custom Claim (`decodedToken.role === "Admin"`) OR Firestore `users/{uid}.role === "Admin"`.
  */
-export async function requireAdminAuth(request: Request): Promise<RequireAdminAuthResult> {
+export async function requireAdminAuth(
+  request: Request,
+  options?: RequireAdminAuthOptions
+): Promise<RequireAdminAuthResult> {
   assertServerSide();
 
   const token = extractIdToken(request);
@@ -165,7 +172,8 @@ export async function requireAdminAuth(request: Request): Promise<RequireAdminAu
       ok: false,
       response: errorResponse(
         403,
-        "Akses ditolak: hanya Administrator yang diizinkan mengelola pengguna.",
+        options?.forbiddenMessage ||
+          "Akses ditolak: hanya Administrator yang diizinkan mengelola pengguna.",
         { code: "forbidden" }
       ),
     };

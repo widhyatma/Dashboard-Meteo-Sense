@@ -4,8 +4,9 @@ import ForecastForm from "@/components/prakirawan/ForecastFunction"
 import { Toaster } from "@/components/ui/toaster"
 import BMKGNowcasting from "@/components/prakirawan/FetchBMKGData"
 import MlForecastingExperimentCard from "@/components/prakirawan/MlForecastingExperimentCard"
+import TelegramTestPanel from "@/components/prakirawan/TelegramTestPanel"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
-import { CloudSun, Calendar } from "lucide-react"
+import { CloudSun, Calendar, Send } from "lucide-react"
 import { PageHeaderBanner } from "@/components/ui/PageHeaderBanner"
 
 export default function Page() {
@@ -40,10 +41,14 @@ export default function Page() {
 
                 <div className="p-3 sm:p-6 lg:p-8 print:p-2 dark:bg-slate-900">
                     <Tabs defaultValue="prakiraan_bmkg" className="w-full">
-                        <TabsList className="mb-4">
+                        <TabsList className="mb-4 flex-wrap justify-start gap-1">
                             <TabsTrigger value="prakiraan_bmkg">Prakiraan Cuaca BMKG</TabsTrigger>
                             <TabsTrigger value="outlook">Form Prakiraan Cuaca</TabsTrigger>
                             <TabsTrigger value="eksperimen_ai">Eksperimen AI & FTS</TabsTrigger>
+                            <TabsTrigger value="telegram" className="gap-1.5">
+                                <Send className="h-3.5 w-3.5" />
+                                Telegram
+                            </TabsTrigger>
                         </TabsList>
 
                         <TabsContent value="prakiraan_bmkg" className="mt-0">
@@ -56,6 +61,10 @@ export default function Page() {
 
                         <TabsContent value="eksperimen_ai" className="mt-0">
                             <MlForecastingExperimentCard />
+                        </TabsContent>
+
+                        <TabsContent value="telegram" className="mt-0">
+                            <TelegramTestPanel />
                         </TabsContent>
                     </Tabs>
                 </div>
