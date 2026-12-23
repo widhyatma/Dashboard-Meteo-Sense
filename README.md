@@ -61,7 +61,7 @@ flowchart TB
   end
 
   subgraph Ext["Sumber Data & PWS Eksternal"]
-    BMKG["BMKG Open Data (api.bmkg.go.id)"]
+    BMKG["BMKG Open Data (www.bmkg.go.id/publik/cuaca)"]
     OM["Open-Meteo APIs (IFS / ERA5 / SEAS5 / AQI)"]
     CLIM["ECMWF OpenCharts, BoM, NOAA CPC, NCICS"]
     PWS["Windy Stations v2.0 & Weather Underground"]
@@ -161,7 +161,7 @@ sequenceDiagram
 | :--- | :--- | :--- |
 | **Firebase Realtime Database** | `lib/ConfigFirebase.ts`, `lib/FetchingSensorData.ts`, `app/api/sensors/**`, `app/api/system/node-health` | Penyimpanan & pembacaan telemetri sensor AWS 1-menit dan status kesehatan node |
 | **Cloud Firestore** | `lib/pws-sync/firebaseAdmin.ts`, `lib/reanalysis/reanalysisMonthlyStore.ts`, `lib/calibration/**` | Konfigurasi perangkat, koefisien kalibrasi, audit trail koreksi, reanalisis bulanan (`reanalysis_monthly`), dan kredensial terenkripsi PWS |
-| **BMKG Open Data** (`api.bmkg.go.id`) | `app/api/weather/bmkg/route.ts` | Prakiraan cuaca resmi per wilayah desa/kelurahan |
+| **BMKG Open Data** (`www.bmkg.go.id/publik/cuaca/{adm4}`) | `app/api/weather/bmkg/route.ts`, `lib/server/telegramDailyReportBuilder.ts` | Prakiraan cuaca resmi per wilayah desa/kelurahan |
 | **Open-Meteo APIs** (`api`, `archive`, `ensemble`, `seasonal`, `air-quality`, `geocoding`) | `app/api/weather/**`, `app/api/climate-drivers/**`, `app/api/air-quality/data`, `app/api/reanalysis/**` | Data acuan ECMWF IFS/ERA5, prakiraan ansambel, proyeksi musiman SEAS5, kualitas udara, dan geocoding |
 | **ECMWF OpenCharts** (`charts.ecmwf.int`) | `app/api/ecmwf/mjo`, `app/api/ecmwf/cams`, `app/api/ecmwf/aerosol` | Peta prakiraan MJO 46-hari, CAMS, dan aerosol atmosfer |
 | **BoM Australia** (`www.bom.gov.au`) | `app/api/climate-drivers/mjo/**`, `app/api/climate-drivers/tropical-waves` | Indeks real-time RMM1/RMM2 MJO (Wheeler-Hendon) |

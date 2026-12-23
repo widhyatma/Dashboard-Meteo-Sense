@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  BMKG_ADM4_CODE_PATTERN,
+  buildBmkgForecastUrl,
+  resolveBmkgWeatherDesc,
+} from "@/lib/bmkgWeatherCodes";
 
-const BMKG_FORECAST_URL = "https://api.bmkg.go.id/publik/prakiraan-cuaca";
 const DEFAULT_ADM4 = "33.05.05.2009";
-const ADM4_CODE_PATTERN = /^\d{2}(?:\.\d{2}){2}\.\d{4}$/;
 const REVALIDATE_SECONDS = 600;
 const FETCH_TIMEOUT_MS = 8_000;
 
@@ -22,25 +25,25 @@ interface BmkgLocation {
 }
 
 interface BmkgForecastItem {
-  datetime: string;
+  datetime?: string;
   utc_datetime: string;
   local_datetime: string;
   t: number;
   tcc: number;
-  tp: number;
+  tp?: number | null;
   weather: number;
   weather_desc: string;
   weather_desc_en: string;
-  wd_deg: number;
+  wd_deg?: number | null;
   wd: string;
-  wd_to: string;
+  wd_to?: string;
   ws: number;
   hu: number;
-  vs: number | null;
+  vs?: number | null;
   vs_text: string | null;
-  time_index: string;
+  time_index?: string;
   analysis_date: string;
-  image: string;
+  image?: string;
 }
 
 interface BmkgApiResponse {
@@ -51,7 +54,8 @@ interface BmkgApiResponse {
   }>;
 }
 
-function normalizeIconUrl(rawUrl: string): string {
+function normalizeIconUrl(rawUrl?: string): string {
+  if (!rawUrl) return "";
   try {
     return new URL(rawUrl).toString();
   } catch {
@@ -79,10 +83,19 @@ function normalizeBmkgPayload(raw: BmkgApiResponse) {
   }
 
   const daily = entry.cuaca.map((dayGroup) =>
-    dayGroup.map((item) => ({
-      ...item,
-      image: normalizeIconUrl(item.image),
-    })),
+    dayGroup.map((item) => {
+      const resolvedDesc = resolveBmkgWeatherDesc(
+        item.weather,
+        item.weather_desc,
+        item.weather_desc_en,
+      );
+      return {
+        ...item,
+        weather_desc: resolvedDesc.id,
+        weather_desc_en: resolvedDesc.en,
+        image: normalizeIconUrl(item.image),
+      };
+    }),
   );
 
   const hourly = daily.flat();
@@ -104,12 +117,11 @@ export async function GET(request: NextRequest) {
   const adm4 = (request.nextUrl.searchParams.get("adm4") ?? DEFAULT_ADM4).trim();
   const returnRaw = request.nextUrl.searchParams.get("raw") === "1";
 
-  if (!ADM4_CODE_PATTERN.test(adm4)) {
+  if (!BMKG_ADM4_CODE_PATTERN.test(adm4)) {
     return errorResponse("Kode wilayah ADM4 tidak valid. Format: XX.XX.XX.XXXX", 400);
   }
 
-  const upstreamUrl = new URL(BMKG_FORECAST_URL);
-  upstreamUrl.searchParams.set("adm4", adm4);
+  const upstreamUrl = buildBmkgForecastUrl(adm4);
 
   try {
     const response = await fetch(upstreamUrl, {

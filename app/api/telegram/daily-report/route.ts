@@ -23,6 +23,7 @@ import type { TelegramDailyReportRunResponse } from "@/lib/telegramTypes";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const CHAT_ID_PATTERN = /^(-?\d+|@[A-Za-z0-9_]{5,})$/;

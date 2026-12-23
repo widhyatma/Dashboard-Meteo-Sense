@@ -3,6 +3,7 @@
 import { useEffect, useState, useMemo } from "react"
 import { Check, ChevronsUpDown } from "lucide-react"
 import { fetchBMKGData, BMKGOutputData } from "@/lib/FetchingBMKGPrediction"
+import { resolveBmkgWeatherDesc } from "@/lib/bmkgWeatherCodes"
 import { KEBUMEN_VILLAGES } from "@/lib/kebumen-villages"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -138,7 +139,7 @@ function formatAnalysisDate(raw?: string): string | null {
 
 function mapRawItemToForecast(raw: Record<string, any>, fallbackIndex: number): NormalizedForecast {
   const rawDeg = toFiniteNumber(raw.derajatAngin ?? raw.wd_deg)
-  const fallbackDeg = degFromWdString(raw.wd ?? raw.arahAngin)
+  const fallbackDeg = degFromWdString(raw.asalAngin ?? raw.wd ?? raw.arahAngin)
   const rawVisual = toFiniteNumber(raw.visual ?? raw.vs)
   // Jika nilai vs berasal dari API mentah BMKG dalam meter (mis. 10000), konversi ke km
   const visualKm = rawVisual !== null && rawVisual > 100 ? rawVisual / 1000 : rawVisual
@@ -148,20 +149,26 @@ function mapRawItemToForecast(raw: Record<string, any>, fallbackIndex: number): 
     raw.local_datetime ?? raw.tanggal,
   )
 
+  const resolvedDesc = resolveBmkgWeatherDesc(
+    raw.kodeCuaca ?? raw.weather,
+    raw.weather_desc,
+    raw.weather_desc_en,
+  )
+
   return {
-    key: String(raw.datetime || raw.local_datetime || raw.tanggal || fallbackIndex),
+    key: String(raw.datetime || raw.utc_datetime || raw.local_datetime || raw.tanggal || fallbackIndex),
     timestamp,
     analysisDate: raw.analysis_date,
-    weatherDesc: raw.weather_desc || "Tidak diketahui",
+    weatherDesc: resolvedDesc.id,
     image: normalizeIconUrl(raw.image),
     suhu: toFiniteNumber(raw.suhu ?? raw.t),
     kelembapan: toFiniteNumber(raw.kelembapan ?? raw.hu),
     derajatAngin: rawDeg ?? fallbackDeg,
-    arahAnginKode: raw.wd,
+    arahAnginKode: raw.asalAngin ?? raw.wd,
     kecepatanAngin: toFiniteNumber(raw.kecepatanAngin ?? raw.ws),
     curahHujan: toFiniteNumber(raw.curahHujan ?? raw.tp),
     visualKm,
-    visualText: raw.vs_text ?? null,
+    visualText: raw.visualText ?? raw.vs_text ?? null,
     tutupanAwan: toFiniteNumber(raw.tutupanAwan ?? raw.tcc),
   }
 }
@@ -412,12 +419,14 @@ export default function BMKGNowcasting({ className, limit = 6 }: Props) {
                 </div>
 
                 <div className="flex w-full flex-col gap-0.5 border-t border-slate-100 pt-1.5 text-xs text-muted-foreground dark:border-slate-800">
-                  <div className="flex justify-between">
-                    <span>Curah Hujan:</span>
-                    <span className="font-medium text-slate-700 dark:text-slate-300">
-                      {formatMetric(item.curahHujan, " mm", 1)}
-                    </span>
-                  </div>
+                  {item.curahHujan !== null ? (
+                    <div className="flex justify-between">
+                      <span>Curah Hujan:</span>
+                      <span className="font-medium text-slate-700 dark:text-slate-300">
+                        {formatMetric(item.curahHujan, " mm", 1)}
+                      </span>
+                    </div>
+                  ) : null}
                   <div className="flex justify-between">
                     <span>Visibilitas:</span>
                     <span className="font-medium text-slate-700 dark:text-slate-300">

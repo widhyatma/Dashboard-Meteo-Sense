@@ -11,6 +11,7 @@
  *   node scripts/telegram-webhook.mjs --info
  *   node scripts/telegram-webhook.mjs --updates
  *   node scripts/telegram-webhook.mjs --set https://meteo.jeris.web.id/api/telegram/webhook [--drop-pending]
+ *   node scripts/telegram-webhook.mjs --sync-commands
  *   node scripts/telegram-webhook.mjs --delete [--drop-pending]
  */
 
@@ -25,6 +26,13 @@ const ROOT_DIR = path.resolve(__dirname, "..");
 const TELEGRAM_API_BASE = "https://api.telegram.org";
 const DEFAULT_TIMEOUT_MS = 8000;
 const WEBHOOK_SECRET_REGEX = /^[A-Za-z0-9_-]{1,256}$/;
+const BOT_COMMANDS = [
+  { command: "cuaca", description: "Observasi cuaca terkini stasiun AWS" },
+  { command: "laporan", description: "Poster PNG laporan cuaca harian" },
+  { command: "stasiun", description: "Daftar stasiun AWS aktif" },
+  { command: "ping", description: "Cek status aktif bot & waktu WIB" },
+  { command: "bantuan", description: "Daftar perintah dan contoh penggunaan" },
+];
 
 function stripOuterQuotes(raw) {
   const trimmed = raw.trim();
@@ -365,6 +373,29 @@ async function handleDeleteWebhook(env, dropPending) {
   console.log("Webhook Telegram berhasil dihapus.");
 }
 
+async function handleSyncCommands(env) {
+  if (!env.botToken) {
+    console.error("Error: TELEGRAM_BOT_TOKEN belum tersedia di .env.local.");
+    process.exit(1);
+  }
+
+  const res = await callTelegramApi("setMyCommands", env, {
+    commands: BOT_COMMANDS,
+  });
+
+  if (!res.ok) {
+    console.error(
+      `Gagal menyinkronkan menu perintah (setMyCommands ${res.errorCode}): ${res.description}`
+    );
+    process.exit(1);
+  }
+
+  console.log(`Menu perintah Telegram berhasil disinkronkan (${BOT_COMMANDS.length} perintah):`);
+  for (const item of BOT_COMMANDS) {
+    console.log(`  - /${item.command} : ${item.description}`);
+  }
+}
+
 function printHelp() {
   console.log(`Penggunaan: node scripts/telegram-webhook.mjs <opsi>
 
@@ -372,6 +403,7 @@ Opsi:
   --info                      Cek status env (.env.local), info bot (getMe), dan status webhook (getWebhookInfo)
   --updates                   Deteksi chat_id dan message_thread_id terbaru lewat getUpdates (aman jika 409)
   --set <https-url>           Daftarkan webhook ke URL HTTPS memakai TELEGRAM_WEBHOOK_SECRET dari .env.local
+  --sync-commands             Sinkronkan menu slash command bot (/cuaca, /laporan, /stasiun, /ping, /bantuan)
   --delete                    Hapus pendaftaran webhook saat ini
   --drop-pending              Tambahan opsional untuk --set atau --delete agar membuang pending update lama
   --help, -h                  Tampilkan panduan ini
@@ -380,6 +412,7 @@ Contoh:
   node scripts/telegram-webhook.mjs --info
   node scripts/telegram-webhook.mjs --updates
   node scripts/telegram-webhook.mjs --set https://meteo.jeris.web.id/api/telegram/webhook
+  node scripts/telegram-webhook.mjs --sync-commands
 `);
 }
 
@@ -407,6 +440,11 @@ async function main() {
   if (setIdx !== -1) {
     const url = args[setIdx + 1];
     await handleSetWebhook(env, url, dropPending);
+    return;
+  }
+
+  if (args.includes("--sync-commands")) {
+    await handleSyncCommands(env);
     return;
   }
 

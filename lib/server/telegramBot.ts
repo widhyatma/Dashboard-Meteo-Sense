@@ -19,7 +19,21 @@ export interface TelegramEnvConfig {
   threadId: number | null;
   webhookSecret: string | null;
   cronSecret: string | null;
+  allowedChatIds: string[];
 }
+
+export interface TelegramBotCommandDefinition {
+  command: string;
+  description: string;
+}
+
+export const TELEGRAM_BOT_COMMANDS: readonly TelegramBotCommandDefinition[] = [
+  { command: "cuaca", description: "Observasi cuaca terkini stasiun AWS" },
+  { command: "laporan", description: "Poster PNG laporan cuaca harian" },
+  { command: "stasiun", description: "Daftar stasiun AWS aktif" },
+  { command: "ping", description: "Cek status aktif bot & waktu WIB" },
+  { command: "bantuan", description: "Daftar perintah dan contoh penggunaan" },
+];
 
 export function parsePositiveInt(value: unknown): number | null {
   if (typeof value === "number") {
@@ -44,6 +58,10 @@ export function getTelegramEnvConfig(): TelegramEnvConfig {
     process.env.TELEGRAM_CRON_SECRET?.trim() ||
     process.env.CRON_SECRET?.trim() ||
     null;
+  const allowedChatIds = (process.env.TELEGRAM_ALLOWED_CHAT_IDS || "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
 
   return {
     botToken,
@@ -51,7 +69,14 @@ export function getTelegramEnvConfig(): TelegramEnvConfig {
     threadId,
     webhookSecret,
     cronSecret,
+    allowedChatIds,
   };
+}
+
+export function isTelegramChatAllowed(chatId: string | number): boolean {
+  const { allowedChatIds } = getTelegramEnvConfig();
+  if (allowedChatIds.length === 0) return true;
+  return allowedChatIds.includes(String(chatId).trim());
 }
 
 export function getTelegramConfigPresence(): TelegramConfigPresence {
@@ -350,6 +375,61 @@ export function verifyTelegramWebhookSecret(
   return { ok: true };
 }
 
+export interface SendTelegramTextInput {
+  chatId: string;
+  text: string;
+  parseMode?: "HTML" | "plain";
+  messageThreadId?: number | null;
+  replyToMessageId?: number | null;
+  disableWebPagePreview?: boolean;
+  timeoutMs?: number;
+}
+
+export async function sendTelegramTextMessage(
+  input: SendTelegramTextInput
+): Promise<TelegramApiResult<TelegramSendMessageResult>> {
+  const payload: Record<string, unknown> = {
+    chat_id: input.chatId,
+    text: input.text.slice(0, 4096),
+    ...(input.parseMode === "HTML" ? { parse_mode: "HTML" } : {}),
+    ...(input.messageThreadId !== null && input.messageThreadId !== undefined
+      ? { message_thread_id: input.messageThreadId }
+      : {}),
+    ...(typeof input.replyToMessageId === "number" && input.replyToMessageId > 0
+      ? { reply_to_message_id: input.replyToMessageId }
+      : {}),
+    ...(input.disableWebPagePreview ? { disable_web_page_preview: true } : {}),
+  };
+
+  return callTelegramBotApi<TelegramSendMessageResult>(
+    "sendMessage",
+    payload,
+    input.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  );
+}
+
+export async function sendTelegramChatAction(
+  chatId: string,
+  action: "typing" | "upload_photo",
+  messageThreadId?: number | null
+): Promise<void> {
+  try {
+    await callTelegramBotApi<boolean>(
+      "sendChatAction",
+      {
+        chat_id: chatId,
+        action,
+        ...(messageThreadId !== null && messageThreadId !== undefined
+          ? { message_thread_id: messageThreadId }
+          : {}),
+      },
+      3500
+    );
+  } catch {
+    // Non-critical UX indicator; ignore transient failures
+  }
+}
+
 export interface SendTelegramPhotoInput {
   chatId: string;
   photoBuffer: Buffer;
@@ -357,6 +437,7 @@ export interface SendTelegramPhotoInput {
   caption?: string;
   parseMode?: "HTML" | "plain";
   messageThreadId?: number | null;
+  replyToMessageId?: number | null;
   timeoutMs?: number;
 }
 
@@ -396,6 +477,10 @@ export async function sendTelegramPhoto(
 
     if (input.messageThreadId !== null && input.messageThreadId !== undefined) {
       formData.append("message_thread_id", String(input.messageThreadId));
+    }
+
+    if (typeof input.replyToMessageId === "number" && input.replyToMessageId > 0) {
+      formData.append("reply_to_message_id", String(input.replyToMessageId));
     }
 
     const url = `${TELEGRAM_API_BASE}/bot${botToken}/sendPhoto`;

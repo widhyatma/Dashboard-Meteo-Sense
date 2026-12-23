@@ -6,12 +6,16 @@ import { listPhysicalStationsForTelegram } from "@/lib/server/telegramDailyConfi
 import { renderDailyWeatherInfographicPng } from "@/lib/server/telegramDailyReportImage";
 import { isReanalysisNode } from "@/lib/nodeRole";
 import { aggregateDaily, aggregateDailyUTC, type WeatherRecord } from "@/lib/weatherUtils";
+import {
+  buildBmkgForecastUrl,
+  isValidBmkgAdm4Code,
+  resolveBmkgWeatherDesc,
+} from "@/lib/bmkgWeatherCodes";
 import type {
   TelegramDailyReportStatsSummary,
   TelegramObservationMode,
 } from "@/lib/telegramTypes";
 
-const BMKG_FORECAST_URL = "https://api.bmkg.go.id/publik/prakiraan-cuaca";
 const FORECAST_TIMEOUT_MS = 5000;
 const WIB_OFFSET_MS = 7 * 3600_000;
 
@@ -77,7 +81,7 @@ async function fetchConciseTodayForecast(
   adm4: string,
   todayWibStr: string
 ): Promise<ConciseForecastResult | null> {
-  if (!adm4 || !/^\d{2}(?:\.\d{2}){2}\.\d{4}$/.test(adm4.trim())) {
+  if (!isValidBmkgAdm4Code(adm4)) {
     return null;
   }
 
@@ -85,9 +89,12 @@ async function fetchConciseTodayForecast(
   const timer = setTimeout(() => controller.abort(), FORECAST_TIMEOUT_MS);
 
   try {
-    const url = `${BMKG_FORECAST_URL}?adm4=${encodeURIComponent(adm4.trim())}`;
+    const url = buildBmkgForecastUrl(adm4);
     const res = await fetch(url, {
-      headers: { Accept: "application/json" },
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "MeteoSense-Dashboard/4.0",
+      },
       cache: "no-store",
       signal: controller.signal,
     });
@@ -101,7 +108,9 @@ async function fetchConciseTodayForecast(
             local_datetime?: string;
             t?: number;
             hu?: number;
+            weather?: number;
             weather_desc?: string;
+            weather_desc_en?: string;
           }>
         >;
       }>;
@@ -122,10 +131,16 @@ async function fetchConciseTodayForecast(
         const h = Number(hourStr);
         return Number.isFinite(h) && h >= minH && h <= maxH;
       });
-      if (!match || !match.weather_desc) return null;
+      if (!match) return null;
+      const resolvedDesc = resolveBmkgWeatherDesc(
+        match.weather,
+        match.weather_desc,
+        match.weather_desc_en
+      );
+      if (!resolvedDesc.id || resolvedDesc.id === "Tidak diketahui") return null;
       return {
         label,
-        desc: String(match.weather_desc).trim(),
+        desc: resolvedDesc.id,
         temp: Number(match.t),
         humidity: Number(match.hu),
       };

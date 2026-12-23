@@ -9,6 +9,12 @@ const nextConfig = {
     unoptimized: true,
   },
   serverExternalPackages: ['better-sqlite3', 'firebase-admin'],
+  outputFileTracingIncludes: {
+    '/api/telegram/**': [
+      './lib/server/fonts/**/*',
+      './public/img/logo-og.png',
+    ],
+  },
   outputFileTracingExcludes: {
     '*': [
       '**/*.db',

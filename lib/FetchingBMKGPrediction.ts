@@ -1,3 +1,5 @@
+import { resolveBmkgWeatherDesc } from "@/lib/bmkgWeatherCodes";
+
 export interface BMKGOutputData {
   tanggal: string;
   suhu: number | null;
@@ -95,15 +97,21 @@ export async function fetchBMKGData(
       const rawVs = toNullableNumber(item.vs);
       // BMKG mengembalikan jarak pandang (vs) dalam meter (mis. 10000), konversi ke km
       const visualKm = rawVs !== null && rawVs > 100 ? rawVs / 1000 : rawVs;
+      const kodeCuaca = toNullableNumber(item.weather);
+      const resolvedDesc = resolveBmkgWeatherDesc(
+        kodeCuaca,
+        typeof item.weather_desc === "string" ? item.weather_desc : undefined,
+        typeof item.weather_desc_en === "string" ? item.weather_desc_en : undefined,
+      );
 
       return {
-        tanggal: String(item.datetime ?? ""),
+        tanggal: String(item.datetime ?? item.utc_datetime ?? ""),
         suhu: toNullableNumber(item.t),
         tutupanAwan: toNullableNumber(item.tcc),
         curahHujan: toNullableNumber(item.tp),
-        kodeCuaca: toNullableNumber(item.weather),
-        weather_desc: String(item.weather_desc ?? ""),
-        weather_desc_en: String(item.weather_desc_en ?? ""),
+        kodeCuaca,
+        weather_desc: resolvedDesc.id,
+        weather_desc_en: resolvedDesc.en,
         derajatAngin: toNullableNumber(item.wd_deg),
         asalAngin: String(item.wd ?? ""),
         tujuAngin: String(item.wd_to ?? ""),
