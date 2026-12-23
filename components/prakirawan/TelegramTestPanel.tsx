@@ -46,6 +46,7 @@ import {
   sendTelegramTestMessage,
   TelegramApiError,
 } from "@/components/prakirawan/telegramClient";
+import TelegramDailyReportCard from "@/components/prakirawan/TelegramDailyReportCard";
 
 const MAX_MESSAGE_LENGTH = 4096;
 const WEBHOOK_ENDPOINT_PATH = "/api/telegram/webhook";
@@ -114,6 +115,12 @@ const CONFIG_ROWS: ConfigRowSpec[] = [
     key: "webhookSecret",
     envName: "TELEGRAM_WEBHOOK_SECRET",
     description: "Secret validasi webhook masuk (opsional)",
+    required: false,
+  },
+  {
+    key: "cronSecret",
+    envName: "TELEGRAM_CRON_SECRET",
+    description: "Secret Bearer cron laporan harian 07:05 WIB",
     required: false,
   },
 ];
@@ -309,7 +316,8 @@ export default function TelegramTestPanel() {
   const isOverLimit = charCount > MAX_MESSAGE_LENGTH;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
       {/* Left Column: Read-Only Server Configuration Status + Webhook Note */}
       <div className="lg:col-span-5 space-y-5">
         <Card className="border-slate-200 dark:border-slate-800 shadow-sm">
@@ -352,7 +360,7 @@ export default function TelegramTestPanel() {
 
             <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-lg border border-slate-200/80 dark:border-slate-800 overflow-hidden">
               {CONFIG_ROWS.map((row) => {
-                const isSet = configured ? configured[row.key] : null;
+                const isSet = configured ? Boolean(configured[row.key]) : null;
                 return (
                   <div
                     key={row.key}
@@ -708,6 +716,10 @@ export default function TelegramTestPanel() {
           </form>
         </CardContent>
       </Card>
+      </div>
+
+      {/* Daily Automated 07:05 WIB Infographic Report Card */}
+      {user && <TelegramDailyReportCard user={user} />}
     </div>
   );
 }

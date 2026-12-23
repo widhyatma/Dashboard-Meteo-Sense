@@ -18,6 +18,7 @@ export interface TelegramEnvConfig {
   chatId: string | null;
   threadId: number | null;
   webhookSecret: string | null;
+  cronSecret: string | null;
 }
 
 export function parsePositiveInt(value: unknown): number | null {
@@ -39,12 +40,17 @@ export function getTelegramEnvConfig(): TelegramEnvConfig {
   const chatId = process.env.TELEGRAM_CHAT_ID?.trim() || null;
   const threadId = parsePositiveInt(process.env.TELEGRAM_THREAD_ID);
   const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim() || null;
+  const cronSecret =
+    process.env.TELEGRAM_CRON_SECRET?.trim() ||
+    process.env.CRON_SECRET?.trim() ||
+    null;
 
   return {
     botToken,
     chatId,
     threadId,
     webhookSecret,
+    cronSecret,
   };
 }
 
@@ -55,6 +61,7 @@ export function getTelegramConfigPresence(): TelegramConfigPresence {
     chatId: Boolean(env.chatId),
     threadId: env.threadId !== null,
     webhookSecret: Boolean(env.webhookSecret),
+    cronSecret: Boolean(env.cronSecret),
   };
 }
 
@@ -337,6 +344,176 @@ export function verifyTelegramWebhookSecret(
       status: 401,
       code: "invalid_webhook_secret",
       error: "Webhook secret token tidak valid.",
+    };
+  }
+
+  return { ok: true };
+}
+
+export interface SendTelegramPhotoInput {
+  chatId: string;
+  photoBuffer: Buffer;
+  filename: string;
+  caption?: string;
+  parseMode?: "HTML" | "plain";
+  messageThreadId?: number | null;
+  timeoutMs?: number;
+}
+
+export async function sendTelegramPhoto(
+  input: SendTelegramPhotoInput
+): Promise<TelegramApiResult<TelegramSendMessageResult>> {
+  assertServerSide();
+
+  const { botToken } = getTelegramEnvConfig();
+  if (!botToken) {
+    return {
+      ok: false,
+      status: 503,
+      code: "missing_bot_token",
+      error: "TELEGRAM_BOT_TOKEN belum dikonfigurasi di server.",
+    };
+  }
+
+  const timeoutMs = input.timeoutMs ?? 15_000;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const formData = new FormData();
+    formData.append("chat_id", input.chatId);
+
+    const bytes = new Uint8Array(input.photoBuffer);
+    const photoBlob = new Blob([bytes], { type: "image/png" });
+    formData.append("photo", photoBlob, input.filename);
+
+    if (input.caption && input.caption.trim()) {
+      formData.append("caption", input.caption.trim().slice(0, 1024));
+      if (input.parseMode === "HTML") {
+        formData.append("parse_mode", "HTML");
+      }
+    }
+
+    if (input.messageThreadId !== null && input.messageThreadId !== undefined) {
+      formData.append("message_thread_id", String(input.messageThreadId));
+    }
+
+    const url = `${TELEGRAM_API_BASE}/bot${botToken}/sendPhoto`;
+    const response = await fetch(url, {
+      method: "POST",
+      body: formData,
+      cache: "no-store",
+      signal: controller.signal,
+    });
+
+    let body: {
+      ok?: boolean;
+      result?: TelegramSendMessageResult;
+      error_code?: number;
+      description?: string;
+    } | null = null;
+
+    try {
+      body = (await response.json()) as {
+        ok?: boolean;
+        result?: TelegramSendMessageResult;
+        error_code?: number;
+        description?: string;
+      };
+    } catch {
+      body = null;
+    }
+
+    if (!response.ok || !body?.ok) {
+      return mapTelegramApiError(
+        response.status,
+        body?.error_code,
+        body?.description,
+        botToken
+      );
+    }
+
+    return {
+      ok: true,
+      result: body.result as TelegramSendMessageResult,
+    };
+  } catch (err) {
+    const isAbort =
+      (err instanceof Error && err.name === "AbortError") ||
+      (typeof err === "object" &&
+        err !== null &&
+        (err as { name?: string }).name === "AbortError");
+
+    if (isAbort) {
+      return {
+        ok: false,
+        status: 504,
+        code: "telegram_timeout",
+        error: `Pengiriman gambar ke Telegram (sendPhoto) melebihi batas waktu (${Math.round(timeoutMs / 1000)} detik).`,
+      };
+    }
+
+    const safeMessage =
+      err instanceof Error ? redactTelegramToken(err.message, botToken) : "Network error";
+    console.error("[telegramBot] sendPhoto failed:", safeMessage);
+    return {
+      ok: false,
+      status: 502,
+      code: "telegram_network_error",
+      error: "Gagal terhubung ke server Telegram Bot API saat mengirim gambar.",
+    };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+export type CronSecretVerification =
+  | { ok: true }
+  | { ok: false; status: 401 | 503; code: string; error: string };
+
+export function verifyTelegramCronSecret(
+  authorizationHeader: string | null
+): CronSecretVerification {
+  assertServerSide();
+
+  const { cronSecret } = getTelegramEnvConfig();
+  if (!cronSecret) {
+    return {
+      ok: false,
+      status: 503,
+      code: "missing_cron_secret",
+      error: "TELEGRAM_CRON_SECRET belum dikonfigurasi di server.",
+    };
+  }
+
+  if (!authorizationHeader || !authorizationHeader.startsWith("Bearer ")) {
+    return {
+      ok: false,
+      status: 401,
+      code: "missing_cron_bearer",
+      error: "Header Authorization: Bearer <TELEGRAM_CRON_SECRET> diperlukan.",
+    };
+  }
+
+  const provided = authorizationHeader.slice("Bearer ".length).trim();
+  if (!provided) {
+    return {
+      ok: false,
+      status: 401,
+      code: "invalid_cron_secret",
+      error: "Bearer secret cron tidak valid.",
+    };
+  }
+
+  const expectedBuf = Buffer.from(cronSecret, "utf8");
+  const providedBuf = Buffer.from(provided, "utf8");
+
+  if (expectedBuf.length !== providedBuf.length || !timingSafeEqual(expectedBuf, providedBuf)) {
+    return {
+      ok: false,
+      status: 401,
+      code: "invalid_cron_secret",
+      error: "Bearer secret cron tidak cocok.",
     };
   }
 

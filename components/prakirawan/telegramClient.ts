@@ -5,6 +5,10 @@
 
 import type { User } from "firebase/auth";
 import type {
+  TelegramDailyReportConfig,
+  TelegramDailyReportConfigResponse,
+  TelegramDailyReportRunRequest,
+  TelegramDailyReportRunResponse,
   TelegramErrorResponse,
   TelegramStatusResponse,
   TelegramTestRequest,
@@ -82,4 +86,41 @@ export async function sendTelegramTestMessage(
     body: JSON.stringify(payload),
   });
   return parseResponse<TelegramTestSuccessResponse>(res);
+}
+
+export async function fetchDailyReportConfig(
+  user: User
+): Promise<TelegramDailyReportConfigResponse> {
+  const res = await fetch("/api/telegram/daily-report/config", {
+    method: "GET",
+    headers: await buildAuthHeaders(user),
+    cache: "no-store",
+  });
+  return parseResponse<TelegramDailyReportConfigResponse>(res);
+}
+
+export async function saveDailyReportConfig(
+  user: User,
+  payload: Partial<Omit<TelegramDailyReportConfig, "targetThreadId">> & {
+    targetThreadId?: number | string | null;
+  }
+): Promise<TelegramDailyReportConfigResponse> {
+  const res = await fetch("/api/telegram/daily-report/config", {
+    method: "PUT",
+    headers: await buildAuthHeaders(user, true),
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<TelegramDailyReportConfigResponse>(res);
+}
+
+export async function runDailyReport(
+  user: User,
+  payload: TelegramDailyReportRunRequest
+): Promise<TelegramDailyReportRunResponse> {
+  const res = await fetch("/api/telegram/daily-report", {
+    method: "POST",
+    headers: await buildAuthHeaders(user, true),
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<TelegramDailyReportRunResponse>(res);
 }
