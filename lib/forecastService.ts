@@ -53,6 +53,27 @@ export interface Forecast {
 
 const FORECASTS_COLLECTION = "forecasts";
 
+/**
+ * Membangun Document ID kronologis berbasis waktu pembuatan (WIB / UTC+7)
+ * agar daftar dokumen di Firebase Console otomatis urut berdasarkan `createdAt`
+ * sekaligus mempertahankan identitas stasiun dan versi prakiraan hari itu.
+ * Contoh: `20261225_191732_id-05_v1`
+ */
+export function buildForecastDocId(
+  createdAtDate: Date,
+  deviceId: string,
+  version: number
+): string {
+  const wibMs = createdAtDate.getTime() + 7 * 60 * 60 * 1000;
+  const wib = new Date(wibMs);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const datePart = `${wib.getUTCFullYear()}${pad(wib.getUTCMonth() + 1)}${pad(wib.getUTCDate())}`;
+  const timePart = `${pad(wib.getUTCHours())}${pad(wib.getUTCMinutes())}${pad(wib.getUTCSeconds())}`;
+  const safeDevice = (deviceId || "unknown").replace(/[^a-zA-Z0-9_-]/g, "");
+  const safeVersion = Number.isFinite(version) && version >= 1 ? Math.floor(version) : 1;
+  return `${datePart}_${timePart}_${safeDevice}_v${safeVersion}`;
+}
+
 export async function saveForecast(forecast: Omit<Forecast, "id" | "createdAt" | "version">): Promise<string> {
   const forecastsRef = collection(db, FORECASTS_COLLECTION);
   
@@ -75,14 +96,25 @@ export async function saveForecast(forecast: Omit<Forecast, "id" | "createdAt" |
     parentForecastId = latestDoc.id;
   }
 
-  const docRef = await addDoc(forecastsRef, {
+  const now = new Date();
+  let docId = buildForecastDocId(now, forecast.deviceId, nextVersion);
+  let docRef = doc(forecastsRef, docId);
+
+  // Guard jika ada 2 penyimpanan pada detik yang sama
+  const existing = await getDoc(docRef);
+  if (existing.exists()) {
+    docId = `${docId}_${String(now.getMilliseconds()).padStart(3, "0")}`;
+    docRef = doc(forecastsRef, docId);
+  }
+
+  await setDoc(docRef, {
     ...forecast,
     version: nextVersion,
     parentForecastId: parentForecastId,
     createdAt: serverTimestamp(),
   });
 
-  return docRef.id;
+  return docId;
 }
 
 export async function getForecastHistory(filters?: { deviceId?: string }): Promise<Forecast[]> {

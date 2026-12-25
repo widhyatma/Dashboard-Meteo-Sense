@@ -2,17 +2,10 @@
 
 import React, { useMemo } from "react";
 import useSWR from "swr";
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
-} from "recharts";
+import dynamic from "next/dynamic";
 import { Loader2, Sparkles, CheckCircle2, AlertTriangle, Calculator } from "lucide-react";
+
+const ReactECharts = dynamic(() => import("echarts-for-react"), { ssr: false });
 import { Badge } from "@/components/ui/badge";
 import { StationCalibrationDocument } from "@/lib/calibration/calibrationTypes";
 import { applyCalibrationToSeries } from "@/lib/calibration/calibrationEngine";
@@ -188,6 +181,96 @@ export const CalibrationPreviewChart: React.FC<CalibrationPreviewChartProps> = (
     return Number((sum / valid.length).toFixed(2));
   }, [chartData]);
 
+  const echartsOption = useMemo(() => {
+    const times = chartData.map((d) => d.time);
+    const rawValues = chartData.map((d) => d.raw);
+    const calibratedValues = chartData.map((d) => d.calibrated);
+
+    const axisText = isDarkMode ? "#94a3b8" : "#64748b";
+    const splitLineColor = isDarkMode ? "rgba(51, 65, 85, 0.6)" : "rgba(226, 232, 240, 0.8)";
+    const tooltipBg = isDarkMode ? "rgba(15, 23, 42, 0.95)" : "rgba(255, 255, 255, 0.95)";
+    const tooltipBorder = isDarkMode ? "#334155" : "#e2e8f0";
+    const tooltipText = isDarkMode ? "#f8fafc" : "#0f172a";
+
+    return {
+      animationDuration: 300,
+      grid: { top: 20, right: 20, left: 48, bottom: 48 },
+      tooltip: {
+        trigger: "axis",
+        backgroundColor: tooltipBg,
+        borderColor: tooltipBorder,
+        borderWidth: 1,
+        textStyle: { color: tooltipText, fontSize: 12 },
+        formatter: (params: any[]) => {
+          if (!Array.isArray(params) || params.length === 0) return "";
+          const idx = params[0].dataIndex;
+          const point = chartData[idx];
+          const label = point?.time ?? params[0].axisValue;
+          const raw = point?.raw;
+          const cal = point?.calibrated;
+          const delta =
+            typeof raw === "number" && typeof cal === "number"
+              ? (cal - raw).toFixed(2)
+              : null;
+          const deltaStr =
+            delta !== null ? ` (Δ: ${Number(delta) >= 0 ? "+" : ""}${delta} ${unit})` : "";
+
+          return [
+            `<div style="font-weight:600;margin-bottom:4px;">${label}</div>`,
+            `<div><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${isDarkMode ? "#64748b" : "#94a3b8"};margin-right:6px;"></span>Nilai Mentah (Raw): <b>${raw ?? "—"} ${unit}</b></div>`,
+            `<div><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#3b82f6;margin-right:6px;"></span>Hasil Terkalibrasi: <b>${cal ?? "—"} ${unit}</b>${deltaStr}</div>`,
+          ].join("");
+        },
+      },
+      legend: {
+        bottom: 0,
+        textStyle: { color: axisText, fontSize: 12 },
+        itemWidth: 18,
+        itemHeight: 8,
+      },
+      xAxis: {
+        type: "category",
+        data: times,
+        boundaryGap: false,
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { color: axisText, fontSize: 11, hideOverlap: true },
+      },
+      yAxis: {
+        type: "value",
+        scale: true,
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { color: axisText, fontSize: 11 },
+        splitLine: { lineStyle: { type: "dashed", color: splitLineColor } },
+      },
+      series: [
+        {
+          name: "Nilai Mentah (Raw)",
+          type: "line",
+          data: rawValues,
+          smooth: true,
+          showSymbol: false,
+          lineStyle: {
+            width: 2,
+            type: "dashed",
+            color: isDarkMode ? "#64748b" : "#94a3b8",
+          },
+          itemStyle: { color: isDarkMode ? "#64748b" : "#94a3b8" },
+        },
+        {
+          name: "Hasil Terkalibrasi",
+          type: "line",
+          data: calibratedValues,
+          smooth: true,
+          showSymbol: false,
+          lineStyle: { width: 2.5, color: "#3b82f6" },
+          itemStyle: { color: "#3b82f6" },
+        },
+      ],
+    };
+  }, [chartData, isDarkMode, unit]);
+
   if (!stationId) {
     return (
       <div className="flex h-64 items-center justify-center bg-slate-50 dark:bg-slate-900/50 rounded-lg border border-dashed border-slate-200 dark:border-slate-800">
@@ -249,75 +332,12 @@ export const CalibrationPreviewChart: React.FC<CalibrationPreviewChartProps> = (
       )}
 
       <div className="w-full h-72 pt-1">
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={chartData} margin={{ top: 10, right: 15, left: -15, bottom: 0 }}>
-            <CartesianGrid
-              strokeDasharray="3 3"
-              vertical={false}
-              stroke={isDarkMode ? "#334155" : "#e2e8f0"}
-              strokeOpacity={0.6}
-            />
-            <XAxis
-              dataKey="time"
-              tick={{ fontSize: 11, fill: isDarkMode ? "#94a3b8" : "#64748b" }}
-              tickLine={false}
-              axisLine={false}
-              minTickGap={25}
-            />
-            <YAxis
-              tick={{ fontSize: 11, fill: isDarkMode ? "#94a3b8" : "#64748b" }}
-              tickLine={false}
-              axisLine={false}
-              domain={["auto", "auto"]}
-            />
-            <Tooltip
-              contentStyle={{
-                borderRadius: "8px",
-                fontSize: "12px",
-                backgroundColor: isDarkMode ? "rgba(15, 23, 42, 0.95)" : "rgba(255, 255, 255, 0.95)",
-                borderColor: isDarkMode ? "#334155" : "#e2e8f0",
-                color: isDarkMode ? "#f8fafc" : "#0f172a",
-                boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
-              }}
-              formatter={(value: any, name: any, item: any) => {
-                const raw = item?.payload?.raw;
-                const cal = item?.payload?.calibrated;
-                const delta = (typeof raw === "number" && typeof cal === "number")
-                  ? (cal - raw).toFixed(2)
-                  : "—";
-
-                if (name === "Hasil Terkalibrasi") {
-                  return [`${value} ${unit} (Δ: ${Number(delta) >= 0 ? "+" : ""}${delta} ${unit})`, name];
-                }
-                return [`${value} ${unit}`, name];
-              }}
-            />
-            <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "8px" }} />
-
-            {/* Raw Line */}
-            <Line
-              type="monotone"
-              dataKey="raw"
-              name="Nilai Mentah (Raw)"
-              stroke={isDarkMode ? "#64748b" : "#94a3b8"}
-              strokeWidth={2}
-              strokeDasharray="4 4"
-              dot={false}
-              activeDot={{ r: 4 }}
-            />
-
-            {/* Calibrated Line */}
-            <Line
-              type="monotone"
-              dataKey="calibrated"
-              name="Hasil Terkalibrasi"
-              stroke="#3b82f6"
-              strokeWidth={2.5}
-              dot={false}
-              activeDot={{ r: 4 }}
-            />
-          </LineChart>
-        </ResponsiveContainer>
+        <ReactECharts
+          option={echartsOption}
+          style={{ width: "100%", height: "100%" }}
+          opts={{ renderer: "svg" }}
+          notMerge={true}
+        />
       </div>
     </div>
   );

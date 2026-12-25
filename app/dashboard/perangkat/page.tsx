@@ -3,7 +3,7 @@
 
 import React, { useEffect, useState } from "react"
 import Link from "next/link"
-import { fetchAllDevices, addDevice, updateDevice, deleteDevice, generateDeviceToken, Device } from "@/lib/FetchingDevice"
+import { fetchAllDevices, addDevice, updateDevice, deleteDevice, Device } from "@/lib/FetchingDevice"
 import { filterPhysicalDevices } from "@/lib/nodeRole"
 import { fetchDeviceLocation } from "@/lib/FetchingLocation"
 import { fetchSensorMetadata } from "@/lib/apiClient"
@@ -30,8 +30,6 @@ import {
   Edit,
   Trash2,
   AlertTriangle,
-  Copy,
-  Check,
   Plus,
   HardDrive,
   ChevronRight,
@@ -41,13 +39,14 @@ import {
 } from "lucide-react"
 import { auth } from "@/lib/ConfigFirebase"
 import { PageHeaderBanner } from "@/components/ui/PageHeaderBanner"
+import { DeviceIngestKeyDialog } from "@/components/perangkat/DeviceIngestKeyDialog"
 
 // DeviceCard Component (Matte Operational Card)
-function DeviceCard({ device, onEdit, onDelete, onGenerateToken }: {
+function DeviceCard({ device, onEdit, onDelete, onManageKey }: {
   device: Device & { TelemetryStatus?: "online" | "offline" },
   onEdit: (device: Device) => void,
   onDelete: (device: { id: string; name: string }) => void,
-  onGenerateToken: (id: string) => void
+  onManageKey: (device: Device) => void
 }) {
   const isOnline = device.TelemetryStatus === "online"
 
@@ -151,7 +150,7 @@ function DeviceCard({ device, onEdit, onDelete, onGenerateToken }: {
               variant="outline"
               size="sm"
               className="h-8 text-xs border-amber-200/80 text-amber-800 hover:bg-amber-50 dark:border-amber-900/60 dark:text-amber-300 dark:hover:bg-amber-950/40"
-              onClick={() => onGenerateToken(device.id)}
+              onClick={() => onManageKey(device)}
             >
               <Key className="h-3 w-3 mr-1" /> Token
             </Button>
@@ -217,11 +216,11 @@ const INITIAL_NEW_DEVICE = {
 }
 
 // AddDeviceDialog Component
-function AddDeviceDialog({ open, onOpenChange, onAddDevice, onTokenGenerated, trigger }: {
+function AddDeviceDialog({ open, onOpenChange, onAddDevice, onDeviceAdded, trigger }: {
   open: boolean,
   onOpenChange: (open: boolean) => void,
   onAddDevice: (newDevice: Omit<Device, "id" | "authToken" | "registrationDate" | "userId"> & { authToken?: string, customId?: string }) => Promise<Device>,
-  onTokenGenerated: (token: string) => void,
+  onDeviceAdded: (device: Device) => void,
   trigger?: React.ReactNode
 }) {
   const { toast } = useToast()
@@ -255,8 +254,8 @@ function AddDeviceDialog({ open, onOpenChange, onAddDevice, onTokenGenerated, tr
         deviceToAdd.customId = newDevice.manualId.trim()
       }
       const addedDevice = await onAddDevice(deviceToAdd)
-      if (addedDevice?.authToken) {
-        onTokenGenerated(addedDevice.authToken)
+      if (addedDevice) {
+        onDeviceAdded(addedDevice)
       }
     } catch (err) {
       toast({
@@ -692,99 +691,6 @@ function DeleteConfirmationDialog({ open, onOpenChange, onConfirm, deviceName }:
   )
 }
 
-// DeviceTokenDialog Component
-function DeviceTokenDialog({ open, onOpenChange, token }: {
-  open: boolean,
-  onOpenChange: (open: boolean) => void,
-  token: string
-}) {
-  const { toast } = useToast()
-  const [copied, setCopied] = useState(false)
-
-  useEffect(() => {
-    if (!open) setCopied(false)
-  }, [open])
-
-  const copyTokenToClipboard = async () => {
-    try {
-      await navigator.clipboard.writeText(token)
-      setCopied(true)
-      toast({
-        title: "Token disalin",
-        description: "Siap ditempel ke konfigurasi perangkat.",
-      })
-      window.setTimeout(() => setCopied(false), 2000)
-    } catch {
-      toast({
-        variant: "destructive",
-        title: "Gagal menyalin token",
-      })
-    }
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[440px] p-0 gap-0 overflow-hidden rounded-xl border border-slate-200 border-t-2 border-t-amber-500 dark:border-slate-800 dark:border-t-amber-500 bg-white dark:bg-slate-900">
-        <DialogHeader className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-amber-50/40 dark:bg-amber-950/15 flex flex-row items-center gap-3 space-y-0 text-left">
-          <span className="p-2 rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400 shrink-0">
-            <Key className="h-4 w-4" />
-          </span>
-          <div className="min-w-0">
-            <DialogTitle className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              Token API Perangkat
-            </DialogTitle>
-            <DialogDescription className="sr-only">
-              Salin token autentikasi API perangkat
-            </DialogDescription>
-          </div>
-        </DialogHeader>
-
-        <div className="px-5 py-4 space-y-3">
-          <div className="flex items-center justify-between gap-2 p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70">
-            <code className="text-xs font-mono break-all text-slate-900 dark:text-slate-100 select-all">
-              {token}
-            </code>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={copyTokenToClipboard}
-              className="h-8 px-2.5 shrink-0 gap-1.5 text-xs"
-            >
-              {copied ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                  Tersalin
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5" />
-                  Salin
-                </>
-              )}
-            </Button>
-          </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            Simpan di konfigurasi firmware. Token aktif tanpa masa kedaluwarsa.
-          </p>
-        </div>
-
-        <DialogFooter className="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 flex-row justify-end">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-8 text-xs"
-            onClick={() => onOpenChange(false)}
-          >
-            Tutup
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
 // Main Page Component
 export default function PerangkatPage() {
   const [devices, setDevices] = useState<(Device & { TelemetryStatus?: "online" | "offline" })[]>([])
@@ -795,7 +701,7 @@ export default function PerangkatPage() {
   const [showTokenDialog, setShowTokenDialog] = useState(false)
   const [editingDevice, setEditingDevice] = useState<Device | null>(null)
   const [deletingDevice, setDeletingDevice] = useState<{ id: string; name: string } | null>(null)
-  const [token, setToken] = useState<string>("")
+  const [keyDialogDevice, setKeyDialogDevice] = useState<Device | null>(null)
   const [uid, setUid] = useState<string | null>(null)
 
   useEffect(() => {
@@ -861,15 +767,9 @@ export default function PerangkatPage() {
     setDeletingDevice(null)
   }
 
-  const handleGenerateToken = async (id: string) => {
-    const result = await generateDeviceToken(id)
-    if (result) {
-      setDevices((prev) =>
-        prev.map((d) => (d.id === id ? { ...d, authToken: result.token } : d))
-      )
-      setToken(result.token)
-      setShowTokenDialog(true)
-    }
+  const handleManageKey = (device: Device) => {
+    setKeyDialogDevice(device)
+    setShowTokenDialog(true)
   }
 
   return (
@@ -885,7 +785,7 @@ export default function PerangkatPage() {
             open={showAddDialog}
             onOpenChange={setShowAddDialog}
             onAddDevice={handleAddDevice}
-            onTokenGenerated={(token) => { setToken(token); setShowTokenDialog(true) }}
+            onDeviceAdded={(added) => { setKeyDialogDevice(added); setShowTokenDialog(true) }}
             trigger={
               <Button
                 className="gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs h-8 font-semibold shadow-sm"
@@ -930,7 +830,7 @@ export default function PerangkatPage() {
               device={device}
               onEdit={(d) => { setEditingDevice(d); setShowEditDialog(true) }}
               onDelete={(d) => { setDeletingDevice(d); setShowDeleteDialog(true) }}
-              onGenerateToken={handleGenerateToken}
+              onManageKey={handleManageKey}
             />
           ))}
         </div>
@@ -967,10 +867,10 @@ export default function PerangkatPage() {
         deviceName={deletingDevice?.name}
       />
 
-      <DeviceTokenDialog
+      <DeviceIngestKeyDialog
         open={showTokenDialog}
         onOpenChange={setShowTokenDialog}
-        token={token}
+        device={keyDialogDevice}
       />
     </div>
   )
