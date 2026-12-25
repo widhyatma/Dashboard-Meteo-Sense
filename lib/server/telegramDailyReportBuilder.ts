@@ -4,6 +4,10 @@
 import { fetchRtdbRangeRest } from "@/lib/server/rtdbRestReader";
 import { listPhysicalStationsForTelegram } from "@/lib/server/telegramDailyConfigStore";
 import { renderDailyWeatherInfographicPng } from "@/lib/server/telegramDailyReportImage";
+import {
+  formatIndonesianDateLong,
+  getDailyRainfallCategory,
+} from "@/lib/reports/dailyInfographicTemplate";
 import { isReanalysisNode } from "@/lib/nodeRole";
 import { aggregateDaily, aggregateDailyUTC, type WeatherRecord } from "@/lib/weatherUtils";
 import {
@@ -25,15 +29,7 @@ function assertServerSide(): void {
   }
 }
 
-export function getDailyRainfallCategory(amount: number): string {
-  if (amount <= 0) return "Tidak Ada Hujan";
-  if (amount <= 5) return "Hujan Sangat Ringan";
-  if (amount <= 20) return "Hujan Ringan";
-  if (amount <= 50) return "Hujan Sedang";
-  if (amount <= 100) return "Hujan Lebat";
-  if (amount <= 150) return "Hujan Sangat Lebat";
-  return "Hujan Ekstrem";
-}
+export { getDailyRainfallCategory };
 
 export function escapeTelegramHtml(input: string): string {
   return input
@@ -52,17 +48,6 @@ export function getTodayWibDateStr(now = new Date()): string {
 
 export function getYesterdayWibDateStr(now = new Date()): string {
   return getTodayWibDateStr(new Date(now.getTime() - 24 * 3600_000));
-}
-
-function formatIndonesianDateLong(dateStr: string): string {
-  const [y, m, d] = dateStr.split("-").map((n) => Number(n));
-  const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
-  return new Intl.DateTimeFormat("id-ID", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(dt);
 }
 
 interface ForecastSlotSummary {

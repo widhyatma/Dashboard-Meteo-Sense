@@ -210,6 +210,10 @@ export function applyCorrectionToDailyRecords(
   if (!offsets.enabled) return records;
 
   return records.map((r) => {
+    // Offsets correct AWS sensor bias relative to ERA5; imputed ERA5 records are
+    // already on the ERA5 reference scale and must never be offset.
+    if (r.isImputed) return { ...r };
+
     const copy = { ...r };
 
     if (offsets.tempOffset !== 0) {
@@ -435,31 +439,13 @@ export function imputeMonthlyWeatherRecords(
       imputedDates.push(dateStr);
       const era5Rec = era5Map.get(dateStr)!;
 
-      // Create imputed record
+      // Create imputed record (ERA5 values are already on the reference scale;
+      // do not apply AWS-vs-ERA5 bias offsets here to avoid shifting or double-offsetting).
       const imputedRec: WeatherRecord = {
         ...era5Rec,
         isImputed: true,
         imputedSource: sourceModel,
       };
-
-      // If offsets are provided and enabled, apply them to the imputed record
-      if (offsets && offsets.enabled) {
-        if (offsets.tempOffset !== 0) {
-          imputedRec.temperatureAvg = Number((imputedRec.temperatureAvg + offsets.tempOffset).toFixed(2));
-          imputedRec.temperatureMin = Number((imputedRec.temperatureMin + offsets.tempOffset).toFixed(2));
-          imputedRec.temperatureMax = Number((imputedRec.temperatureMax + offsets.tempOffset).toFixed(2));
-        }
-        if (offsets.humOffset !== 0) {
-          imputedRec.humidityAvg = Math.min(100, Math.max(0, Number((imputedRec.humidityAvg + offsets.humOffset).toFixed(1))));
-          imputedRec.humidityMin = Math.min(100, Math.max(0, Number((imputedRec.humidityMin + offsets.humOffset).toFixed(1))));
-          imputedRec.humidityMax = Math.min(100, Math.max(0, Number((imputedRec.humidityMax + offsets.humOffset).toFixed(1))));
-        }
-        if (offsets.pressOffset !== 0) {
-          imputedRec.pressureAvg = Number((imputedRec.pressureAvg + offsets.pressOffset).toFixed(2));
-          imputedRec.pressureMin = Number((imputedRec.pressureMin + offsets.pressOffset).toFixed(2));
-          imputedRec.pressureMax = Number((imputedRec.pressureMax + offsets.pressOffset).toFixed(2));
-        }
-      }
 
       mergedRecords.push(imputedRec);
     } else if (awsRec) {

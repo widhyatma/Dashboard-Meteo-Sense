@@ -101,16 +101,18 @@ function normalizeUnsupportedColors(document: Document, root: HTMLElement) {
 }
 
 /**
- * Renders an HTML element to a high-resolution Canvas.
+ * Renders a specific HTML element to a high-resolution Canvas.
+ * Forces light mode on the cloned document and neutralizes ancestor CSS scale transforms
+ * so fixed-size A4 / poster sheets always export at full crisp resolution.
  */
-export const generateCanvasFromDOM = async (elementId: string): Promise<HTMLCanvasElement | null> => {
-  const element = document.getElementById(elementId);
-  if (!element) {
-    console.error(`Element with id ${elementId} not found.`);
-    return null;
-  }
+export const generateCanvasFromElement = async (
+  element: HTMLElement,
+  options?: { scale?: number; forceLightMode?: boolean }
+): Promise<HTMLCanvasElement | null> => {
+  const scale = options?.scale ?? 2;
+  const forceLightMode = options?.forceLightMode ?? true;
 
-  // Pre-process ECharts or specific animations if needed before capture
+  // Pre-process specific animations before capture
   const liquidBars = element.getElementsByClassName('liquid-bar');
   const originalTransitions: string[] = [];
   for (let i = 0; i < liquidBars.length; i++) {
@@ -120,11 +122,32 @@ export const generateCanvasFromDOM = async (elementId: string): Promise<HTMLCanv
 
   try {
     const canvas = await html2canvas(element, {
-      scale: 2, // High resolution (retina equivalent)
+      scale,
       useCORS: true,
       backgroundColor: '#ffffff',
       logging: false,
       onclone: (clonedDocument, clonedElement) => {
+        if (forceLightMode) {
+          clonedDocument.documentElement.classList.remove('dark');
+          clonedDocument.documentElement.style.colorScheme = 'light';
+          clonedDocument.body.classList.remove('dark');
+        }
+
+        // Remove ancestor CSS transforms (e.g. responsive preview scale wrappers)
+        // so html2canvas captures the element at its exact unscaled pixel dimensions.
+        let curr: HTMLElement | null = clonedElement as HTMLElement;
+        while (curr && curr !== clonedDocument.body) {
+          if (curr.style.transform && curr.style.transform !== 'none') {
+            curr.style.transform = 'none';
+          }
+          if (curr.hasAttribute('data-scale-wrapper')) {
+            curr.style.transform = 'none';
+            curr.style.width = 'auto';
+            curr.style.height = 'auto';
+          }
+          curr = curr.parentElement;
+        }
+
         normalizeUnsupportedColors(clonedDocument, clonedElement as HTMLElement);
       },
     });
@@ -133,11 +156,132 @@ export const generateCanvasFromDOM = async (elementId: string): Promise<HTMLCanv
     console.error('Failed to generate canvas', error);
     return null;
   } finally {
-    // Restore transitions
     for (let i = 0; i < liquidBars.length; i++) {
       (liquidBars[i] as HTMLElement).style.transition = originalTransitions[i];
     }
   }
+};
+
+/**
+ * Renders an HTML element by ID to a high-resolution Canvas.
+ */
+export const generateCanvasFromDOM = async (elementId: string): Promise<HTMLCanvasElement | null> => {
+  const element = document.getElementById(elementId);
+  if (!element) {
+    console.error(`Element with id ${elementId} not found.`);
+    return null;
+  }
+  return generateCanvasFromElement(element);
+};
+
+/**
+ * Captures every `[data-print-page]` inside a container as its own full-resolution canvas.
+ * Falls back to capturing the container itself if no `[data-print-page]` children are found.
+ */
+export const generatePageCanvasesFromDOM = async (
+  containerId: string,
+  options?: { scale?: number }
+): Promise<HTMLCanvasElement[]> => {
+  const container = document.getElementById(containerId);
+  if (!container) {
+    console.error(`Container with id ${containerId} not found.`);
+    return [];
+  }
+
+  const pageNodes = Array.from(container.querySelectorAll<HTMLElement>('[data-print-page="true"]'));
+  if (pageNodes.length === 0) {
+    const single = await generateCanvasFromElement(container, { scale: options?.scale ?? 2 });
+    return single ? [single] : [];
+  }
+
+  const canvases: HTMLCanvasElement[] = [];
+  for (const pageEl of pageNodes) {
+    const canvas = await generateCanvasFromElement(pageEl, { scale: options?.scale ?? 2 });
+    if (canvas) {
+      canvases.push(canvas);
+    }
+  }
+  return canvases;
+};
+
+/**
+ * Stitches multiple page canvases vertically into one continuous canvas (for PNG downloads).
+ */
+export const stitchCanvasesVertically = (
+  canvases: HTMLCanvasElement[],
+  gapPx = 28,
+  bgColor = '#e2e8f0'
+): HTMLCanvasElement | null => {
+  if (canvases.length === 0) return null;
+  if (canvases.length === 1) return canvases[0];
+
+  const maxWidth = Math.max(...canvases.map((c) => c.width));
+  const totalHeight = canvases.reduce((sum, c) => sum + c.height, 0) + gapPx * (canvases.length - 1);
+
+  const stitched = document.createElement('canvas');
+  stitched.width = maxWidth;
+  stitched.height = totalHeight;
+  const ctx = stitched.getContext('2d');
+  if (!ctx) return canvases[0];
+
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(0, 0, maxWidth, totalHeight);
+
+  let y = 0;
+  for (const canvas of canvases) {
+    const x = Math.round((maxWidth - canvas.width) / 2);
+    ctx.drawImage(canvas, x, y);
+    y += canvas.height + gapPx;
+  }
+  return stitched;
+};
+
+/**
+ * Downloads a Blob directly without re-encoding through a browser canvas.
+ */
+export const downloadBlob = (blob: Blob, filenameWithExt: string) => {
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.download = filenameWithExt;
+  link.href = objectUrl;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+};
+
+/**
+ * Loads an image Blob (e.g. server-rendered PNG) onto a full-resolution HTMLCanvasElement
+ * so existing PDF and Print pipelines render the exact same bitmap.
+ */
+export const loadCanvasFromImageBlob = (blob: Blob): Promise<HTMLCanvasElement> => {
+  return new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth || img.width;
+        canvas.height = img.naturalHeight || img.height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas 2D context tidak tersedia.'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0);
+        resolve(canvas);
+      } catch (err) {
+        reject(err);
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('Gagal memuat gambar PNG hasil server.'));
+    };
+    img.src = objectUrl;
+  });
 };
 
 /**
@@ -202,47 +346,117 @@ export const exportAsPDF = (canvases: HTMLCanvasElement[], filename: string, ori
 };
 
 /**
- * Opens a print dialog specifically rendering the canvas content.
- * This guarantees 100% fidelity since the browser is only asked to print a static image.
+ * Opens a print dialog rendering one or more A4 page canvases with explicit page breaks.
+ * Guarantees 100% visual fidelity without browser print layout reflow.
  */
-export const printCanvas = (canvas: HTMLCanvasElement, orientation: 'portrait' | 'landscape' = 'portrait') => {
-  const dataUrl = canvas.toDataURL('image/png');
+export const printCanvases = (
+  canvases: HTMLCanvasElement[],
+  orientation: 'portrait' | 'landscape' = 'portrait'
+) => {
+  if (canvases.length === 0) return;
+  const dataUrls = canvases.map((c) => c.toDataURL('image/png'));
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
     alert('Please allow popups to print.');
     return;
   }
-  
+
+  const pageWidthMm = orientation === 'portrait' ? '210mm' : '297mm';
+  const pageHeightMm = orientation === 'portrait' ? '297mm' : '210mm';
+
+  const pagesMarkup = dataUrls
+    .map(
+      (url, idx) => `
+      <div class="print-page${idx === dataUrls.length - 1 ? ' last-page' : ''}">
+        <img src="${url}" alt="Halaman ${idx + 1}" />
+      </div>
+    `
+    )
+    .join('');
+
   printWindow.document.write(`
+    <!doctype html>
     <html>
       <head>
-        <title>Print Document</title>
+        <title>Cetak Dokumen - MeteoSense</title>
         <style>
           @page { size: A4 ${orientation}; margin: 0; }
-          html, body { 
-            margin: 0; 
-            padding: 0; 
-            background: white; 
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            width: 100%;
-            height: 100%;
+          * { box-sizing: border-box; }
+          html, body {
+            margin: 0;
+            padding: 0;
+            background: white;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
           }
-          img { 
+          .print-page {
+            width: ${pageWidthMm};
+            height: ${pageHeightMm};
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            background: white;
+            page-break-after: always;
+            break-after: page;
+          }
+          .print-page.last-page {
+            page-break-after: auto;
+            break-after: auto;
+          }
+          .print-page img {
             max-width: 100%;
             max-height: 100%;
-            width: ${orientation === 'portrait' ? '210mm' : '297mm'};
-            height: ${orientation === 'portrait' ? '262.5mm' : '210mm'};
-            object-fit: contain; 
-            display: block; 
+            width: auto;
+            height: auto;
+            object-fit: contain;
+            display: block;
           }
         </style>
       </head>
       <body>
-        <img src="${dataUrl}" onload="setTimeout(() => { window.print(); window.close(); }, 200);" />
+        ${pagesMarkup}
+        <script>
+          (function () {
+            var imgs = Array.prototype.slice.call(document.querySelectorAll('img'));
+            var pending = imgs.length;
+            var done = false;
+            function triggerPrint() {
+              if (done) return;
+              done = true;
+              setTimeout(function () {
+                window.focus();
+                window.print();
+                window.close();
+              }, 220);
+            }
+            if (pending === 0) {
+              triggerPrint();
+              return;
+            }
+            imgs.forEach(function (img) {
+              if (img.complete) {
+                pending -= 1;
+                if (pending <= 0) triggerPrint();
+              } else {
+                img.onload = img.onerror = function () {
+                  pending -= 1;
+                  if (pending <= 0) triggerPrint();
+                };
+              }
+            });
+            setTimeout(triggerPrint, 2500);
+          })();
+        </script>
       </body>
     </html>
   `);
   printWindow.document.close();
+};
+
+/**
+ * Opens a print dialog specifically rendering a single canvas.
+ */
+export const printCanvas = (canvas: HTMLCanvasElement, orientation: 'portrait' | 'landscape' = 'portrait') => {
+  printCanvases([canvas], orientation);
 };

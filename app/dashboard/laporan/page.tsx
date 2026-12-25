@@ -148,10 +148,22 @@ export default function PelaporanPage() {
               />
             </TabsContent>
             <TabsContent value="hujan" className="pt-4">
-              <LaporanCurahHujan sensorId={sensorId} sensorName={selectedSensorName} displayName={displayName} />
+              <LaporanCurahHujan
+                sensorId={sensorId}
+                sensorName={selectedSensorName}
+                displayName={displayName}
+                lat={selectedLat}
+                lng={selectedLng}
+              />
             </TabsContent>
             <TabsContent value="meteorologi" className="pt-4">
-              <LaporanMeteorologi sensorId={sensorId} sensorName={selectedSensorName} displayName={displayName} />
+              <LaporanMeteorologi
+                sensorId={sensorId}
+                sensorName={selectedSensorName}
+                displayName={displayName}
+                lat={selectedLat}
+                lng={selectedLng}
+              />
             </TabsContent>
             <TabsContent value="klimatologi" className="pt-4">
               <LaporanKlimatologi

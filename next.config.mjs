@@ -14,6 +14,10 @@ const nextConfig = {
       './lib/server/fonts/**/*',
       './public/img/logo-og.png',
     ],
+    '/api/weather/daily-report/**': [
+      './lib/server/fonts/**/*',
+      './public/img/logo-og.png',
+    ],
   },
   outputFileTracingExcludes: {
     '*': [
