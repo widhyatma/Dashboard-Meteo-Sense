@@ -1,4 +1,4 @@
-name = "meteo-sense-ingest"
+name = "apimeteo-gateway"
 main = "src/index.ts"
 compatibility_date = "2026-04-01"
 
@@ -15,3 +15,6 @@ enabled = true
 [vars]
 FIREBASE_PROJECT_ID = "staklimjerukagung"
 FIREBASE_DB_URL = "https://staklimjerukagung-default-rtdb.asia-southeast1.firebasedatabase.app"
+ALLOWED_ORIGINS = "https://meteo.jeris.web.id,https://previewmeteo.jeris.web.id,http://localhost:3000"
+DAILY_REQUEST_LIMIT = "100000"
+STATUS_CACHE_TTL = "300"

@@ -20,7 +20,7 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const CANONICAL_INGEST_ENDPOINT = "https://apimeteo.jeris.web.id/api/ingest/telemetry";
+const CANONICAL_INGEST_ENDPOINT = "https://apimeteo.jeris.web.id/v1/ingest";
 const RUNTIME_STATUS_COLLECTION = "device_runtime_status";
 
 interface RouteContext {

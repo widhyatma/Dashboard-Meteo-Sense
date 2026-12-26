@@ -55,7 +55,7 @@ interface DeviceIngestKeyDialogProps {
   } | null
 }
 
-const DEFAULT_ENDPOINT = "https://apimeteo.jeris.web.id/api/ingest/telemetry"
+const DEFAULT_ENDPOINT = "https://apimeteo.jeris.web.id/v1/ingest"
 
 function formatWibDateTime(iso: string | null | undefined): string {
   if (!iso) return "—"
@@ -200,7 +200,7 @@ export function DeviceIngestKeyDialog({
       setConfirmAction(null)
       toast({
         title: "Device Key dicabut",
-        description: `Pengiriman via Vercel untuk ${stationId} telah dinonaktifkan.`,
+        description: `Pengiriman telemetri untuk ${stationId} ke ApiMeteo Gateway telah dinonaktifkan.`,
       })
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Gagal mencabut Device Key."
@@ -211,7 +211,7 @@ export function DeviceIngestKeyDialog({
     }
   }
 
-  const sampleCurl = `curl -X POST "${endpoint}" \\\n  -H "Content-Type: application/json" \\\n  -H "X-Device-Key: ${plainKey || "<DEVICE_KEY>"}" \\\n  -d '{"deviceId":"${stationId}","records":[{"timestamp":${Math.floor(Date.now() / 1000)},"temperature":28.5,"humidity":76.0,"pressure":1009.8,"rainfall":0,"rainrate":0,"volt":4.12}]}'`
+  const sampleCurl = `curl -X POST "${endpoint}" \\\n  -H "Content-Type: application/json" \\\n  -H "X-API-Key: ${plainKey || "<API_KEY>"}" \\\n  -d '{"stationId":"${stationId}","records":[{"ts":${Math.floor(Date.now() / 1000)},"temperature":28.5,"humidity":76.0,"pressure":1009.8,"rainfall":0,"rainrate":0,"volt":4.12}]}'`
 
   const isKeyActive = Boolean(keyMeta?.configured && keyMeta?.enabled)
   const isKeyRevoked = Boolean(keyMeta?.configured && !keyMeta?.enabled)
@@ -228,7 +228,7 @@ export function DeviceIngestKeyDialog({
               Kunci Ingest & API — {device?.name || stationId}
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-500 dark:text-slate-400">
-              Kelola kredensial pengiriman telemetri perangkat ke Ingest Gateway (Cloudflare Worker / Fallback Vercel)
+              Kelola kredensial pengiriman telemetri perangkat ke ApiMeteo Gateway (Cloudflare Workers)
             </DialogDescription>
           </div>
         </DialogHeader>
@@ -320,7 +320,7 @@ export function DeviceIngestKeyDialog({
 
             {isForbidden ? (
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Hanya akun Administrator yang dapat menerbitkan, merotasi, atau mencabut Device Key Vercel.
+                Hanya akun Administrator yang dapat menerbitkan, merotasi, atau mencabut Device Key.
               </p>
             ) : errorMsg ? (
               <div className="rounded-md bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
@@ -397,7 +397,7 @@ export function DeviceIngestKeyDialog({
                     <p className="text-xs text-amber-900 dark:text-amber-200">
                       {confirmAction === "rotate"
                         ? `Rotasi akan langsung menonaktifkan kunci lama untuk ${stationId}. Perangkat harus diperbarui dengan kunci baru.`
-                        : `Cabut kunci untuk ${stationId}? Semua request ingest ke Vercel dengan kunci ini akan langsung ditolak (HTTP 403).`}
+                        : `Cabut kunci untuk ${stationId}? Semua request ingest ke ApiMeteo Gateway dengan kunci ini akan langsung ditolak (HTTP 401).`}
                     </p>
                     <div className="flex items-center justify-end gap-2">
                       <Button
@@ -482,7 +482,7 @@ export function DeviceIngestKeyDialog({
                   <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-950 text-slate-100 p-3 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
-                        Contoh POST Batch (Max 25 Record)
+                        Contoh POST Batch (Max 60 Record · X-API-Key / X-Device-Key)
                       </span>
                       <Button
                         type="button"

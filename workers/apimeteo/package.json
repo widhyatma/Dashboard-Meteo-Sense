@@ -1,5 +1,5 @@
 {
-  "name": "meteo-sense-ingest-worker",
+  "name": "apimeteo-gateway",
   "version": "1.0.0",
   "private": true,
   "type": "module",

@@ -1,0 +1,14 @@
+# Salin file ini menjadi `.dev.vars` di `workers/apimeteo/` untuk uji lokal (`npm run dev`).
+# JANGAN PERNAH meng-commit `.dev.vars` atau menaruh kredensial asli di `wrangler.toml` / Git.
+
+# Wajib untuk akses Firebase RTDB & Firestore (`private_device_keys/{stationId}`)
+FIREBASE_CLIENT_EMAIL=firebase-adminsdk-xxxxx@staklimjerukagung.iam.gserviceaccount.com
+FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nPASTE_PRIVATE_KEY_HERE\n-----END PRIVATE KEY-----\n"
+
+# Opsional (darurat saja): override key per stasiun jika tidak memakai Firestore `/dashboard/perangkat`
+# Kosongkan agar manajemen key tetap 100% dikendalikan dari website `/dashboard/perangkat`.
+STATION_API_KEYS=
+
+# Wajib untuk endpoint observabilitas `GET /v1/system/status/cloudflare`
+CF_API_TOKEN=PASTE_CLOUDFLARE_ANALYTICS_READ_TOKEN_HERE
+CF_ACCOUNT_ID=PASTE_CLOUDFLARE_ACCOUNT_ID_HERE
