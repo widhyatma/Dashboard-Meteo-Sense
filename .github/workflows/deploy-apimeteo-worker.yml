@@ -1,0 +1,89 @@
+name: Deploy ApiMeteo Cloudflare Worker
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "workers/apimeteo/**"
+      - ".github/workflows/deploy-apimeteo-worker.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "workers/apimeteo/**"
+      - ".github/workflows/deploy-apimeteo-worker.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apimeteo-gateway-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  validate:
+    name: Typecheck & Dry-Run Bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: workers/apimeteo
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: workers/apimeteo/package-lock.json
+
+      - name: Install Worker dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Wrangler dry-run bundle check
+        run: npx wrangler deploy --dry-run
+
+  deploy:
+    name: Deploy to Cloudflare Workers (Production)
+    needs: validate
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: apimeteo-gateway-production
+      cancel-in-progress: false
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: workers/apimeteo/package-lock.json
+
+      - name: Install Worker dependencies
+        working-directory: workers/apimeteo
+        run: npm ci
+
+      - name: Deploy apimeteo-gateway via Wrangler
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: workers/apimeteo
+          packageManager: npm
+
+      - name: Post-deploy smoke test (/health)
+        run: |
+          curl -fsS -i "https://apimeteo.jeris.web.id/health"

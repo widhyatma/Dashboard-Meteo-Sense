@@ -6,6 +6,9 @@ routes = [
   { pattern = "apimeteo.jeris.web.id", custom_domain = true }
 ]
 
+[placement]
+region = "gcp:asia-southeast1"
+
 [observability]
 enabled = true
 
