@@ -1,5 +1,5 @@
 // workers/apimeteo/src/routes/ingest.ts
-// POST /v1/ingest (plus backward-compatible aliases POST /api/ingest/telemetry & POST /).
+// POST /v1/ingest
 // Enforces 32 KB body cap, max 60 records/batch, constant-time API key auth (Firestore
 // private_device_keys managed via /dashboard/perangkat + optional STATION_API_KEYS override),
 // tropical physical sanitization, 1x multi-path RTDB PATCH /.json?print=silent (+ sibling /latest

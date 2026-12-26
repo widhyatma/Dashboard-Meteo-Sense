@@ -15,8 +15,6 @@ import { handleHealth } from "./routes/health";
 import { handleIngest } from "./routes/ingest";
 import type { Env } from "./types";
 
-const INGEST_PATHS = new Set(["/v1/ingest", "/api/ingest/telemetry", "/"]);
-
 interface PlannedRouteMatcher {
   label: string;
   match: (pathname: string) => boolean;
@@ -86,13 +84,13 @@ export default {
         return handleHealth(meta, env);
       }
 
-      // 2. Data Plane: POST /v1/ingest (+ backward-compatible aliases /api/ingest/telemetry & /)
-      if (INGEST_PATHS.has(pathname)) {
+      // 2. Data Plane: POST /v1/ingest
+      if (pathname === "/v1/ingest") {
         if (method !== "POST") {
           return fail(
             405,
             "METHOD_NOT_ALLOWED",
-            `HTTP method ${method} is not allowed for ${pathname}`,
+            `HTTP method ${method} is not allowed for /v1/ingest`,
             meta,
             env,
             { Allow: "POST, OPTIONS" }

@@ -13,7 +13,6 @@ interface EndpointDoc {
   domain: "Liveness" | "Data Plane" | "Stations" | "External" | "Observability" | "Documentation";
   method: "GET" | "POST";
   path: string;
-  aliases?: string[];
   status: "ACTIVE" | "PLANNED";
   auth: string;
   summary: string;
@@ -75,7 +74,6 @@ const ENDPOINTS: EndpointDoc[] = [
     domain: "Data Plane",
     method: "POST",
     path: "/v1/ingest",
-    aliases: ["/api/ingest/telemetry", "/"],
     status: "ACTIVE",
     auth: "Wajib header X-API-Key (atau X-Device-Key) per stasiun yang diterbitkan dari /dashboard/perangkat",
     summary:
@@ -779,12 +777,6 @@ function renderDocsHtml(): string {
   const endpointSections = DOMAINS.map((domain) => {
     const cards = ENDPOINTS.filter((e) => e.domain === domain)
       .map((ep) => {
-        const aliasHtml = ep.aliases?.length
-          ? `<div class="meta-line"><strong>Alias Kompatibilitas:</strong> ${ep.aliases
-              .map((a) => `<code>${escapeHtml(a)}</code>`)
-              .join(", ")}</div>`
-          : "";
-
         const paramsHtml =
           ep.params.length > 0
             ? `<div class="sub-block">
@@ -834,7 +826,6 @@ function renderDocsHtml(): string {
           </div>
           <p class="ep-desc">${escapeHtml(ep.summary)}</p>
           <div class="meta-line"><strong>Autentikasi:</strong> ${escapeHtml(ep.auth)}</div>
-          ${aliasHtml}
           ${paramsHtml}
           ${reqHtml}
           <div class="grid-2">
