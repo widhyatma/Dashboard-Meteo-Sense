@@ -46,7 +46,7 @@ export function buildCorsHeaders(origin: string | null, env: Env): Record<string
     base["Access-Control-Allow-Origin"] = allowed.has("*") ? "*" : origin;
     base["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
     base["Access-Control-Allow-Headers"] =
-      "Content-Type, X-API-Key, X-Device-Key, X-Station-Id, X-Device-Id, Authorization";
+      "Accept, Content-Type, X-API-Key, X-Device-Key, X-Station-Id, X-Device-Id, Authorization";
     base["Access-Control-Max-Age"] = "86400";
   }
   return base;
