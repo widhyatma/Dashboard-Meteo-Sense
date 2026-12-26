@@ -39,3 +39,8 @@ database.rules.json
 scratch/
 scripts/archive/*.js
 firebase-debug.log
+
+# cloudflare workers
+.wrangler/
+.dev.vars
+workers/*/node_modules/

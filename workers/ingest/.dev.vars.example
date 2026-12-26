@@ -1,0 +1,8 @@
+# Salin file ini menjadi `.dev.vars` di folder `workers/ingest/` untuk pengujian lokal (`npm run dev`).
+# Nilai FIREBASE_CLIENT_EMAIL & FIREBASE_PRIVATE_KEY sama dengan yang ada di `.env.local` / Vercel.
+# Device key tiap stasiun diverifikasi langsung dari Firestore `private_device_keys/{deviceId}`
+# yang dikelola melalui UI `/dashboard/perangkat` (cache isolate 5 menit).
+# JANGAN PERNAH meng-commit `.dev.vars` atau menaruh kredensial asli di `wrangler.toml` / Git.
+
+FIREBASE_CLIENT_EMAIL=firebase-adminsdk-xxxxx@staklimjerukagung.iam.gserviceaccount.com
+FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nPASTE_PRIVATE_KEY_HERE\n-----END PRIVATE KEY-----\n"

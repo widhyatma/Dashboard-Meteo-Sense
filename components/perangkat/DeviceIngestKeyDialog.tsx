@@ -55,7 +55,7 @@ interface DeviceIngestKeyDialogProps {
   } | null
 }
 
-const DEFAULT_ENDPOINT = "https://meteo.jeris.web.id/api/ingest/telemetry"
+const DEFAULT_ENDPOINT = "https://apimeteo.jeris.web.id/api/ingest/telemetry"
 
 function formatWibDateTime(iso: string | null | undefined): string {
   if (!iso) return "—"
@@ -228,7 +228,7 @@ export function DeviceIngestKeyDialog({
               Kunci Ingest & API — {device?.name || stationId}
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-500 dark:text-slate-400">
-              Kelola kredensial pengiriman telemetri perangkat ke Vercel Ingest Gateway
+              Kelola kredensial pengiriman telemetri perangkat ke Ingest Gateway (Cloudflare Worker / Fallback Vercel)
             </DialogDescription>
           </div>
         </DialogHeader>
@@ -263,7 +263,7 @@ export function DeviceIngestKeyDialog({
 
             <div className="space-y-1">
               <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Endpoint Ingest Vercel (POST)
+                Endpoint Ingest (POST)
               </div>
               <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70">
                 <code className="text-[11px] font-mono text-slate-700 dark:text-slate-200 truncate" title={endpoint}>
@@ -347,7 +347,7 @@ export function DeviceIngestKeyDialog({
 
                 {runtimeStatus?.lastSeenAt && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/70 dark:border-blue-900/50 px-2.5 py-1.5 text-[11px] text-blue-800 dark:text-blue-200">
-                    <span>Heartbeat via Vercel: <strong>{formatWibDateTime(runtimeStatus.lastSeenAt)}</strong></span>
+                    <span>Heartbeat Ingest: <strong>{formatWibDateTime(runtimeStatus.lastSeenAt)}</strong></span>
                     <span className="font-mono">
                       {runtimeStatus.lastTemp != null ? `${runtimeStatus.lastTemp}°C` : "—"}
                       {runtimeStatus.lastVolt != null ? ` · ${runtimeStatus.lastVolt}V` : ""}

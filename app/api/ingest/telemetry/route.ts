@@ -1,4 +1,6 @@
 // app/api/ingest/telemetry/route.ts
+// @deprecated Fallback sementara selama migrasi ke Cloudflare Worker (`workers/ingest/src/index.ts`).
+// Jangan dihapus sebelum Cloudflare Worker teruji penuh di perangkat produksi.
 // Vercel Ingest Gateway for Meteo Sense ESP32 sensors & LoRa gateways.
 // Verifies per-station X-Device-Key (Option B), applies tropical physical validation,
 // writes atomically to RTDB /auto_weather_stat/{deviceId}/data via OAuth2 REST PATCH,
@@ -210,14 +212,22 @@ export async function POST(request: Request) {
     outcome = "success";
     metric("telemetry.ingest.batch_size", acceptedKeys.length);
 
-    return NextResponse.json({
-      ok: true,
-      deviceId,
-      accepted: acceptedKeys.length,
-      rejected: rejected.length,
-      ...(rejected.length > 0 ? { rejectedDetails: rejected.slice(0, 5) } : {}),
-      serverTime: nowUnixSec,
-    });
+    return NextResponse.json(
+      {
+        ok: true,
+        deviceId,
+        accepted: acceptedKeys.length,
+        rejected: rejected.length,
+        ...(rejected.length > 0 ? { rejectedDetails: rejected.slice(0, 5) } : {}),
+        serverTime: nowUnixSec,
+      },
+      {
+        headers: {
+          Deprecation: "true",
+          "X-Ingest-Fallback": "vercel-nextjs",
+        },
+      }
+    );
   } catch (err) {
     if (isFirebaseAdminConfigError(err)) {
       outcome = "config_error";
