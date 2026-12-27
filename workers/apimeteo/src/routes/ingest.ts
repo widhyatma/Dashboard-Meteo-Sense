@@ -46,6 +46,8 @@ interface FirestoreFieldValue {
   nullValue?: null;
 }
 
+const MAX_METRIC_DECIMALS = 5;
+
 function roundTo(value: number, decimals: number): number {
   const factor = 10 ** decimals;
   return Math.round(value * factor) / factor;
@@ -58,7 +60,7 @@ function computeDewPoint(tempC: number, rhPct: number): number {
   const safeRh = Math.min(100, Math.max(1, rhPct));
   const gamma = Math.log(safeRh / 100) + (17.625 * tempC) / (243.04 + tempC);
   const td = (243.04 * gamma) / (17.625 - gamma);
-  return roundTo(Math.min(td, tempC), 2);
+  return roundTo(Math.min(td, tempC), MAX_METRIC_DECIMALS);
 }
 
 function toFiniteNumber(val: unknown): number | null {
@@ -176,13 +178,13 @@ export function sanitizeTelemetryRecord(
 
   const temp = toFiniteNumber(rawObj.temperature);
   if (temp !== null && temp >= 5.0 && temp <= 48.0) {
-    record.temperature = roundTo(temp, 2);
+    record.temperature = roundTo(temp, MAX_METRIC_DECIMALS);
   }
 
   const hum = toFiniteNumber(rawObj.humidity);
   if (hum !== null) {
     if (hum >= 15.0 && hum <= 100.0) {
-      record.humidity = roundTo(hum, 2);
+      record.humidity = roundTo(hum, MAX_METRIC_DECIMALS);
     } else if (hum > 100.0 && hum <= 102.0) {
       record.humidity = 100.0;
     }
@@ -190,12 +192,17 @@ export function sanitizeTelemetryRecord(
 
   const press = toFiniteNumber(rawObj.pressure);
   if (press !== null && press >= 900.0 && press <= 1040.0) {
-    record.pressure = roundTo(press, 2);
+    record.pressure = roundTo(press, MAX_METRIC_DECIMALS);
   }
 
-  const dew = toFiniteNumber(rawObj.dew);
-  if (dew !== null && dew >= -5.0 && dew <= 45.0) {
-    let td = roundTo(dew, 2);
+  const rawDewInput = rawObj.dew;
+  const tempRejected = rawObj.temperature !== undefined && rawObj.temperature !== null && record.temperature === undefined;
+  const humRejected = rawObj.humidity !== undefined && rawObj.humidity !== null && record.humidity === undefined;
+  const dew = toFiniteNumber(rawDewInput);
+  if (tempRejected || humRejected) {
+    // Discard dew point if its source temperature or humidity failed physical range validation
+  } else if (dew !== null && dew >= -5.0 && dew <= 45.0) {
+    let td = roundTo(dew, MAX_METRIC_DECIMALS);
     if (record.temperature !== undefined && td > record.temperature) {
       td = record.temperature;
     }
@@ -206,12 +213,12 @@ export function sanitizeTelemetryRecord(
 
   const rainfall = toFiniteNumber(rawObj.rainfall);
   if (rainfall !== null && rainfall >= 0 && rainfall <= 500) {
-    record.rainfall = roundTo(rainfall, 4);
+    record.rainfall = roundTo(rainfall, MAX_METRIC_DECIMALS);
   }
 
   const rainrate = toFiniteNumber(rawObj.rainrate);
   if (rainrate !== null && rainrate >= 0 && rainrate <= 500) {
-    record.rainrate = roundTo(rainrate, 3);
+    record.rainrate = roundTo(rainrate, MAX_METRIC_DECIMALS);
   }
 
   const tips = toFiniteNumber(rawObj.tips);
@@ -224,29 +231,29 @@ export function sanitizeTelemetryRecord(
 
   const volt = toFiniteNumber(rawObj.volt);
   if (volt !== null && volt >= 2.5 && volt <= 5.5) {
-    record.volt = roundTo(volt, 3);
+    record.volt = roundTo(volt, MAX_METRIC_DECIMALS);
   }
 
   const lux = toFiniteNumber(rawObj.lux);
   if (lux !== null && lux >= 0 && lux <= 200_000) {
-    record.lux = roundTo(lux, 1);
+    record.lux = roundTo(lux, MAX_METRIC_DECIMALS);
   }
 
   const soilTemp = toFiniteNumber(rawObj.soil_temp);
   if (soilTemp !== null && soilTemp >= 0 && soilTemp <= 70) {
-    record.soil_temp = roundTo(soilTemp, 2);
+    record.soil_temp = roundTo(soilTemp, MAX_METRIC_DECIMALS);
   }
 
   const wsRaw = rawObj.wind_speed !== undefined ? rawObj.wind_speed : rawObj.windSpeed;
   const windSpeed = toFiniteNumber(wsRaw);
   if (windSpeed !== null && windSpeed >= 0 && windSpeed <= 100) {
-    record.wind_speed = roundTo(windSpeed, 2);
+    record.wind_speed = roundTo(windSpeed, MAX_METRIC_DECIMALS);
   }
 
   const wdRaw = rawObj.wind_dir !== undefined ? rawObj.wind_dir : rawObj.windDirection;
   const windDir = toFiniteNumber(wdRaw);
   if (windDir !== null && windDir >= 0 && windDir <= 360) {
-    record.wind_dir = roundTo(windDir, 1);
+    record.wind_dir = roundTo(windDir, MAX_METRIC_DECIMALS);
   }
 
   const hasCoreSensor =
@@ -511,7 +518,14 @@ export async function handleIngest(
       : null;
 
   const topStationId = readStringField(bodyObj, "stationId", "deviceId");
-  const fwVersion = readStringField(bodyObj, "fwVersion");
+  let fwVersion = readStringField(bodyObj, "fwVersion");
+  if (!fwVersion) {
+    const ua = request.headers.get("user-agent") ?? "";
+    const uaMatch = ua.match(/MeteoSense-ESP32\/([0-9A-Za-z._-]{1,24})/i);
+    if (uaMatch) {
+      fwVersion = uaMatch[1];
+    }
+  }
   const firstRecStationId = firstRecObj
     ? readStringField(firstRecObj, "stationId", "deviceId")
     : null;
