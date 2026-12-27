@@ -32,10 +32,10 @@ jobs:
         working-directory: workers/status
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js 24
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: "npm"
@@ -63,10 +63,10 @@ jobs:
       cancel-in-progress: false
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js 24
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: "npm"
@@ -84,6 +84,7 @@ jobs:
           workingDirectory: workers/status
           packageManager: npm
 
-      - name: Post-deploy smoke test (/api/health)
+      - name: Post-deploy smoke test (/ & /api/health)
         run: |
-          curl -fsS -i "https://status.jeris.web.id/api/health"
+          curl -fsS --retry 3 --retry-delay 2 -I "https://status.jeris.web.id/"
+          curl -fsS --retry 3 --retry-delay 2 -i "https://status.jeris.web.id/api/health"
