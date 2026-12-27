@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, BookOpen, Code2, LayoutDashboard } from "lucide-react";
+import { Activity, ArrowRight, BookOpen, Code2, LayoutDashboard } from "lucide-react";
 import Header from "@/components/header";
 import Footer from "@/components/footer";
 
@@ -30,7 +30,7 @@ export default function DokumentasiPage() {
           </p>
         </header>
 
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-12">
+        <section className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-12">
           <Link
             href="/doc/api"
             className="group rounded-xl border border-sky-200 dark:border-sky-900/60 bg-sky-50/60 dark:bg-sky-950/30 p-6 hover:border-sky-400 dark:hover:border-sky-700 transition-colors"
@@ -52,6 +52,30 @@ export default function DokumentasiPage() {
               <code>GET /health</code>, status Cloudflare, dan roadmap v1).
             </p>
           </Link>
+
+          <a
+            href="https://status.jeris.web.id"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="group rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/60 dark:bg-emerald-950/30 p-6 hover:border-emerald-400 dark:hover:border-emerald-700 transition-colors"
+          >
+            <div className="flex items-center justify-between mb-3">
+              <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                <Activity className="h-5 w-5" />
+              </div>
+              <span className="rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2.5 py-0.5 text-xs font-semibold">
+                Publik · 90 Hari
+              </span>
+            </div>
+            <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+              Status Sistem
+              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+            </h2>
+            <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
+              Pantau uptime layanan, beban kerja server, trafik per subdomain, dan riwayat insiden di{" "}
+              <code>status.jeris.web.id</code>.
+            </p>
+          </a>
 
           <Link
             href="/dashboard"

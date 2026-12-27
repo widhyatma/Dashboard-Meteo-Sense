@@ -1,0 +1,38 @@
+name = "meteo-status"
+main = "src/index.ts"
+compatibility_date = "2026-04-01"
+
+routes = [
+  { pattern = "status.jeris.web.id", custom_domain = true }
+]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "STATUS_DB"
+database_name = "meteo-status-db"
+database_id = "22fca698-ae79-44b9-b148-d6f614d0175a"
+
+[[services]]
+binding = "APIMETEO"
+service = "apimeteo-gateway"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[placement]
+region = "gcp:asia-southeast1"
+
+[observability]
+enabled = true
+
+[vars]
+ZONE_ID = "b45e8b02f44b58959f44890abce72a37"
+FIREBASE_PROJECT_ID = "staklimjerukagung"
+FIREBASE_DB_URL = "https://staklimjerukagung-default-rtdb.asia-southeast1.firebasedatabase.app"
+DAILY_REQUEST_LIMIT = "100000"
+STATUS_CACHE_TTL = "60"
+NODE_OFFLINE_THRESHOLD_SEC = "900"

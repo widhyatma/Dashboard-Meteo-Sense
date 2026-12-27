@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Meteo Sense — Status Sistem</title>
+  <meta name="description" content="Status operasional layanan, beban kerja server, trafik subdomain, dan riwayat uptime Meteo Sense." />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-dot" id="brand-dot" aria-hidden="true"></div>
+        <div>
+          <h1>Meteo Sense Status</h1>
+          <p class="subtitle">status.jeris.web.id</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="refresh-btn" class="btn" type="button" aria-label="Muat ulang status">Muat Ulang</button>
+        <button id="theme-btn" class="btn btn-icon" type="button" aria-label="Ganti tema">&#9789;</button>
+      </div>
+    </header>
+
+    <section id="overall-banner" class="banner banner-loading" role="status" aria-live="polite">
+      <div class="banner-main">
+        <span class="banner-indicator" aria-hidden="true"></span>
+        <div>
+          <h2 id="overall-title">Memuat status sistem...</h2>
+          <p id="overall-meta" class="muted">Mengambil snapshot terbaru</p>
+        </div>
+      </div>
+      <span id="cache-badge" class="pill">--</span>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>Layanan &amp; Uptime 90 Hari</h2>
+        <span class="muted small">Pemeriksaan otomatis setiap 5 menit</span>
+      </div>
+      <div id="services-list" class="services-list"></div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>Beban Kerja &amp; Kapasitas</h2>
+        <span class="muted small" id="workload-note">Harian UTC</span>
+      </div>
+      <div class="metrics-grid">
+        <div class="card">
+          <div class="card-label">Kuota Workers Harian</div>
+          <div class="card-value" id="quota-value">--</div>
+          <div class="progress-track">
+            <div class="progress-fill" id="quota-bar" style="width: 0%"></div>
+          </div>
+          <div class="card-foot" id="quota-foot">--</div>
+        </div>
+        <div class="card">
+          <div class="card-label">CPU Time (P50 / P99)</div>
+          <div class="card-value" id="cpu-value">--</div>
+          <div class="card-foot" id="cpu-foot">Subrequests: -- · Errors: --</div>
+        </div>
+        <div class="card">
+          <div class="card-label">Pipeline Sensor IoT</div>
+          <div class="card-value" id="pipeline-value">--</div>
+          <div class="card-foot" id="pipeline-foot">Agregat anonim (tanpa ID perangkat)</div>
+        </div>
+      </div>
+
+      <div class="card table-card">
+        <div class="card-label">Trafik per Subdomain (Harian UTC)</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Hostname</th>
+                <th class="num">Requests</th>
+                <th class="num">HTTPS</th>
+                <th class="num">HTTP</th>
+                <th class="num">4xx</th>
+                <th class="num">5xx</th>
+              </tr>
+            </thead>
+            <tbody id="hosts-tbody">
+              <tr><td colspan="6" class="empty-cell">Menunggu data analitik Cloudflare...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>Riwayat Insiden (30 Hari)</h2>
+      </div>
+      <div id="incidents-list" class="card incidents-card">
+        <p class="muted small">Tidak ada insiden tercatat dalam 30 hari terakhir.</p>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>Meteo Sense Infrastructure · Di-hosting independen di Cloudflare Workers</span>
+      <div class="footer-links">
+        <a href="https://meteo.jeris.web.id" target="_blank" rel="noopener noreferrer">Dashboard</a>
+        <a href="https://meteo.jeris.web.id/doc/api" target="_blank" rel="noopener noreferrer">API Docs</a>
+      </div>
+    </footer>
+  </div>
+
+  <div id="bar-tooltip" class="tooltip" role="tooltip" hidden></div>
+  <script src="/app.js"></script>
+</body>
+</html>

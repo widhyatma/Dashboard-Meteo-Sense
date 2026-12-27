@@ -1,0 +1,7 @@
+# Copy to .dev.vars for local testing only (NEVER commit .dev.vars)
+CF_ACCOUNT_ID=
+CF_API_TOKEN=
+FIREBASE_CLIENT_EMAIL=
+FIREBASE_PRIVATE_KEY=
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_CHAT_ID=
