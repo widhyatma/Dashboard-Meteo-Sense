@@ -3,7 +3,8 @@ main = "src/index.ts"
 compatibility_date = "2026-04-01"
 
 routes = [
-  { pattern = "apimeteo.jeris.web.id", custom_domain = true }
+  { pattern = "apimeteo.jeris.web.id", custom_domain = true },
+  { pattern = "nodemeteo.jeris.web.id/*", zone_name = "jeris.web.id" }
 ]
 
 [placement]
