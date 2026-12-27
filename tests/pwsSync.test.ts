@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  buildWundergroundDashboardUrl,
+  DEFAULT_WUNDERGROUND_BIAS,
   isZeroFallbackAllowedParam,
+  sanitizePwsBias,
   sanitizeZeroFallbackParams,
+  toPwsStatusCode,
 } from "../lib/pws-sync/clientTypes";
 import {
   decryptSecret,
@@ -34,10 +38,12 @@ import {
   sendObservationToWindy,
 } from "../lib/pws-sync/windyAdapter";
 import {
+  applyWundergroundBias,
   buildWundergroundQueryParams,
   buildWundergroundRequestUrl,
   inspectWundergroundObservationVariables,
   sendObservationToWunderground,
+  WUNDERGROUND_SOFTWARE_TYPE,
 } from "../lib/pws-sync/wundergroundAdapter";
 import {
   createStationOnWindy,
@@ -398,7 +404,7 @@ describe("Weather Underground PWS Adapter", () => {
     assert.equal(params.ID, "IKEBUM1");
     assert.equal(params.dateutc, "2026-12-10 12:30:00");
     assert.equal(params.action, "updateraw");
-    assert.equal(params.softwaretype, "MeteoSense");
+    assert.equal(params.softwaretype, WUNDERGROUND_SOFTWARE_TYPE);
     assert.equal(params.tempf, "77");
     assert.equal(params.dewptf, "68");
     assert.equal(params.humidity, "75");
@@ -443,6 +449,87 @@ describe("Weather Underground PWS Adapter", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  it("menerapkan applyBias (clamp RH 0..100 & dew <= temp), soiltempf, dan solarradiation = lux * 0.0079", () => {
+    const biasedObs = applyWundergroundBias(
+      {
+        timestampMs: Date.UTC(2026, 11, 10, 12, 30, 0),
+        temperatureC: 25, // misal sudah dikalibrasi global
+        humidityPct: 90,
+        pressureHpa: 1005,
+        dewPointC: 23,
+        rawTelemetry: {
+          temperatureC: 30,
+          humidityPct: 101,
+          pressureHpa: 1008,
+          dewPointC: 29,
+        },
+        soilTempC: 25,
+        rawLux: 10000,
+        hasDirectSolarRadiation: false,
+      },
+      {
+        applyBias: true,
+        bias: DEFAULT_WUNDERGROUND_BIAS,
+      }
+    );
+
+    assert.equal(biasedObs.temperatureC, 28.568);
+    assert.equal(biasedObs.humidityPct, 97.98);
+    assert.equal(biasedObs.pressureHpa, 1010.051);
+    assert.equal(biasedObs.dewPointC, 27.044);
+
+    // Clamp RH batas atas 100 & batas bawah 0
+    const clampedHigh = applyWundergroundBias(
+      { timestampMs: Date.UTC(2026, 11, 10, 12, 30, 0), temperatureC: 25, humidityPct: 98 },
+      { applyBias: true, bias: { temp: 0, humi: 10, pres: 0, dew: 0 } }
+    );
+    assert.equal(clampedHigh.humidityPct, 100);
+
+    const clampedLow = applyWundergroundBias(
+      { timestampMs: Date.UTC(2026, 11, 10, 12, 30, 0), temperatureC: 25, humidityPct: 2 },
+      { applyBias: true, bias: { temp: 0, humi: -10, pres: 0, dew: 0 } }
+    );
+    assert.equal(clampedLow.humidityPct, 0);
+
+    // Query params agro: soiltempf & lux * 0.0079
+    const params = buildWundergroundQueryParams(
+      "IKEBUM2",
+      {
+        timestampMs: Date.UTC(2026, 11, 10, 12, 30, 0),
+        temperatureC: 30,
+        humidityPct: 80,
+        pressureHpa: 1010,
+        dewPointC: 26,
+        soilTempC: 25,
+        rawLux: 10000,
+        hasDirectSolarRadiation: false,
+      },
+      {
+        applyBias: true,
+        bias: DEFAULT_WUNDERGROUND_BIAS,
+      }
+    );
+
+    assert.equal(params.ID, "IKEBUM2");
+    assert.equal(params.softwaretype, "MeteoSenseDashboard");
+    assert.equal(params.soiltempf, "77");
+    assert.equal(params.solarradiation, "79");
+    assert.equal(params.tempf, String(celsiusToFahrenheit(30 + DEFAULT_WUNDERGROUND_BIAS.temp)));
+    assert.equal(
+      params.baromin,
+      String(hpaToInHg(1010 + DEFAULT_WUNDERGROUND_BIAS.pres))
+    );
+
+    assert.deepEqual(sanitizePwsBias(DEFAULT_WUNDERGROUND_BIAS), DEFAULT_WUNDERGROUND_BIAS);
+    assert.equal(toPwsStatusCode("synced"), "OK");
+    assert.equal(toPwsStatusCode("failed"), "ERROR");
+    assert.equal(toPwsStatusCode("skipped"), "SKIPPED");
+    assert.equal(
+      buildWundergroundDashboardUrl("IKEBUM5"),
+      "https://www.wunderground.com/dashboard/pws/IKEBUM5"
+    );
   });
 });
 

@@ -3,6 +3,7 @@ import type {
   PwsDeviceConfigClient,
   PwsLoadConfigsResult,
   PwsProvider,
+  PwsPublicStationLink,
   PwsStationSyncResultItem,
   PwsSyncActionResult,
   PwsUpsertDevicePayload,
@@ -411,5 +412,16 @@ export async function triggerPwsSync(
       message: err instanceof Error ? err.message : "Gagal menghubungi endpoint sync PWS.",
       previewMode: false,
     };
+  }
+}
+
+export async function fetchPublicPwsLinks(): Promise<PwsPublicStationLink[]> {
+  try {
+    const res = await fetch("/api/pws/public-links", { cache: "no-store" });
+    if (!res.ok) return [];
+    const json = await safeParseJson(res);
+    return Array.isArray(json?.links) ? (json.links as PwsPublicStationLink[]) : [];
+  } catch {
+    return [];
   }
 }

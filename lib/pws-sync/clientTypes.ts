@@ -2,7 +2,70 @@ export type PwsProvider = "windy" | "wunderground";
 
 export type PwsSyncStatus = "synced" | "skipped" | "failed" | "never";
 
+export type PwsPushStatusCode = "OK" | "ERROR" | "SKIPPED" | "NEVER";
+
 export type PwsShareOption = "only_windy" | "public" | "private";
+
+export interface PwsBiasConfig {
+  temp: number;
+  humi: number;
+  pres: number;
+  dew: number;
+}
+
+export const DEFAULT_WUNDERGROUND_BIAS: PwsBiasConfig = {
+  temp: -1.432,
+  humi: -3.022,
+  pres: 2.051,
+  dew: -1.956,
+};
+
+export interface PwsPublicStationLink {
+  deviceId: string;
+  provider: PwsProvider;
+  stationId: string;
+  label: string;
+  url: string;
+}
+
+export function toPwsStatusCode(status: PwsSyncStatus): PwsPushStatusCode {
+  switch (status) {
+    case "synced":
+      return "OK";
+    case "failed":
+      return "ERROR";
+    case "skipped":
+      return "SKIPPED";
+    default:
+      return "NEVER";
+  }
+}
+
+export function buildWundergroundDashboardUrl(stationId: string): string {
+  return `https://www.wunderground.com/dashboard/pws/${encodeURIComponent(stationId.trim())}`;
+}
+
+export function buildWindyStationUrl(stationId: string): string {
+  return `https://stations.windy.com/station/${encodeURIComponent(stationId.trim())}`;
+}
+
+function clampBiasValue(val: unknown, fallback: number, min: number, max: number): number {
+  if (val === null || val === undefined || val === "") return fallback;
+  const n = typeof val === "number" ? val : Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n * 10000) / 10000));
+}
+
+export function sanitizePwsBias(raw: unknown): PwsBiasConfig | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  return {
+    temp: clampBiasValue(obj.temp, 0, -25, 25),
+    humi: clampBiasValue(obj.humi, 0, -50, 50),
+    pres: clampBiasValue(obj.pres, 0, -100, 100),
+    dew: clampBiasValue(obj.dew, 0, -25, 25),
+  };
+}
 
 /**
  * Exact Windy Stations API v2.0 OpenAPI schema references
@@ -199,12 +262,18 @@ export interface PwsDeviceConfigClient {
   operatorLogo?: string | null;
   excludedParams?: string[];
   zeroFallbackParams?: string[];
+  applyBias?: boolean;
+  bias?: PwsBiasConfig | null;
   windyIsOnline?: boolean | null;
   windyLastObsTime?: string | null;
   lastSyncStatus: PwsSyncStatus;
+  lastStatus?: PwsPushStatusCode;
   lastSyncAt: string | null;
+  lastPushAt?: string | null;
   lastDataTimestamp: string | null;
+  lastPushedTimestamp?: number | null;
   lastSyncMessage?: string | null;
+  lastError?: string | null;
   updatedAt?: string | null;
 }
 
@@ -235,6 +304,8 @@ export interface PwsUpsertDevicePayload {
   operatorLogo?: string | null;
   excludedParams?: string[];
   zeroFallbackParams?: string[];
+  applyBias?: boolean;
+  bias?: PwsBiasConfig | null;
 }
 
 export interface PwsWindyRotatePasswordResult {
@@ -312,11 +383,11 @@ export const PWS_PROVIDER_META: Record<
     description:
       "Pengiriman data telemetri stasiun cuaca pribadi (PWS) ke endpoint Weather Underground.",
     stationIdLabel: "Station ID (Wajib)",
-    stationIdPlaceholder: "mis. IKEBUM1",
+    stationIdPlaceholder: "mis. IKEBUM2, IKEBUM5, IKEBUM6",
     stationIdRequired: true,
-    passwordLabel: "Station Key / Password (Wajib)",
-    passwordCreatePlaceholder: "Masukkan Station Key / Password PWS",
-    passwordEditPlaceholder: "Biarkan kosong jika tidak mengubah password",
+    passwordLabel: "Station Key (Password)",
+    passwordCreatePlaceholder: "Masukkan Station Key Weather Underground",
+    passwordEditPlaceholder: "Biarkan kosong jika tidak mengubah Station Key",
   },
 };
 

@@ -21,8 +21,16 @@ export interface RawRtdbTelemetryFields {
   rain60mMm: number | null;
   rainDailyMm: number | null;
   lux: number | null;
+  soilTemp?: number | null;
   solarRadiation: number | null;
   uvIndex: number | null;
+}
+
+export interface RawMetricSnapshot {
+  temperatureC?: number;
+  dewPointC?: number;
+  humidityPct?: number;
+  pressureHpa?: number;
 }
 
 export interface NormalizedSensorObservation {
@@ -36,13 +44,19 @@ export interface NormalizedSensorObservation {
   windDirDeg?: number;
   rain60mMm?: number;
   rainDailyMm?: number;
+  rawRainfallMm?: number;
+  soilTempC?: number;
+  rawLux?: number;
+  hasDirectSolarRadiation?: boolean;
   uvIndex?: number;
   solarRadiationWm2?: number;
+  rawTelemetry?: RawMetricSnapshot;
 }
 
 const LUX_TO_WM2_FACTOR = 126.7;
-const HPA_TO_INHG = 0.0295299830714;
-const MM_PER_INCH = 25.4;
+const WU_LUX_TO_WM2_MULTIPLIER = 0.0079;
+const HPA_TO_INHG = 0.0295301;
+const MM_TO_INCHES = 0.0393701;
 const MS_TO_MPH = 2.2369362920544;
 
 export function finiteOrUndefined(val: unknown): number | undefined {
@@ -93,7 +107,7 @@ export function hpaToInHg(pressureHpa: number): number {
 }
 
 export function mmToInches(mm: number): number {
-  return roundTo(mm / MM_PER_INCH, 3);
+  return roundTo(mm * MM_TO_INCHES, 3);
 }
 
 export function msToMph(ms: number): number {
@@ -103,6 +117,11 @@ export function msToMph(ms: number): number {
 export function luxToSolarWm2(lux: number): number | undefined {
   if (!Number.isFinite(lux) || lux < 0) return undefined;
   return roundTo(clampValue(lux / LUX_TO_WM2_FACTOR, 0, 2000), 1);
+}
+
+export function luxToWuSolarWm2(lux: number): number | undefined {
+  if (!Number.isFinite(lux) || lux < 0) return undefined;
+  return roundTo(clampValue(lux * WU_LUX_TO_WM2_MULTIPLIER, 0, 2000), 1);
 }
 
 export function normalizeWindDirDeg(deg: number): number | undefined {
@@ -143,10 +162,19 @@ function isFiniteSensorNumber(val: unknown): val is number {
   return typeof val === "number" && Number.isFinite(val);
 }
 
+type NumericFallbackObsField =
+  | "rain60mMm"
+  | "rainDailyMm"
+  | "windSpeedMs"
+  | "windGustMs"
+  | "windDirDeg"
+  | "uvIndex"
+  | "solarRadiationWm2";
+
 interface FallbackFieldMapping {
   param: string;
   aliases?: readonly string[];
-  obsField: keyof Omit<NormalizedSensorObservation, "timestampMs">;
+  obsField: NumericFallbackObsField;
 }
 
 const WINDY_FALLBACK_FIELD_MAP: readonly FallbackFieldMapping[] = [

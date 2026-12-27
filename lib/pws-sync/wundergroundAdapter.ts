@@ -1,7 +1,9 @@
 import {
   isZeroFallbackAllowedParam,
   sanitizeExcludedParams,
+  sanitizePwsBias,
   sanitizeZeroFallbackParams,
+  type PwsBiasConfig,
   type PwsVariableInspectionItem,
   type PwsVariableStatus,
 } from "./clientTypes";
@@ -12,6 +14,7 @@ import {
   finiteOrUndefined,
   formatDateUtcForPws,
   hpaToInHg,
+  luxToWuSolarWm2,
   mmToInches,
   msToMph,
   normalizeWindDirDeg,
@@ -23,6 +26,8 @@ import {
 
 export const WUNDERGROUND_UPDATE_ENDPOINT =
   "https://weatherstation.wunderground.com/weatherstation/updateweatherstation.php";
+export const WUNDERGROUND_SOFTWARE_TYPE = "MeteoSenseDashboard";
+export const WUNDERGROUND_DEFAULT_TIMEOUT_MS = 5000;
 
 export interface WundergroundSendResult {
   status: "synced" | "failed";
@@ -33,6 +38,49 @@ export interface WundergroundSendResult {
 export interface WundergroundBuildOptions {
   excludedParams?: string[];
   zeroFallbackParams?: string[];
+  applyBias?: boolean;
+  bias?: PwsBiasConfig | null;
+}
+
+/**
+ * Menerapkan koreksi bias Weather Underground per stasiun (anti double-correction:
+ * memakai nilai mentah RTDB bila tersedia, lalu clamp kelembapan 0..100 dan jaga dew <= temp).
+ */
+export function applyWundergroundBias(
+  obs: NormalizedSensorObservation,
+  options?: { applyBias?: boolean; bias?: PwsBiasConfig | null }
+): NormalizedSensorObservation {
+  if (!options?.applyBias) return obs;
+  const cleanBias = sanitizePwsBias(options.bias);
+  if (!cleanBias) return obs;
+
+  const baseTemp = finiteOrUndefined(obs.rawTelemetry?.temperatureC ?? obs.temperatureC);
+  const baseHumi = finiteOrUndefined(obs.rawTelemetry?.humidityPct ?? obs.humidityPct);
+  const basePres = finiteOrUndefined(obs.rawTelemetry?.pressureHpa ?? obs.pressureHpa);
+  const baseDew = finiteOrUndefined(obs.rawTelemetry?.dewPointC ?? obs.dewPointC);
+
+  const temperatureC = baseTemp !== undefined ? roundTo(baseTemp + cleanBias.temp, 3) : undefined;
+  const humidityPct =
+    baseHumi !== undefined ? roundTo(clampValue(baseHumi + cleanBias.humi, 0, 100), 2) : undefined;
+  const pressureHpa = basePres !== undefined ? roundTo(basePres + cleanBias.pres, 3) : undefined;
+
+  let dewPointC: number | undefined;
+  if (baseDew !== undefined) {
+    dewPointC = roundTo(baseDew + cleanBias.dew, 3);
+  } else if (temperatureC !== undefined && humidityPct !== undefined) {
+    dewPointC = computeDewPointC(temperatureC, humidityPct);
+  }
+  if (dewPointC !== undefined && temperatureC !== undefined && dewPointC > temperatureC) {
+    dewPointC = temperatureC;
+  }
+
+  return {
+    ...obs,
+    temperatureC,
+    humidityPct,
+    pressureHpa,
+    dewPointC,
+  };
 }
 
 function isParamSelected(set: ReadonlySet<string>, param: string, aliases: string[] = []): boolean {
@@ -56,37 +104,38 @@ export function buildWundergroundQueryParams(
     throw new Error("Timestamp observasi tidak valid.");
   }
 
+  const effectiveObs = applyWundergroundBias(obs, options);
   const excluded = new Set(sanitizeExcludedParams(options?.excludedParams));
   const zeroFallback = new Set(sanitizeZeroFallbackParams(options?.zeroFallbackParams));
 
   const out: Record<string, string> = {
     ID: cleanStationId,
-    dateutc: formatDateUtcForPws(obs.timestampMs),
+    dateutc: formatDateUtcForPws(effectiveObs.timestampMs),
     action: "updateraw",
   };
   if (!excluded.has("softwaretype")) {
-    out.softwaretype = "MeteoSense";
+    out.softwaretype = WUNDERGROUND_SOFTWARE_TYPE;
   }
 
-  const tempC = finiteOrUndefined(obs.temperatureC);
+  const tempC = finiteOrUndefined(effectiveObs.temperatureC);
   if (!excluded.has("tempf") && tempC !== undefined && tempC >= -100 && tempC <= 100) {
     out.tempf = String(celsiusToFahrenheit(tempC));
   }
 
-  const humRaw = finiteOrUndefined(obs.humidityPct);
+  const humRaw = finiteOrUndefined(effectiveObs.humidityPct);
   const hum = humRaw !== undefined ? clampValue(humRaw, 0, 100) : undefined;
   if (!excluded.has("humidity") && hum !== undefined) {
     out.humidity = String(Math.round(hum));
   }
 
   const dewC =
-    finiteOrUndefined(obs.dewPointC) ??
+    finiteOrUndefined(effectiveObs.dewPointC) ??
     (tempC !== undefined && hum !== undefined ? computeDewPointC(tempC, hum) : undefined);
   if (!excluded.has("dewptf") && dewC !== undefined && dewC >= -80 && dewC <= 60) {
     out.dewptf = String(celsiusToFahrenheit(dewC));
   }
 
-  const pressHpa = finiteOrUndefined(obs.pressureHpa);
+  const pressHpa = finiteOrUndefined(effectiveObs.pressureHpa);
   if (!excluded.has("baromin") && pressHpa !== undefined && pressHpa >= 500 && pressHpa <= 1500) {
     out.baromin = String(hpaToInHg(pressHpa));
   }
@@ -110,14 +159,15 @@ export function buildWundergroundQueryParams(
     }
   };
 
-  setWithZeroFallback("rainin", obs.rain60mMm, 0, 2500, mmToInches);
-  setWithZeroFallback("dailyrainin", obs.rainDailyMm, 0, 5000, mmToInches);
-  setWithZeroFallback("windspeedmph", obs.windSpeedMs, 0, 200, msToMph);
-  setWithZeroFallback("windgustmph", obs.windGustMs, 0, 300, msToMph);
+  const rainSourceMm = finiteOrUndefined(effectiveObs.rain60mMm ?? effectiveObs.rawRainfallMm);
+  setWithZeroFallback("rainin", rainSourceMm, 0, 2500, mmToInches);
+  setWithZeroFallback("dailyrainin", effectiveObs.rainDailyMm, 0, 5000, mmToInches);
+  setWithZeroFallback("windspeedmph", effectiveObs.windSpeedMs, 0, 200, msToMph);
+  setWithZeroFallback("windgustmph", effectiveObs.windGustMs, 0, 300, msToMph);
 
   if (!excluded.has("winddir")) {
     const winddir =
-      obs.windDirDeg !== undefined ? normalizeWindDirDeg(obs.windDirDeg) : undefined;
+      effectiveObs.windDirDeg !== undefined ? normalizeWindDirDeg(effectiveObs.windDirDeg) : undefined;
     if (winddir !== undefined) {
       out.winddir = String(winddir);
     } else if (zeroFallback.has("winddir")) {
@@ -125,8 +175,19 @@ export function buildWundergroundQueryParams(
     }
   }
 
-  setWithZeroFallback("UV", obs.uvIndex, 0, 70, (v) => roundTo(v, 1), ["uv"]);
-  setWithZeroFallback("solarradiation", obs.solarRadiationWm2, 0, 2000, (v) => roundTo(v, 1));
+  const soilTempC = finiteOrUndefined(effectiveObs.soilTempC);
+  if (!excluded.has("soiltempf") && soilTempC !== undefined && soilTempC >= -40 && soilTempC <= 85) {
+    out.soiltempf = String(celsiusToFahrenheit(soilTempC));
+  }
+
+  const wuSolarWm2 = effectiveObs.hasDirectSolarRadiation
+    ? effectiveObs.solarRadiationWm2
+    : finiteOrUndefined(effectiveObs.rawLux) !== undefined
+    ? luxToWuSolarWm2(effectiveObs.rawLux!)
+    : effectiveObs.solarRadiationWm2;
+
+  setWithZeroFallback("UV", effectiveObs.uvIndex, 0, 70, (v) => roundTo(v, 1), ["uv"]);
+  setWithZeroFallback("solarradiation", wuSolarWm2, 0, 2000, (v) => roundTo(v, 1));
 
   return out;
 }
@@ -138,6 +199,8 @@ export function inspectWundergroundObservationVariables(params: {
   stationId: string;
   excludedParams?: string[];
   zeroFallbackParams?: string[];
+  applyBias?: boolean;
+  bias?: PwsBiasConfig | null;
   rawValues: RawRtdbTelemetryFields | null;
   observation: NormalizedSensorObservation | null;
 }): PwsVariableInspectionItem[] {
@@ -145,12 +208,16 @@ export function inspectWundergroundObservationVariables(params: {
     stationId,
     excludedParams = [],
     zeroFallbackParams = [],
+    applyBias = false,
+    bias = null,
     rawValues,
     observation,
   } = params;
 
   const excludedSet = new Set(sanitizeExcludedParams(excludedParams));
   const zeroFallbackSet = new Set(sanitizeZeroFallbackParams(zeroFallbackParams));
+  const cleanBias = applyBias ? sanitizePwsBias(bias) : null;
+  const biasTag = cleanBias ? " + bias" : "";
 
   let activeQuery: Record<string, string> = {};
   if (stationId.trim() && observation) {
@@ -158,6 +225,8 @@ export function inspectWundergroundObservationVariables(params: {
       activeQuery = buildWundergroundQueryParams(stationId, observation, {
         excludedParams: [],
         zeroFallbackParams: [],
+        applyBias,
+        bias: cleanBias,
       });
     } catch {
       activeQuery = {};
@@ -176,14 +245,14 @@ export function inspectWundergroundObservationVariables(params: {
     rawValues?.solarRadiation != null
       ? { field: "solarRadiation", val: rawValues.solarRadiation }
       : rawValues?.lux != null
-      ? { field: "lux (/ 126.7)", val: rawValues.lux }
+      ? { field: "lux (* 0.0079)", val: rawValues.lux }
       : { field: "lux / solarRadiation", val: null };
 
   const dewSource =
     rawValues?.dew != null
-      ? { field: "dew", val: rawValues.dew }
+      ? { field: `dew${biasTag}`, val: rawValues.dew }
       : rawValues?.temperature != null && rawValues?.humidity != null
-      ? { field: "derived (Magnus)", val: null }
+      ? { field: `derived (Magnus)${biasTag}`, val: null }
       : { field: "dew", val: null };
 
   const definitions: Array<{
@@ -198,7 +267,7 @@ export function inspectWundergroundObservationVariables(params: {
     {
       param: "tempf",
       label: "Suhu Udara (°F)",
-      sourceField: "temperature (°C -> °F)",
+      sourceField: `temperature (°C${biasTag} -> °F)`,
       rawValue: rawValues?.temperature ?? null,
       convertedValue: toNumOrStr("tempf"),
       togglable: true,
@@ -214,7 +283,7 @@ export function inspectWundergroundObservationVariables(params: {
     {
       param: "humidity",
       label: "Kelembapan Relatif (%)",
-      sourceField: "humidity",
+      sourceField: `humidity${biasTag}`,
       rawValue: rawValues?.humidity ?? null,
       convertedValue: toNumOrStr("humidity"),
       togglable: true,
@@ -222,9 +291,17 @@ export function inspectWundergroundObservationVariables(params: {
     {
       param: "baromin",
       label: "Tekanan Udara (inHg)",
-      sourceField: "pressure (hPa -> inHg)",
+      sourceField: `pressure (hPa${biasTag} -> inHg)`,
       rawValue: rawValues?.pressure ?? null,
       convertedValue: toNumOrStr("baromin"),
+      togglable: true,
+    },
+    {
+      param: "soiltempf",
+      label: "Suhu Tanah (°F)",
+      sourceField: "soil_temp (°C -> °F)",
+      rawValue: rawValues?.soilTemp ?? null,
+      convertedValue: toNumOrStr("soiltempf"),
       togglable: true,
     },
     {
@@ -312,8 +389,8 @@ export function inspectWundergroundObservationVariables(params: {
       param: "softwaretype",
       label: "Perangkat Lunak Pengirim",
       sourceField: "station_config",
-      rawValue: "MeteoSense",
-      convertedValue: "MeteoSense",
+      rawValue: WUNDERGROUND_SOFTWARE_TYPE,
+      convertedValue: WUNDERGROUND_SOFTWARE_TYPE,
       togglable: true,
     },
   ];
@@ -382,6 +459,8 @@ export async function sendObservationToWunderground(options: {
   observation: NormalizedSensorObservation;
   excludedParams?: string[];
   zeroFallbackParams?: string[];
+  applyBias?: boolean;
+  bias?: PwsBiasConfig | null;
   timeoutMs?: number;
 }): Promise<WundergroundSendResult> {
   const {
@@ -390,7 +469,9 @@ export async function sendObservationToWunderground(options: {
     observation,
     excludedParams,
     zeroFallbackParams,
-    timeoutMs = 6000,
+    applyBias,
+    bias,
+    timeoutMs = WUNDERGROUND_DEFAULT_TIMEOUT_MS,
   } = options;
 
   let targetUrl: string;
@@ -398,6 +479,8 @@ export async function sendObservationToWunderground(options: {
     targetUrl = buildWundergroundRequestUrl(stationId, password, observation, {
       excludedParams,
       zeroFallbackParams,
+      applyBias,
+      bias,
     });
   } catch (err) {
     return {

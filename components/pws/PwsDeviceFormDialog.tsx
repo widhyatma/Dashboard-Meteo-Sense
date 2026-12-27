@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Eye, EyeOff, KeyRound, Loader2, RefreshCw } from "lucide-react";
+import { Eye, EyeOff, KeyRound, Loader2, RefreshCw, SlidersHorizontal } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  DEFAULT_WUNDERGROUND_BIAS,
   PWS_PROVIDER_META,
   type PwsDeviceConfigClient,
   type PwsKnownDeviceOption,
@@ -98,6 +99,13 @@ export function PwsDeviceFormDialog({
   const [logoImgFailed, setLogoImgFailed] = useState<boolean>(false);
   const [syncToWindy, setSyncToWindy] = useState<boolean>(true);
 
+  // Weather Underground bias correction fields
+  const [applyBias, setApplyBias] = useState<boolean>(false);
+  const [biasTempStr, setBiasTempStr] = useState<string>(String(DEFAULT_WUNDERGROUND_BIAS.temp));
+  const [biasHumiStr, setBiasHumiStr] = useState<string>(String(DEFAULT_WUNDERGROUND_BIAS.humi));
+  const [biasPresStr, setBiasPresStr] = useState<string>(String(DEFAULT_WUNDERGROUND_BIAS.pres));
+  const [biasDewStr, setBiasDewStr] = useState<string>(String(DEFAULT_WUNDERGROUND_BIAS.dew));
+
   // Rotate password inline confirm
   const [confirmRotate, setConfirmRotate] = useState<boolean>(false);
   const [rotatingPassword, setRotatingPassword] = useState<boolean>(false);
@@ -147,6 +155,12 @@ export function PwsDeviceFormDialog({
       setOperatorUrl(editingConfig.operatorUrl || "");
       setOperatorLogo(editingConfig.operatorLogo || "");
       setSyncToWindy(Boolean(editingConfig.stationId.trim()));
+      setApplyBias(Boolean(editingConfig.applyBias));
+      const b = editingConfig.bias ?? DEFAULT_WUNDERGROUND_BIAS;
+      setBiasTempStr(String(b.temp));
+      setBiasHumiStr(String(b.humi));
+      setBiasPresStr(String(b.pres));
+      setBiasDewStr(String(b.dew));
     } else {
       setWindyAddMode("create");
       const firstAvailable = knownDevices.find((d) => !existingDeviceIds.includes(d.deviceId));
@@ -174,6 +188,11 @@ export function PwsDeviceFormDialog({
       setOperatorUrl("https://cuaca.jeris.web.id");
       setOperatorLogo("");
       setSyncToWindy(false);
+      setApplyBias(false);
+      setBiasTempStr(String(DEFAULT_WUNDERGROUND_BIAS.temp));
+      setBiasHumiStr(String(DEFAULT_WUNDERGROUND_BIAS.humi));
+      setBiasPresStr(String(DEFAULT_WUNDERGROUND_BIAS.pres));
+      setBiasDewStr(String(DEFAULT_WUNDERGROUND_BIAS.dew));
     }
   }, [open, editingConfig, knownDevices, existingDeviceIds]);
 
@@ -276,6 +295,27 @@ export function PwsDeviceFormDialog({
       }
     }
 
+    let wuBiasPayload: { applyBias: boolean; bias: { temp: number; humi: number; pres: number; dew: number } } | undefined;
+    if (!isWindy) {
+      const bTemp = parseOptionalNum(biasTempStr);
+      const bHumi = parseOptionalNum(biasHumiStr);
+      const bPres = parseOptionalNum(biasPresStr);
+      const bDew = parseOptionalNum(biasDewStr);
+      if (applyBias && (bTemp === null || bHumi === null || bPres === null || bDew === null)) {
+        setFormError("Seluruh nilai bias (suhu, kelembapan, tekanan, titik embun) wajib berupa angka valid.");
+        return;
+      }
+      wuBiasPayload = {
+        applyBias,
+        bias: {
+          temp: bTemp ?? 0,
+          humi: bHumi ?? 0,
+          pres: bPres ?? 0,
+          dew: bDew ?? 0,
+        },
+      };
+    }
+
     setSubmitting(true);
     try {
       await onSubmit({
@@ -289,6 +329,7 @@ export function PwsDeviceFormDialog({
         password: !isCreatingNewOnWindy && password.trim() ? password.trim() : undefined,
         createOnWindy: isCreatingNewOnWindy,
         syncToWindy: isWindy && isEditing && Boolean(stationId.trim()) ? syncToWindy : false,
+        ...(wuBiasPayload ?? {}),
         ...(showWindySections
           ? {
               lat: latVal,
@@ -637,6 +678,104 @@ export function PwsDeviceFormDialog({
                   </Label>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Bagian Koreksi Bias Khusus Weather Underground */}
+          {!isWindy && (
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/20 p-3 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-indigo-500" />
+                  2. Koreksi Bias Sensor (Opsional)
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 px-2 text-[11px]"
+                  onClick={() => {
+                    setApplyBias(true);
+                    setBiasTempStr(String(DEFAULT_WUNDERGROUND_BIAS.temp));
+                    setBiasHumiStr(String(DEFAULT_WUNDERGROUND_BIAS.humi));
+                    setBiasPresStr(String(DEFAULT_WUNDERGROUND_BIAS.pres));
+                    setBiasDewStr(String(DEFAULT_WUNDERGROUND_BIAS.dew));
+                  }}
+                >
+                  Isi Default Bias
+                </Button>
+              </div>
+
+              <div className="flex items-center justify-between rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2">
+                <div className="space-y-0.5">
+                  <Label htmlFor="pws-apply-bias" className="text-xs font-medium text-slate-800 dark:text-slate-200">
+                    Terapkan Koreksi Bias (applyBias)
+                  </Label>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Tambahkan offset pada suhu, RH (clamp 0–100%), tekanan, dan titik embun sebelum konversi imperial.
+                  </p>
+                </div>
+                <Switch
+                  id="pws-apply-bias"
+                  checked={applyBias}
+                  onCheckedChange={setApplyBias}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="space-y-1">
+                  <Label htmlFor="pws-bias-temp" className="text-xs">Suhu (°C)</Label>
+                  <Input
+                    id="pws-bias-temp"
+                    type="number"
+                    step="0.001"
+                    disabled={!applyBias}
+                    value={biasTempStr}
+                    onChange={(e) => setBiasTempStr(e.target.value)}
+                    placeholder="-1.432"
+                    className="h-8 text-xs font-mono bg-white dark:bg-slate-900"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="pws-bias-humi" className="text-xs">RH (%)</Label>
+                  <Input
+                    id="pws-bias-humi"
+                    type="number"
+                    step="0.001"
+                    disabled={!applyBias}
+                    value={biasHumiStr}
+                    onChange={(e) => setBiasHumiStr(e.target.value)}
+                    placeholder="-3.022"
+                    className="h-8 text-xs font-mono bg-white dark:bg-slate-900"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="pws-bias-pres" className="text-xs">Tekanan (hPa)</Label>
+                  <Input
+                    id="pws-bias-pres"
+                    type="number"
+                    step="0.001"
+                    disabled={!applyBias}
+                    value={biasPresStr}
+                    onChange={(e) => setBiasPresStr(e.target.value)}
+                    placeholder="2.051"
+                    className="h-8 text-xs font-mono bg-white dark:bg-slate-900"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="pws-bias-dew" className="text-xs">Titik Embun (°C)</Label>
+                  <Input
+                    id="pws-bias-dew"
+                    type="number"
+                    step="0.001"
+                    disabled={!applyBias}
+                    value={biasDewStr}
+                    onChange={(e) => setBiasDewStr(e.target.value)}
+                    placeholder="-1.956"
+                    className="h-8 text-xs font-mono bg-white dark:bg-slate-900"
+                  />
+                </div>
+              </div>
             </div>
           )}
 

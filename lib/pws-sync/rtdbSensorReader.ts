@@ -267,8 +267,9 @@ export async function fetchLatestNodeTelemetry(
 
   const calibratedSolar = finiteOrUndefined(calibrated.solarRadiation);
   const calibratedLux = finiteOrUndefined(calibrated.lux);
+  const hasDirectSolarRadiation = calibratedSolar !== undefined && calibratedSolar >= 0;
   const solarRadiationWm2 =
-    calibratedSolar !== undefined && calibratedSolar >= 0
+    hasDirectSolarRadiation
       ? roundTo(clampValue(calibratedSolar, 0, 2000), 1)
       : calibratedLux !== undefined && calibratedLux >= 0
       ? luxToSolarWm2(calibratedLux)
@@ -280,6 +281,8 @@ export async function fetchLatestNodeTelemetry(
       ? roundTo(clampValue(calibratedUv, 0, 70), 1)
       : undefined;
 
+  const soilTempC = finiteOrUndefined(calibrated.soil_temp);
+  const rawRainfallMm = finiteOrUndefined(rawLatest.rainfall);
   const windSpeedMs = finiteOrUndefined(calibrated.windSpeed);
   const windGustMs = finiteOrUndefined(calibrated.windSpeedMax);
   const windDirRaw = finiteOrUndefined(calibrated.windDirection);
@@ -296,11 +299,12 @@ export async function fetchLatestNodeTelemetry(
       windSpeed: rawWs ?? null,
       windGust: rawGust ?? null,
       windDir: rawWd ?? null,
-      rainfall: finiteOrUndefined(rawLatest.rainfall) ?? null,
+      rainfall: rawRainfallMm ?? null,
       rainrate: finiteOrUndefined(rawLatest.rainrate) ?? null,
       rain60mMm: rain60mMm ?? null,
       rainDailyMm: rainDailyMm ?? null,
       lux: mappedForCalibration.lux ?? null,
+      soilTemp: mappedForCalibration.soil_temp ?? null,
       solarRadiation: directSolar ?? null,
       uvIndex: uvRaw ?? null,
     },
@@ -315,8 +319,18 @@ export async function fetchLatestNodeTelemetry(
       windDirDeg,
       rain60mMm,
       rainDailyMm,
+      rawRainfallMm,
+      soilTempC,
+      rawLux: calibratedLux ?? mappedForCalibration.lux,
+      hasDirectSolarRadiation,
       uvIndex,
       solarRadiationWm2,
+      rawTelemetry: {
+        temperatureC: mappedForCalibration.temperature,
+        dewPointC: mappedForCalibration.dew,
+        humidityPct: mappedForCalibration.humidity,
+        pressureHpa: mappedForCalibration.pressure,
+      },
     },
   };
 }

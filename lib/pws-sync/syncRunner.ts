@@ -31,9 +31,25 @@ import {
 import {
   inspectWundergroundObservationVariables,
   sendObservationToWunderground,
+  WUNDERGROUND_DEFAULT_TIMEOUT_MS,
 } from "./wundergroundAdapter";
 
-export const PWS_STALE_MAX_AGE_MS = 15 * 60 * 1000;
+export const WINDY_STALE_MAX_AGE_MS = 15 * 60 * 1000;
+export const WUNDERGROUND_STALE_MAX_AGE_MS = 20 * 60 * 1000;
+export const PWS_STALE_MAX_AGE_MS = WINDY_STALE_MAX_AGE_MS;
+
+export function getStaleMaxAgeMs(provider: PwsProvider): number {
+  return provider === "wunderground"
+    ? WUNDERGROUND_STALE_MAX_AGE_MS
+    : WINDY_STALE_MAX_AGE_MS;
+}
+
+export interface PwsProviderRunBreakdown {
+  evaluated: number;
+  synced: number;
+  skipped: number;
+  failed: number;
+}
 
 export interface PwsSyncRunOptions {
   provider?: PwsProvider | "all";
@@ -52,8 +68,27 @@ export interface PwsSyncRunSummary {
   syncedCount: number;
   skippedCount: number;
   failedCount: number;
+  byProvider: Record<PwsProvider, PwsProviderRunBreakdown>;
   results: PwsStationSyncResultItem[];
   configs?: PwsDeviceConfigClient[];
+}
+
+function buildProviderSummaryBreakdown(
+  results: PwsStationSyncResultItem[]
+): Record<PwsProvider, PwsProviderRunBreakdown> {
+  const tally = (prov: PwsProvider): PwsProviderRunBreakdown => {
+    const items = results.filter((r) => r.provider === prov);
+    return {
+      evaluated: items.length,
+      synced: items.filter((r) => r.status === "synced").length,
+      skipped: items.filter((r) => r.status === "skipped").length,
+      failed: items.filter((r) => r.status === "failed").length,
+    };
+  };
+  return {
+    windy: tally("windy"),
+    wunderground: tally("wunderground"),
+  };
 }
 
 function formatWibTimestamp(timestampMs: number): string {
@@ -76,13 +111,15 @@ export function evaluatePwsGuards(params: {
   const ageMinutes =
     lastSeenMs !== null ? Math.max(0, Math.round((nowMs - lastSeenMs) / 60000)) : null;
 
-  const isStale = !obs || nowMs - obs.timestampMs > PWS_STALE_MAX_AGE_MS;
+  const maxAgeMs = getStaleMaxAgeMs(station.provider);
+  const maxAgeMinutes = Math.round(maxAgeMs / 60000);
+  const isStale = !obs || nowMs - obs.timestampMs > maxAgeMs;
   const staleDetail = !obs
     ? lastSeenMs !== null
-      ? `Data terakhir berusia ${ageMinutes} menit (melebihi batas 15 menit).`
+      ? `Data terakhir berusia ${ageMinutes} menit (melebihi batas ${maxAgeMinutes} menit).`
       : "Belum ada data sensor terbaru di RTDB."
     : isStale
-    ? `Data berumur ${ageMinutes} menit (batas maks. 15 menit).`
+    ? `Data berumur ${ageMinutes} menit (batas maks. ${maxAgeMinutes} menit).`
     : `Data segar (${ageMinutes ?? 0} menit lalu).`;
 
   const currentTs = obs?.timestampMs ?? null;
@@ -108,7 +145,7 @@ export function evaluatePwsGuards(params: {
     stale: {
       triggered: isStale,
       ageMinutes,
-      maxAgeMinutes: 15,
+      maxAgeMinutes,
       detail: staleDetail,
     },
     duplicate: {
@@ -152,6 +189,8 @@ export function evaluateStationDryRun(params: {
           stationId: station.stationId,
           excludedParams,
           zeroFallbackParams,
+          applyBias: station.applyBias,
+          bias: station.bias,
           rawValues: telemetry?.rawValues ?? null,
           observation: obs,
         });
@@ -228,6 +267,7 @@ export async function runPwsSync(options: PwsSyncRunOptions): Promise<PwsSyncRun
       syncedCount: 0,
       skippedCount: 0,
       failedCount: 0,
+      byProvider: buildProviderSummaryBreakdown([]),
       results: [],
       ...(providerFilter !== "all"
         ? { configs: toClientDeviceConfigs(stations, statusMap, providerFilter) }
@@ -280,6 +320,7 @@ export async function runPwsSync(options: PwsSyncRunOptions): Promise<PwsSyncRun
       syncedCount: dryResults.filter((r) => r.status === "synced").length,
       skippedCount: dryResults.filter((r) => r.status === "skipped").length,
       failedCount: dryResults.filter((r) => r.status === "failed").length,
+      byProvider: buildProviderSummaryBreakdown(dryResults),
       results: dryResults,
     };
   }
@@ -539,6 +580,7 @@ export async function runPwsSync(options: PwsSyncRunOptions): Promise<PwsSyncRun
     syncedCount,
     skippedCount,
     failedCount,
+    byProvider: buildProviderSummaryBreakdown(results),
     results,
     ...(providerFilter !== "all"
       ? { configs: toClientDeviceConfigs(stations, nextStatusMap, providerFilter) }
@@ -628,7 +670,9 @@ async function dispatchToProvider(params: {
     observation: resolvedObs,
     excludedParams,
     zeroFallbackParams,
-    timeoutMs: 6000,
+    applyBias: station.applyBias,
+    bias: station.bias,
+    timeoutMs: WUNDERGROUND_DEFAULT_TIMEOUT_MS,
   });
 
   statusUpdates[statusKey] = {

@@ -6,12 +6,14 @@ import {
   Clock,
   DownloadCloud,
   Edit,
+  ExternalLink,
   KeyRound,
   ListChecks,
   Lock,
   Plus,
   Radio,
   RefreshCw,
+  Send,
   Trash2,
   XCircle,
 } from "lucide-react";
@@ -21,7 +23,9 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  buildWundergroundDashboardUrl,
   PWS_PROVIDER_META,
+  toPwsStatusCode,
   type PwsDeviceConfigClient,
   type PwsProvider,
   type PwsSyncStatus,
@@ -59,6 +63,7 @@ function formatIsoTimestamp(iso: string | null | undefined): string {
 }
 
 function renderSyncStatusBadge(status: PwsSyncStatus) {
+  const code = toPwsStatusCode(status);
   switch (status) {
     case "synced":
       return (
@@ -66,7 +71,7 @@ function renderSyncStatusBadge(status: PwsSyncStatus) {
           variant="outline"
           className="gap-1 text-[11px] font-medium border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-300"
         >
-          <CheckCircle2 className="h-3 w-3" /> synced
+          <CheckCircle2 className="h-3 w-3" /> {code}
         </Badge>
       );
     case "skipped":
@@ -75,7 +80,7 @@ function renderSyncStatusBadge(status: PwsSyncStatus) {
           variant="outline"
           className="gap-1 text-[11px] font-medium border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-300"
         >
-          <Clock className="h-3 w-3" /> skipped
+          <Clock className="h-3 w-3" /> {code}
         </Badge>
       );
     case "failed":
@@ -84,7 +89,7 @@ function renderSyncStatusBadge(status: PwsSyncStatus) {
           variant="outline"
           className="gap-1 text-[11px] font-medium border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-300"
         >
-          <XCircle className="h-3 w-3" /> failed
+          <XCircle className="h-3 w-3" /> {code}
         </Badge>
       );
     default:
@@ -334,7 +339,33 @@ export function PwsProviderPanel({
                           </div>
                         </td>
                         <td className="px-4 py-3 font-mono text-slate-700 dark:text-slate-300">
-                          {cfg.stationId || "—"}
+                          <div className="flex flex-col items-start gap-1">
+                            {cfg.stationId ? (
+                              cfg.provider === "wunderground" ? (
+                                <a
+                                  href={buildWundergroundDashboardUrl(cfg.stationId)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-indigo-700 dark:text-indigo-300 hover:underline"
+                                >
+                                  <span>{cfg.stationId}</span>
+                                  <ExternalLink className="h-3 w-3 shrink-0" />
+                                </a>
+                              ) : (
+                                <span>{cfg.stationId}</span>
+                              )
+                            ) : (
+                              "—"
+                            )}
+                            {cfg.provider === "wunderground" && cfg.applyBias && (
+                              <Badge
+                                variant="outline"
+                                className="text-[10px] font-sans font-medium border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"
+                              >
+                                Bias Aktif
+                              </Badge>
+                            )}
+                          </div>
                         </td>
                         <td className="px-4 py-3">
                           <Switch
@@ -389,8 +420,12 @@ export function PwsProviderPanel({
                               disabled={!isAdmin || isUnmapped || isSyncingOne}
                               onClick={() => onSyncOne(cfg)}
                             >
-                              <RefreshCw className={`h-3 w-3 ${isSyncingOne ? "animate-spin" : ""}`} />
-                              Sync
+                              {isSyncingOne ? (
+                                <RefreshCw className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <Send className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                              )}
+                              Tes Kirim PWS
                             </Button>
                             <Button
                               type="button"
@@ -449,8 +484,33 @@ export function PwsProviderPanel({
                             {cfg.label}
                           </span>
                         </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
-                          Station ID: {cfg.stationId || "—"}
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono flex items-center gap-1.5 flex-wrap">
+                          <span>Station ID:</span>
+                          {cfg.stationId ? (
+                            cfg.provider === "wunderground" ? (
+                              <a
+                                href={buildWundergroundDashboardUrl(cfg.stationId)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-indigo-700 dark:text-indigo-300 hover:underline"
+                              >
+                                {cfg.stationId}
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            ) : (
+                              <span>{cfg.stationId}</span>
+                            )
+                          ) : (
+                            "—"
+                          )}
+                          {cfg.provider === "wunderground" && cfg.applyBias && (
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] font-sans font-medium border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"
+                            >
+                              Bias Aktif
+                            </Badge>
+                          )}
                         </div>
                       </div>
                       <Switch
@@ -508,8 +568,12 @@ export function PwsProviderPanel({
                         disabled={!isAdmin || isUnmapped || isSyncingOne}
                         onClick={() => onSyncOne(cfg)}
                       >
-                        <RefreshCw className={`h-3 w-3 ${isSyncingOne ? "animate-spin" : ""}`} />
-                        Sync
+                        {isSyncingOne ? (
+                          <RefreshCw className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <Send className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                        )}
+                        Tes Kirim PWS
                       </Button>
                       <Button
                         type="button"

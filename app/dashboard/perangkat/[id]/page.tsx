@@ -34,7 +34,10 @@ import {
   Navigation,
   RefreshCw,
   Clock,
+  ExternalLink,
 } from "lucide-react";
+import { fetchPublicPwsLinks } from "@/lib/pws-sync/clientAdapter";
+import type { PwsPublicStationLink } from "@/lib/pws-sync/clientTypes";
 
 interface DeviceDetail extends Device {
   status: "online" | "offline";
@@ -248,6 +251,7 @@ export default function DeviceDetailPage() {
   const id = params.id as string;
 
   const [device, setDevice] = useState<DeviceDetail | null>(null);
+  const [wuLink, setWuLink] = useState<PwsPublicStationLink | null>(null);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -344,6 +348,16 @@ export default function DeviceDetailPage() {
     idleTimeoutMs: 30 * 60 * 1000,
     onPoll: fetchTelemetryOnly,
   });
+
+  useEffect(() => {
+    if (!id) return;
+    fetchPublicPwsLinks()
+      .then((links) => {
+        const match = links.find((l) => l.deviceId === id && l.provider === "wunderground") ?? null;
+        setWuLink(match);
+      })
+      .catch(() => setWuLink(null));
+  }, [id]);
 
   const handleManualRefresh = async () => {
     setIsRefreshing(true);
@@ -492,6 +506,17 @@ export default function DeviceDetailPage() {
               <Clock className="h-3 w-3 opacity-75" />
               {formatLastUpdate(device.lastUpdate)}
             </span>
+            {wuLink && (
+              <a
+                href={wuLink.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded border border-indigo-400/40 bg-indigo-500/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-100 hover:bg-indigo-500/30 transition-colors"
+              >
+                WU: {wuLink.stationId}
+                <ExternalLink className="h-2.5 w-2.5" />
+              </a>
+            )}
           </div>
         }
         actions={

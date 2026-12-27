@@ -27,6 +27,7 @@ async function handleCron(request: Request) {
         syncedCount: summary.syncedCount,
         skippedCount: summary.skippedCount,
         failedCount: summary.failedCount,
+        summary: summary.byProvider,
         results: summary.results,
       },
       { status: 200 }

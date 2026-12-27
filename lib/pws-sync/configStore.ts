@@ -1,9 +1,16 @@
 import { FieldPath, FieldValue } from "firebase-admin/firestore";
+import { isReanalysisNode } from "@/lib/nodeRole";
 import {
+  buildWindyStationUrl,
+  buildWundergroundDashboardUrl,
   sanitizeExcludedParams,
+  sanitizePwsBias,
   sanitizeZeroFallbackParams,
+  toPwsStatusCode,
+  type PwsBiasConfig,
   type PwsDeviceConfigClient,
   type PwsProvider,
+  type PwsPublicStationLink,
   type PwsShareOption,
   type PwsSyncStatus,
   type PwsUpsertDevicePayload,
@@ -37,6 +44,8 @@ export interface StoredPwsStationRecord {
   operatorLogo?: string | null;
   excludedParams?: string[];
   zeroFallbackParams?: string[];
+  applyBias?: boolean;
+  bias?: PwsBiasConfig | null;
   windyIsOnline?: boolean | null;
   windyLastObsTime?: string | null;
   createdAt?: string | null;
@@ -185,6 +194,8 @@ function normalizeStoredRecord(
     zeroFallbackParams: sanitizeZeroFallbackParams(
       r.zeroFallbackParams ?? r.zero_fallback_params
     ),
+    applyBias: Boolean(r.applyBias),
+    bias: sanitizePwsBias(r.bias),
     windyIsOnline: typeof r.windyIsOnline === "boolean" ? r.windyIsOnline : null,
     windyLastObsTime:
       typeof r.windyLastObsTime === "string" ? r.windyLastObsTime : null,
@@ -371,12 +382,21 @@ export function toClientDeviceConfigs(
         operatorLogo: s.operatorLogo ?? null,
         excludedParams: s.excludedParams ?? [],
         zeroFallbackParams: s.zeroFallbackParams ?? [],
+        applyBias: Boolean(s.applyBias),
+        bias: s.bias ?? null,
         windyIsOnline: s.windyIsOnline ?? null,
         windyLastObsTime: s.windyLastObsTime ?? null,
         lastSyncStatus: st?.status ?? "never",
+        lastStatus: toPwsStatusCode(st?.status ?? "never"),
         lastSyncAt: st?.lastRunAt ?? null,
+        lastPushAt: st?.lastRunAt ?? null,
         lastDataTimestamp,
+        lastPushedTimestamp:
+          st?.lastSyncedTs != null && Number.isFinite(st.lastSyncedTs)
+            ? Math.floor(st.lastSyncedTs / 1000)
+            : null,
         lastSyncMessage: st?.message ?? null,
+        lastError: st?.status === "failed" ? st.message ?? null : null,
         updatedAt: s.updatedAt,
       };
     })
@@ -403,6 +423,41 @@ export async function listConfigsWithStatus(
 }
 
 export const listClientConfigs = listConfigsWithStatus;
+
+/**
+ * Mengembalikan tautan stasiun PWS publik non-rahasia (hanya deviceId, provider, stationId, label, url).
+ * TIDAK PERNAH menyertakan passwordEnc, stationKey, atau bias internal.
+ */
+export async function listPublicPwsLinks(): Promise<PwsPublicStationLink[]> {
+  const stations = await readAllProviderStations();
+  const links: PwsPublicStationLink[] = [];
+
+  for (const s of stations) {
+    if (!s.enabled) continue;
+    const deviceId = s.deviceId.trim();
+    const stationId = s.stationId.trim();
+    if (!deviceId || !stationId) continue;
+    if (isReanalysisNode({ id: deviceId })) continue;
+    if (s.provider === "windy" && s.shareOption === "private") continue;
+
+    links.push({
+      deviceId,
+      provider: s.provider,
+      stationId,
+      label: s.label,
+      url:
+        s.provider === "wunderground"
+          ? buildWundergroundDashboardUrl(stationId)
+          : buildWindyStationUrl(stationId),
+    });
+  }
+
+  return links.sort((a, b) => {
+    const cmp = a.deviceId.localeCompare(b.deviceId, undefined, { numeric: true });
+    if (cmp !== 0) return cmp;
+    return a.provider.localeCompare(b.provider);
+  });
+}
 
 function findMatchedStationKey(
   map: Record<string, StoredPwsStationRecord>,
@@ -474,6 +529,12 @@ export async function upsertStationConfig(
   const validatedZeroFallbackParams =
     payload.zeroFallbackParams !== undefined
       ? sanitizeZeroFallbackParams(payload.zeroFallbackParams)
+      : undefined;
+  const validatedBias =
+    payload.bias !== undefined
+      ? payload.bias === null
+        ? null
+        : sanitizePwsBias(payload.bias)
       : undefined;
 
   const db = getAdminFirestore();
@@ -573,6 +634,12 @@ export async function upsertStationConfig(
         validatedZeroFallbackParams !== undefined
           ? validatedZeroFallbackParams
           : existing?.zeroFallbackParams ?? [],
+      applyBias:
+        payload.applyBias !== undefined
+          ? Boolean(payload.applyBias)
+          : existing?.applyBias ?? false,
+      bias:
+        validatedBias !== undefined ? validatedBias : existing?.bias ?? null,
       windyIsOnline: existing?.windyIsOnline ?? null,
       windyLastObsTime: existing?.windyLastObsTime ?? null,
       createdAt: existing?.createdAt || nowIso,

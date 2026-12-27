@@ -231,7 +231,7 @@ export function WindyVariableInspectorDialog({
     ).length ?? 0;
   const zeroFallbackCount =
     preview?.variables?.filter((v) => v.status === "zero_fallback").length ?? 0;
-  const totalVars = preview?.variables?.length ?? (config?.provider === "wunderground" ? 15 : 14);
+  const totalVars = preview?.variables?.length ?? (config?.provider === "wunderground" ? 16 : 14);
 
   return (
     <Dialog open={Boolean(config)} onOpenChange={onOpenChange}>
@@ -301,7 +301,7 @@ export function WindyVariableInspectorDialog({
               {preview?.guards && (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {renderGuardBadge(
-                    "Stale Guard (>15m)",
+                    `Stale Guard (>${preview.guards.stale.maxAgeMinutes}m)`,
                     preview.guards.stale.triggered,
                     preview.guards.stale.detail
                   )}
@@ -315,6 +315,15 @@ export function WindyVariableInspectorDialog({
                     preview.guards.rateLimit.triggered,
                     preview.guards.rateLimit.detail
                   )}
+                </div>
+              )}
+
+              {config?.provider === "wunderground" && config.applyBias && config.bias && (
+                <div className="flex flex-wrap items-center gap-2 rounded-md border border-indigo-200/80 bg-indigo-50/70 px-2.5 py-1.5 text-[11px] text-indigo-800 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-indigo-200">
+                  <span className="font-semibold">Koreksi Bias WU Aktif:</span>
+                  <span className="font-mono">
+                    T {config.bias.temp >= 0 ? "+" : ""}{config.bias.temp}°C · RH {config.bias.humi >= 0 ? "+" : ""}{config.bias.humi}% · P {config.bias.pres >= 0 ? "+" : ""}{config.bias.pres} hPa · Td {config.bias.dew >= 0 ? "+" : ""}{config.bias.dew}°C
+                  </span>
                 </div>
               )}
 

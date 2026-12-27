@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requirePwsAdmin } from "@/lib/pws-sync/adminAuth";
 import {
+  sanitizePwsBias,
   sanitizeZeroFallbackParams,
   type PwsProvider,
   type PwsShareOption,
@@ -61,6 +62,15 @@ function parseUpsertBody(body: Record<string, unknown>, provider: PwsProvider): 
     ? sanitizeZeroFallbackParams(rawZeroFallback)
     : undefined;
 
+  const applyBias =
+    body.applyBias !== undefined ? Boolean(body.applyBias) : undefined;
+  const bias =
+    body.bias === null
+      ? null
+      : body.bias !== undefined
+      ? sanitizePwsBias(body.bias)
+      : undefined;
+
   return {
     id: typeof body.id === "string" ? body.id : undefined,
     stationKey: typeof body.stationKey === "string" ? body.stationKey : undefined,
@@ -93,6 +103,8 @@ function parseUpsertBody(body: Record<string, unknown>, provider: PwsProvider): 
     operatorLogo,
     excludedParams,
     zeroFallbackParams,
+    applyBias,
+    bias,
   };
 }
 

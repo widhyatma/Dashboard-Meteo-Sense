@@ -14,6 +14,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ToastProvider, ToastViewport } from "@/components/ui/toast"
 import {
   Dialog,
   DialogContent,
@@ -36,19 +38,26 @@ import {
   ShieldCheck,
   LocateFixed,
   Loader2,
+  UploadCloud,
+  ExternalLink,
 } from "lucide-react"
 import { auth } from "@/lib/ConfigFirebase"
 import { PageHeaderBanner } from "@/components/ui/PageHeaderBanner"
 import { DeviceIngestKeyDialog } from "@/components/perangkat/DeviceIngestKeyDialog"
+import { PwsSyncWorkspace } from "@/components/pws/PwsSyncWorkspace"
+import { fetchPublicPwsLinks } from "@/lib/pws-sync/clientAdapter"
+import type { PwsPublicStationLink } from "@/lib/pws-sync/clientTypes"
 
 // DeviceCard Component (Matte Operational Card)
-function DeviceCard({ device, onEdit, onDelete, onManageKey }: {
+function DeviceCard({ device, pwsLinks, onEdit, onDelete, onManageKey }: {
   device: Device & { TelemetryStatus?: "online" | "offline" },
+  pwsLinks: PwsPublicStationLink[],
   onEdit: (device: Device) => void,
   onDelete: (device: { id: string; name: string }) => void,
   onManageKey: (device: Device) => void
 }) {
   const isOnline = device.TelemetryStatus === "online"
+  const wuLink = pwsLinks.find((l) => l.provider === "wunderground")
 
   return (
     <Card className={`flex flex-col justify-between rounded-xl border border-slate-200 border-t-2 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors overflow-hidden ${isOnline
@@ -131,6 +140,23 @@ function DeviceCard({ device, onEdit, onDelete, onManageKey }: {
               {device.authToken ? "Token Terpasang" : "Belum Diterbitkan"}
             </span>
           </div>
+
+          {wuLink && (
+            <div className="col-span-2 flex items-center justify-between px-2.5 py-1.5 rounded-lg border border-indigo-200/70 bg-indigo-50/40 dark:border-indigo-900/50 dark:bg-indigo-950/20">
+              <span className="text-[11px] text-indigo-700 dark:text-indigo-300 font-medium">
+                Weather Underground
+              </span>
+              <a
+                href={wuLink.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 hover:underline"
+              >
+                {wuLink.stationId}
+                <ExternalLink className="h-3 w-3 shrink-0" />
+              </a>
+            </div>
+          )}
         </dl>
 
         <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
@@ -694,6 +720,8 @@ function DeleteConfirmationDialog({ open, onOpenChange, onConfirm, deviceName }:
 // Main Page Component
 export default function PerangkatPage() {
   const [devices, setDevices] = useState<(Device & { TelemetryStatus?: "online" | "offline" })[]>([])
+  const [pwsLinks, setPwsLinks] = useState<PwsPublicStationLink[]>([])
+  const [activeTab, setActiveTab] = useState<"perangkat" | "pws">("perangkat")
   const [loading, setLoading] = useState(true)
   const [showAddDialog, setShowAddDialog] = useState(false)
   const [showEditDialog, setShowEditDialog] = useState(false)
@@ -709,6 +737,10 @@ export default function PerangkatPage() {
       setUid(user ? user.uid : null)
     })
     return () => unsubscribe()
+  }, [])
+
+  useEffect(() => {
+    fetchPublicPwsLinks().then(setPwsLinks).catch(() => setPwsLinks([]))
   }, [])
 
   useEffect(() => {
@@ -773,105 +805,134 @@ export default function PerangkatPage() {
   }
 
   return (
-    <div className="space-y-6">
-      {/* Unified Single Header Banner */}
-      <PageHeaderBanner
-        gradient="blue"
-        icon={HardDrive}
-        title="Pengelolaan Perangkat"
-        subtitle="Konfigurasi stasiun sensor cuaca, token autentikasi API, dan pemantauan status konektivitas perangkat"
-        actions={
-          <AddDeviceDialog
-            open={showAddDialog}
-            onOpenChange={setShowAddDialog}
-            onAddDevice={handleAddDevice}
-            onDeviceAdded={(added) => { setKeyDialogDevice(added); setShowTokenDialog(true) }}
-            trigger={
-              <Button
-                className="gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs h-8 font-semibold shadow-sm"
-                onClick={() => setShowAddDialog(true)}
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Tambah Perangkat</span>
-              </Button>
-            }
-          />
-        }
-      />
+    <ToastProvider>
+      <div className="space-y-6">
+        {/* Unified Single Header Banner */}
+        <PageHeaderBanner
+          gradient="blue"
+          icon={HardDrive}
+          title="Pengelolaan Perangkat"
+          subtitle="Konfigurasi stasiun sensor cuaca, token autentikasi API, dan integrasi PWS"
+          actions={
+            activeTab === "perangkat" ? (
+              <AddDeviceDialog
+                open={showAddDialog}
+                onOpenChange={setShowAddDialog}
+                onAddDevice={handleAddDevice}
+                onDeviceAdded={(added) => { setKeyDialogDevice(added); setShowTokenDialog(true) }}
+                trigger={
+                  <Button
+                    className="gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs h-8 font-semibold shadow-sm"
+                    onClick={() => setShowAddDialog(true)}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Tambah Perangkat</span>
+                  </Button>
+                }
+              />
+            ) : undefined
+          }
+        />
 
-      {loading ? (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {[1, 2, 3].map((i) => (
-            <Card key={i} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
-              <div className="flex items-start justify-between">
-                <div className="space-y-1.5">
-                  <Skeleton className="h-5 w-40" />
-                  <Skeleton className="h-3 w-20" />
-                </div>
-                <Skeleton className="h-6 w-16 rounded-full" />
+        <Tabs
+          value={activeTab}
+          onValueChange={(v) => setActiveTab(v as "perangkat" | "pws")}
+          className="w-full"
+        >
+          <TabsList className="grid w-full max-w-md grid-cols-2 h-10 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+            <TabsTrigger value="perangkat" className="text-xs font-medium gap-1.5 rounded-lg">
+              <HardDrive className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+              Daftar Perangkat
+            </TabsTrigger>
+            <TabsTrigger value="pws" className="text-xs font-medium gap-1.5 rounded-lg">
+              <UploadCloud className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+              Integrasi PWS
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="perangkat" className="mt-5">
+            {loading ? (
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                {[1, 2, 3].map((i) => (
+                  <Card key={i} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+                    <div className="flex items-start justify-between">
+                      <div className="space-y-1.5">
+                        <Skeleton className="h-5 w-40" />
+                        <Skeleton className="h-3 w-20" />
+                      </div>
+                      <Skeleton className="h-6 w-16 rounded-full" />
+                    </div>
+                    <div className="grid grid-cols-2 gap-3 pt-2">
+                      <Skeleton className="h-8 w-full col-span-2" />
+                      <Skeleton className="h-8 w-full" />
+                      <Skeleton className="h-8 w-full" />
+                    </div>
+                    <div className="flex justify-between pt-2">
+                      <Skeleton className="h-8 w-16" />
+                      <Skeleton className="h-8 w-36" />
+                    </div>
+                  </Card>
+                ))}
               </div>
-              <div className="grid grid-cols-2 gap-3 pt-2">
-                <Skeleton className="h-8 w-full col-span-2" />
-                <Skeleton className="h-8 w-full" />
-                <Skeleton className="h-8 w-full" />
+            ) : devices.length > 0 ? (
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                {devices.map((device) => (
+                  <DeviceCard
+                    key={device.id}
+                    device={device}
+                    pwsLinks={pwsLinks.filter((l) => l.deviceId === device.id)}
+                    onEdit={(d) => { setEditingDevice(d); setShowEditDialog(true) }}
+                    onDelete={(d) => { setDeletingDevice(d); setShowDeleteDialog(true) }}
+                    onManageKey={handleManageKey}
+                  />
+                ))}
               </div>
-              <div className="flex justify-between pt-2">
-                <Skeleton className="h-8 w-16" />
-                <Skeleton className="h-8 w-36" />
+            ) : (
+              <div className="flex flex-col items-center justify-center text-center p-16 mt-10 border-2 border-dashed rounded-lg bg-slate-50 dark:bg-slate-900/50 dark:border-slate-800 max-w-2xl mx-auto">
+                <HardDrive className="h-14 w-14 text-slate-400 dark:text-slate-500 mb-4" />
+                <h2 className="text-xl font-semibold text-slate-800 dark:text-slate-200">Belum Ada Perangkat</h2>
+                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1.5 mb-5 max-w-sm">
+                  Tambahkan stasiun pertama untuk mulai memantau telemetri.
+                </p>
+                <Button
+                  size="sm"
+                  className="gap-1.5 bg-blue-600 hover:bg-blue-700 text-white"
+                  onClick={() => setShowAddDialog(true)}
+                >
+                  <Plus className="h-4 w-4" />
+                  Tambah Perangkat
+                </Button>
               </div>
-            </Card>
-          ))}
-        </div>
-      ) : devices.length > 0 ? (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {devices.map((device) => (
-            <DeviceCard
-              key={device.id}
-              device={device}
-              onEdit={(d) => { setEditingDevice(d); setShowEditDialog(true) }}
-              onDelete={(d) => { setDeletingDevice(d); setShowDeleteDialog(true) }}
-              onManageKey={handleManageKey}
-            />
-          ))}
-        </div>
-      ) : (
-        <div className="flex flex-col items-center justify-center text-center p-16 mt-10 border-2 border-dashed rounded-lg bg-slate-50 dark:bg-slate-900/50 dark:border-slate-800 max-w-2xl mx-auto">
-          <HardDrive className="h-14 w-14 text-slate-400 dark:text-slate-500 mb-4" />
-          <h2 className="text-xl font-semibold text-slate-800 dark:text-slate-200">Belum Ada Perangkat</h2>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1.5 mb-5 max-w-sm">
-            Tambahkan stasiun pertama untuk mulai memantau telemetri.
-          </p>
-          <Button
-            size="sm"
-            className="gap-1.5 bg-blue-600 hover:bg-blue-700 text-white"
-            onClick={() => setShowAddDialog(true)}
-          >
-            <Plus className="h-4 w-4" />
-            Tambah Perangkat
-          </Button>
-        </div>
-      )}
+            )}
+          </TabsContent>
 
-      <EditDeviceDialog
-        open={showEditDialog}
-        onOpenChange={setShowEditDialog}
-        device={editingDevice}
-        onEditDevice={handleEditDevice}
-        setEditingDevice={setEditingDevice}
-      />
+          <TabsContent value="pws" className="mt-5">
+            <PwsSyncWorkspace />
+          </TabsContent>
+        </Tabs>
 
-      <DeleteConfirmationDialog
-        open={showDeleteDialog}
-        onOpenChange={setShowDeleteDialog}
-        onConfirm={handleDeleteDevice}
-        deviceName={deletingDevice?.name}
-      />
+        <EditDeviceDialog
+          open={showEditDialog}
+          onOpenChange={setShowEditDialog}
+          device={editingDevice}
+          onEditDevice={handleEditDevice}
+          setEditingDevice={setEditingDevice}
+        />
 
-      <DeviceIngestKeyDialog
-        open={showTokenDialog}
-        onOpenChange={setShowTokenDialog}
-        device={keyDialogDevice}
-      />
-    </div>
+        <DeleteConfirmationDialog
+          open={showDeleteDialog}
+          onOpenChange={setShowDeleteDialog}
+          onConfirm={handleDeleteDevice}
+          deviceName={deletingDevice?.name}
+        />
+
+        <DeviceIngestKeyDialog
+          open={showTokenDialog}
+          onOpenChange={setShowTokenDialog}
+          device={keyDialogDevice}
+        />
+      </div>
+      <ToastViewport />
+    </ToastProvider>
   )
 }
