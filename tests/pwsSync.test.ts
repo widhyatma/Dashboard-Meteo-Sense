@@ -835,6 +835,7 @@ describe("Windy Open-Meteo Gap-Fill Enrichment", () => {
     assert.equal(currentParam.includes("wind_speed_10m"), true);
     assert.equal(currentParam.includes("surface_pressure"), true);
     assert.equal(currentParam.includes("pressure_msl"), true);
+    assert.equal(currentParam.includes("shortwave_radiation"), true);
   });
 
   it("memilih hourly.uv_index sesuai jam UTC berjalan dan melakukan deduplikasi cache per koordinat", async () => {
@@ -853,6 +854,7 @@ describe("Windy Open-Meteo Gap-Fill Enrichment", () => {
         wind_speed_10m: 3.6,
         wind_direction_10m: 245,
         wind_gusts_10m: 6.1,
+        shortwave_radiation: 512.5,
       },
       hourly: {
         time: ["2026-12-27T05:00", "2026-12-27T06:00", "2026-12-27T07:00"],
@@ -867,6 +869,7 @@ describe("Windy Open-Meteo Gap-Fill Enrichment", () => {
     assert.equal(parsed.windSpeedMs, 3.6);
     assert.equal(parsed.windGustMs, 6.1);
     assert.equal(parsed.windDirDeg, 245);
+    assert.equal(parsed.solarRadiationWm2, 512.5);
     assert.equal(parsed.uvIndex, 8.9);
 
     let fetchCount = 0;
@@ -919,6 +922,7 @@ describe("Windy Open-Meteo Gap-Fill Enrichment", () => {
       windSpeedMs: 3.45, // m/s
       windDirDeg: 215,
       windGustMs: 5.8, // m/s
+      solarRadiationWm2: 485.3, // W/m²
       uvIndex: 7.5,
     };
 
@@ -927,7 +931,13 @@ describe("Windy Open-Meteo Gap-Fill Enrichment", () => {
     });
 
     assert.deepEqual(merged.fromSensor, ["temp", "humidity", "dewpoint", "mbar"]);
-    assert.deepEqual(merged.filledFromOpenMeteo, ["wind", "winddir", "gust", "uv"]);
+    assert.deepEqual(merged.filledFromOpenMeteo, [
+      "wind",
+      "winddir",
+      "gust",
+      "uv",
+      "solarradiation",
+    ]);
 
     const req = buildWindyUpdateRequest("windy04", merged.observation, {
       stationType: "Meteo Sense LoRa",
@@ -943,6 +953,7 @@ describe("Windy Open-Meteo Gap-Fill Enrichment", () => {
     assert.equal(req.queryParams.winddir, "215");
     assert.equal(req.queryParams.gust, "5.8"); // m/s
     assert.equal(req.queryParams.uv, "7.5");
+    assert.equal(req.queryParams.solarradiation, "485.3"); // W/m² dari Open-Meteo
     assert.equal("precip" in req.queryParams, false); // excludedParams dihormati
 
     // Fallback mbar hanya memakai surface_pressure, tidak pernah pressure_msl
@@ -981,6 +992,8 @@ describe("Windy Open-Meteo Gap-Fill Enrichment", () => {
     assert.equal(byParam.get("wind")?.sourceField, "Open-Meteo (model)");
     assert.equal(byParam.get("wind")?.convertedValue, 3.45);
     assert.equal(byParam.get("uv")?.status, "open_meteo");
+    assert.equal(byParam.get("solarradiation")?.status, "open_meteo");
+    assert.equal(byParam.get("solarradiation")?.convertedValue, 485.3);
     assert.equal(byParam.get("precip")?.status, "excluded");
   });
 });

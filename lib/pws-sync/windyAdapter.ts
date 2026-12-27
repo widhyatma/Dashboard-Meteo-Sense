@@ -417,10 +417,19 @@ export function mergeWindyObservationWithOpenMeteo(
     }
   }
 
-  // 10. solarradiation (W/m²) — hanya dari sensor fisik
+  // 10. solarradiation (W/m²) — sensor fisik prioritas, fallback Open-Meteo shortwave_radiation
   const sensorSolar = validRange(obs.solarRadiationWm2, 0, 2000);
-  if (!excluded.has("solarradiation") && sensorSolar !== undefined) {
-    fromSensor.push("solarradiation");
+  if (!excluded.has("solarradiation")) {
+    if (sensorSolar !== undefined) {
+      fromSensor.push("solarradiation");
+    } else {
+      const omSolar = validRange(openMeteo?.solarRadiationWm2, 0, 2000);
+      if (omSolar !== undefined) {
+        merged.solarRadiationWm2 = omSolar;
+        filledFromOpenMeteo.push("solarradiation");
+        openMeteoParams.add("solarradiation");
+      }
+    }
   }
 
   return {

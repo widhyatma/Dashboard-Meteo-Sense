@@ -24,6 +24,7 @@ const CURRENT_VARIABLES = [
   "wind_speed_10m",
   "wind_direction_10m",
   "wind_gusts_10m",
+  "shortwave_radiation",
 ].join(",");
 
 export interface OpenMeteoCurrentSnapshot {
@@ -40,6 +41,7 @@ export interface OpenMeteoCurrentSnapshot {
   windSpeedMs?: number;
   windDirDeg?: number;
   windGustMs?: number;
+  solarRadiationWm2?: number;
   uvIndex?: number;
 }
 
@@ -206,6 +208,7 @@ export function parseOpenMeteoResponse(
     windSpeedMs: finiteNumberOrUndefined(current.wind_speed_10m),
     windDirDeg: finiteNumberOrUndefined(current.wind_direction_10m),
     windGustMs: finiteNumberOrUndefined(current.wind_gusts_10m),
+    solarRadiationWm2: finiteNumberOrUndefined(current.shortwave_radiation),
     uvIndex,
   };
 }
