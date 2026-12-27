@@ -55,6 +55,16 @@ function renderVarStatusBadge(status: PwsVariableStatus) {
       </Badge>
     );
   }
+  if (status === "open_meteo") {
+    return (
+      <Badge
+        variant="outline"
+        className="gap-1 text-[10px] font-medium border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-800/70 dark:bg-violet-950/50 dark:text-violet-300"
+      >
+        <CircleDot className="h-3 w-3" /> Open-Meteo
+      </Badge>
+    );
+  }
   if (status === "zero_fallback") {
     return (
       <Badge
@@ -227,8 +237,10 @@ export function WindyVariableInspectorDialog({
 
   const readyCount =
     preview?.variables?.filter(
-      (v) => v.status === "ready" || v.status === "zero_fallback"
+      (v) => v.status === "ready" || v.status === "open_meteo" || v.status === "zero_fallback"
     ).length ?? 0;
+  const openMeteoCount =
+    preview?.variables?.filter((v) => v.status === "open_meteo").length ?? 0;
   const zeroFallbackCount =
     preview?.variables?.filter((v) => v.status === "zero_fallback").length ?? 0;
   const totalVars = preview?.variables?.length ?? (config?.provider === "wunderground" ? 16 : 14);
@@ -293,6 +305,7 @@ export function WindyVariableInspectorDialog({
                   )}
                   <Badge variant="outline" className="text-[11px] tabular-nums">
                     {readyCount} / {totalVars} parameter siap kirim
+                    {openMeteoCount > 0 ? ` (${openMeteoCount} Open-Meteo)` : ""}
                     {zeroFallbackCount > 0 ? ` (${zeroFallbackCount} default 0)` : ""}
                   </Badge>
                 </div>
@@ -324,6 +337,13 @@ export function WindyVariableInspectorDialog({
                   <span className="font-mono">
                     T {config.bias.temp >= 0 ? "+" : ""}{config.bias.temp}°C · RH {config.bias.humi >= 0 ? "+" : ""}{config.bias.humi}% · P {config.bias.pres >= 0 ? "+" : ""}{config.bias.pres} hPa · Td {config.bias.dew >= 0 ? "+" : ""}{config.bias.dew}°C
                   </span>
+                </div>
+              )}
+
+              {preview?.openMeteoWarning && (
+                <div className="flex items-center gap-2 rounded-md border border-amber-200/80 bg-amber-50/70 px-2.5 py-1.5 text-[11px] text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+                  <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                  <span>Peringatan Open-Meteo: {preview.openMeteoWarning}</span>
                 </div>
               )}
 

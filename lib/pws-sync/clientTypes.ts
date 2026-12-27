@@ -190,7 +190,12 @@ export function sanitizeZeroFallbackParams(raw: unknown): string[] {
  * Never holds or exposes plaintext station passwords / API keys.
  * `deviceId` may be "" when imported from Windy and not yet mapped to a local node.
  */
-export type PwsVariableStatus = "ready" | "zero_fallback" | "missing" | "excluded";
+export type PwsVariableStatus =
+  | "ready"
+  | "open_meteo"
+  | "zero_fallback"
+  | "missing"
+  | "excluded";
 
 export interface PwsVariableInspectionItem {
   param: string;
@@ -239,6 +244,9 @@ export interface PwsStationSyncResultItem {
   variables?: PwsVariableInspectionItem[];
   excludedParams?: string[];
   zeroFallbackParams?: string[];
+  fromSensor?: string[];
+  filledFromOpenMeteo?: string[];
+  openMeteoWarning?: string | null;
 }
 
 export interface PwsDeviceConfigClient {
@@ -262,6 +270,7 @@ export interface PwsDeviceConfigClient {
   operatorLogo?: string | null;
   excludedParams?: string[];
   zeroFallbackParams?: string[];
+  enrichWithOpenMeteo?: boolean;
   applyBias?: boolean;
   bias?: PwsBiasConfig | null;
   windyIsOnline?: boolean | null;
@@ -304,6 +313,7 @@ export interface PwsUpsertDevicePayload {
   operatorLogo?: string | null;
   excludedParams?: string[];
   zeroFallbackParams?: string[];
+  enrichWithOpenMeteo?: boolean;
   applyBias?: boolean;
   bias?: PwsBiasConfig | null;
 }

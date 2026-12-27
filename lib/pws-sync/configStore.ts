@@ -44,6 +44,7 @@ export interface StoredPwsStationRecord {
   operatorLogo?: string | null;
   excludedParams?: string[];
   zeroFallbackParams?: string[];
+  enrichWithOpenMeteo?: boolean;
   applyBias?: boolean;
   bias?: PwsBiasConfig | null;
   windyIsOnline?: boolean | null;
@@ -194,6 +195,14 @@ function normalizeStoredRecord(
     zeroFallbackParams: sanitizeZeroFallbackParams(
       r.zeroFallbackParams ?? r.zero_fallback_params
     ),
+    enrichWithOpenMeteo:
+      provider === "windy"
+        ? r.enrichWithOpenMeteo !== undefined
+          ? Boolean(r.enrichWithOpenMeteo)
+          : r.enrich_with_open_meteo !== undefined
+          ? Boolean(r.enrich_with_open_meteo)
+          : true
+        : false,
     applyBias: Boolean(r.applyBias),
     bias: sanitizePwsBias(r.bias),
     windyIsOnline: typeof r.windyIsOnline === "boolean" ? r.windyIsOnline : null,
@@ -382,6 +391,8 @@ export function toClientDeviceConfigs(
         operatorLogo: s.operatorLogo ?? null,
         excludedParams: s.excludedParams ?? [],
         zeroFallbackParams: s.zeroFallbackParams ?? [],
+        enrichWithOpenMeteo:
+          s.provider === "windy" ? s.enrichWithOpenMeteo !== false : false,
         applyBias: Boolean(s.applyBias),
         bias: s.bias ?? null,
         windyIsOnline: s.windyIsOnline ?? null,
@@ -634,6 +645,14 @@ export async function upsertStationConfig(
         validatedZeroFallbackParams !== undefined
           ? validatedZeroFallbackParams
           : existing?.zeroFallbackParams ?? [],
+      enrichWithOpenMeteo:
+        provider === "windy"
+          ? payload.enrichWithOpenMeteo !== undefined
+            ? Boolean(payload.enrichWithOpenMeteo)
+            : existing?.enrichWithOpenMeteo !== undefined
+            ? Boolean(existing.enrichWithOpenMeteo)
+            : true
+          : false,
       applyBias:
         payload.applyBias !== undefined
           ? Boolean(payload.applyBias)

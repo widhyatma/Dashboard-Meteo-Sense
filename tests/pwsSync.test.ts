@@ -29,10 +29,17 @@ import {
   redactPwsSecrets,
 } from "../lib/pws-sync/unitConverters";
 import {
+  buildOpenMeteoForecastUrl,
+  createOpenMeteoRunCache,
+  parseOpenMeteoResponse,
+  selectCurrentUtcHourlyUv,
+} from "../lib/pws-sync/openMeteo";
+import {
   buildWindyUpdateRequest,
   fetchWindyApiJson,
   fetchWindyStationsWithDetails,
   inspectWindyObservationVariables,
+  mergeWindyObservationWithOpenMeteo,
   normalizeWindyObservationSeries,
   parseRetryAfterIso,
   sendObservationToWindy,
@@ -811,5 +818,169 @@ describe("PWS Selective Zero-Fallback (zeroFallbackParams & Prioritas excludedPa
     assert.equal(byParam.get("dailyrainin")?.convertedValue, 0.2);
     assert.equal(byParam.get("UV")?.status, "excluded");
     assert.equal(byParam.get("baromin")?.zeroFallbackAllowed, false);
+  });
+});
+
+describe("Windy Open-Meteo Gap-Fill Enrichment", () => {
+  it("membangun URL Open-Meteo dengan wind_speed_unit=ms dan uv_index di hourly (bukan current)", () => {
+    const urlStr = buildOpenMeteoForecastUrl(-7.7365, 109.6459);
+    const parsed = new URL(urlStr);
+    assert.equal(parsed.origin + parsed.pathname, "https://api.open-meteo.com/v1/forecast");
+    assert.equal(parsed.searchParams.get("wind_speed_unit"), "ms");
+    assert.equal(parsed.searchParams.get("timezone"), "UTC");
+    assert.equal(parsed.searchParams.get("forecast_days"), "1");
+    assert.equal(parsed.searchParams.get("hourly"), "uv_index");
+    const currentParam = parsed.searchParams.get("current") || "";
+    assert.equal(currentParam.includes("uv_index"), false);
+    assert.equal(currentParam.includes("wind_speed_10m"), true);
+    assert.equal(currentParam.includes("surface_pressure"), true);
+    assert.equal(currentParam.includes("pressure_msl"), true);
+  });
+
+  it("memilih hourly.uv_index sesuai jam UTC berjalan dan melakukan deduplikasi cache per koordinat", async () => {
+    const nowMs = Date.UTC(2026, 11, 27, 6, 35, 0); // 2026-12-27 06:35 UTC
+    const mockBody = {
+      latitude: -7.75,
+      longitude: 109.625,
+      current: {
+        time: "2026-12-27T06:30",
+        temperature_2m: 31.4,
+        relative_humidity_2m: 72,
+        dew_point_2m: 25.8,
+        surface_pressure: 1007.2,
+        pressure_msl: 1009.4,
+        precipitation: 0.4,
+        wind_speed_10m: 3.6,
+        wind_direction_10m: 245,
+        wind_gusts_10m: 6.1,
+      },
+      hourly: {
+        time: ["2026-12-27T05:00", "2026-12-27T06:00", "2026-12-27T07:00"],
+        uv_index: [7.2, 8.9, 6.4],
+      },
+    };
+
+    assert.equal(selectCurrentUtcHourlyUv(mockBody.hourly, nowMs), 8.9);
+
+    const parsed = parseOpenMeteoResponse(mockBody, { latitude: -7.7365, longitude: 109.6459 }, nowMs);
+    assert.ok(parsed);
+    assert.equal(parsed.windSpeedMs, 3.6);
+    assert.equal(parsed.windGustMs, 6.1);
+    assert.equal(parsed.windDirDeg, 245);
+    assert.equal(parsed.uvIndex, 8.9);
+
+    let fetchCount = 0;
+    const cache = createOpenMeteoRunCache({
+      fetchImpl: (async () => {
+        fetchCount++;
+        return new Response(JSON.stringify(mockBody), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }) as typeof fetch,
+    });
+
+    // Dua stasiun di koordinat sangat berdekatan (identik pada 3 desimal) -> cukup 1x fetch
+    const [r1, r2] = await Promise.all([
+      cache.getForCoordinates(-7.73651, 109.64592, nowMs),
+      cache.getForCoordinates(-7.73649, 109.64589, nowMs),
+    ]);
+    assert.equal(fetchCount, 1);
+    assert.equal(cache.size(), 1);
+    assert.equal(r1.ok, true);
+    assert.equal(r2.data?.uvIndex, 8.9);
+  });
+
+  it("memprioritaskan sensor fisik, melengkapi field kosong dari Open-Meteo, dan tetap graceful saat Open-Meteo gagal", () => {
+    const sensorObs = {
+      timestampMs: Date.UTC(2026, 11, 27, 6, 30, 0),
+      temperatureC: 32.15,
+      humidityPct: 76.4,
+      dewPointC: 27.42,
+      pressureHpa: 1008.75,
+      rain60mMm: undefined,
+      windSpeedMs: undefined,
+      windDirDeg: undefined,
+      windGustMs: undefined,
+      uvIndex: undefined,
+    };
+
+    const omSnapshot = {
+      latitude: -7.7365,
+      longitude: 109.6459,
+      fetchedAt: "2026-12-27T06:30:00.000Z",
+      observedTimeUtc: "2026-12-27T06:30",
+      temperatureC: 29.0, // harus KALAH dari sensor (32.15)
+      humidityPct: 60.0, // harus KALAH dari sensor (76.4)
+      dewPointC: 20.0, // harus KALAH dari sensor (27.42)
+      surfacePressureHpa: 1005.0, // harus KALAH dari sensor (1008.75)
+      pressureMslHpa: 1009.0,
+      precipitationMm: 0.2,
+      windSpeedMs: 3.45, // m/s
+      windDirDeg: 215,
+      windGustMs: 5.8, // m/s
+      uvIndex: 7.5,
+    };
+
+    const merged = mergeWindyObservationWithOpenMeteo(sensorObs, omSnapshot, {
+      excludedParams: ["precip"],
+    });
+
+    assert.deepEqual(merged.fromSensor, ["temp", "humidity", "dewpoint", "mbar"]);
+    assert.deepEqual(merged.filledFromOpenMeteo, ["wind", "winddir", "gust", "uv"]);
+
+    const req = buildWindyUpdateRequest("windy04", merged.observation, {
+      stationType: "Meteo Sense LoRa",
+      excludedParams: ["precip"],
+    });
+
+    assert.equal(req.queryParams.temp, "32.15");
+    assert.equal(req.queryParams.humidity, "76.4");
+    assert.equal(req.queryParams.dewpoint, "27.42");
+    assert.equal(req.queryParams.mbar, "1008.75");
+    assert.equal("pressure" in req.queryParams, false); // tetap memakai mbar (hPa)
+    assert.equal(req.queryParams.wind, "3.45"); // m/s
+    assert.equal(req.queryParams.winddir, "215");
+    assert.equal(req.queryParams.gust, "5.8"); // m/s
+    assert.equal(req.queryParams.uv, "7.5");
+    assert.equal("precip" in req.queryParams, false); // excludedParams dihormati
+
+    // Fallback mbar hanya memakai surface_pressure, tidak pernah pressure_msl
+    const noSurfacePress = mergeWindyObservationWithOpenMeteo(
+      { ...sensorObs, pressureHpa: undefined },
+      { ...omSnapshot, surfacePressureHpa: undefined, pressureMslHpa: 1011.2 }
+    );
+    assert.equal(noSurfacePress.observation.pressureHpa, undefined);
+    assert.equal(noSurfacePress.filledFromOpenMeteo.includes("mbar"), false);
+
+    // Graceful degradation saat Open-Meteo null/error -> sensor tetap terkirim
+    const degraded = mergeWindyObservationWithOpenMeteo(sensorObs, null);
+    assert.deepEqual(degraded.fromSensor, ["temp", "humidity", "dewpoint", "mbar"]);
+    assert.deepEqual(degraded.filledFromOpenMeteo, []);
+    const degradedReq = buildWindyUpdateRequest("windy04", degraded.observation);
+    assert.equal(degradedReq.queryParams.temp, "32.15");
+    assert.equal(degradedReq.queryParams.mbar, "1008.75");
+
+    // Dry-Run inspector menampilkan status "open_meteo"
+    const inspected = inspectWindyObservationVariables({
+      stationId: "windy04",
+      excludedParams: ["precip"],
+      openMeteo: omSnapshot,
+      enrichWithOpenMeteo: true,
+      rawValues: {
+        temperature: 32.15,
+        humidity: 76.4,
+        dew: 27.42,
+        pressure: 1008.75,
+      },
+      observation: sensorObs,
+    });
+    const byParam = new Map(inspected.map((i) => [i.param, i]));
+    assert.equal(byParam.get("temp")?.status, "ready");
+    assert.equal(byParam.get("wind")?.status, "open_meteo");
+    assert.equal(byParam.get("wind")?.sourceField, "Open-Meteo (model)");
+    assert.equal(byParam.get("wind")?.convertedValue, 3.45);
+    assert.equal(byParam.get("uv")?.status, "open_meteo");
+    assert.equal(byParam.get("precip")?.status, "excluded");
   });
 });

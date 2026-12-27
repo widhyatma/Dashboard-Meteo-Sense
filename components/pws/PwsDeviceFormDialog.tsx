@@ -98,6 +98,7 @@ export function PwsDeviceFormDialog({
   const [operatorLogo, setOperatorLogo] = useState<string>("");
   const [logoImgFailed, setLogoImgFailed] = useState<boolean>(false);
   const [syncToWindy, setSyncToWindy] = useState<boolean>(true);
+  const [enrichWithOpenMeteo, setEnrichWithOpenMeteo] = useState<boolean>(true);
 
   // Weather Underground bias correction fields
   const [applyBias, setApplyBias] = useState<boolean>(false);
@@ -155,6 +156,7 @@ export function PwsDeviceFormDialog({
       setOperatorUrl(editingConfig.operatorUrl || "");
       setOperatorLogo(editingConfig.operatorLogo || "");
       setSyncToWindy(Boolean(editingConfig.stationId.trim()));
+      setEnrichWithOpenMeteo(editingConfig.enrichWithOpenMeteo !== false);
       setApplyBias(Boolean(editingConfig.applyBias));
       const b = editingConfig.bias ?? DEFAULT_WUNDERGROUND_BIAS;
       setBiasTempStr(String(b.temp));
@@ -188,6 +190,7 @@ export function PwsDeviceFormDialog({
       setOperatorUrl("https://cuaca.jeris.web.id");
       setOperatorLogo("");
       setSyncToWindy(false);
+      setEnrichWithOpenMeteo(true);
       setApplyBias(false);
       setBiasTempStr(String(DEFAULT_WUNDERGROUND_BIAS.temp));
       setBiasHumiStr(String(DEFAULT_WUNDERGROUND_BIAS.humi));
@@ -329,6 +332,7 @@ export function PwsDeviceFormDialog({
         password: !isCreatingNewOnWindy && password.trim() ? password.trim() : undefined,
         createOnWindy: isCreatingNewOnWindy,
         syncToWindy: isWindy && isEditing && Boolean(stationId.trim()) ? syncToWindy : false,
+        ...(isWindy ? { enrichWithOpenMeteo } : {}),
         ...(wuBiasPayload ?? {}),
         ...(showWindySections
           ? {
@@ -532,6 +536,24 @@ export function PwsDeviceFormDialog({
                 onCheckedChange={setEnabled}
               />
             </div>
+
+            {isWindy && (
+              <div className="flex items-center justify-between rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2">
+                <div className="space-y-0.5 pr-3">
+                  <Label htmlFor="pws-openmeteo-switch" className="text-xs font-medium text-slate-800 dark:text-slate-200">
+                    Pelengkap Open-Meteo (Gap-Fill)
+                  </Label>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Lengkapi variabel kosong (angin, hembusan, hujan, UV) dari Open-Meteo. Sensor fisik tetap prioritas utama.
+                  </p>
+                </div>
+                <Switch
+                  id="pws-openmeteo-switch"
+                  checked={enrichWithOpenMeteo}
+                  onCheckedChange={setEnrichWithOpenMeteo}
+                />
+              </div>
+            )}
           </div>
 
           {/* Bagian 2: Koordinat & Tinggi Sensor */}

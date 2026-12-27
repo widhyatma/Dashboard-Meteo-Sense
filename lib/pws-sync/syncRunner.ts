@@ -16,6 +16,12 @@ import {
   type StoredPwsStationRecord,
 } from "./configStore";
 import { decryptSecret } from "./crypto";
+import {
+  createOpenMeteoRunCache,
+  isOpenMeteoEnrichmentGloballyEnabled,
+  type OpenMeteoFetchResult,
+  type OpenMeteoRunCache,
+} from "./openMeteo";
 import { fetchLatestNodeTelemetry, type LatestNodeTelemetryResult } from "./rtdbSensorReader";
 import {
   applyZeroFallbackToObservation,
@@ -26,6 +32,7 @@ import {
 export { applyZeroFallbackToObservation };
 import {
   inspectWindyObservationVariables,
+  mergeWindyObservationWithOpenMeteo,
   sendObservationToWindy,
 } from "./windyAdapter";
 import {
@@ -167,13 +174,27 @@ export function evaluateStationDryRun(params: {
   telemetry: LatestNodeTelemetryResult | undefined;
   prevStatus: PwsSyncStatusEntry | undefined;
   nowMs: number;
+  openMeteoResult?: OpenMeteoFetchResult | null;
 }): PwsStationSyncResultItem {
-  const { station, telemetry, prevStatus, nowMs } = params;
+  const { station, telemetry, prevStatus, nowMs, openMeteoResult = null } = params;
   const obs = telemetry?.observation ?? null;
   const lastSeenMs = telemetry?.lastSeenTimestampMs ?? obs?.timestampMs ?? null;
   const guards = evaluatePwsGuards({ station, telemetry, prevStatus, nowMs });
   const excludedParams = sanitizeExcludedParams(station.excludedParams);
   const zeroFallbackParams = sanitizeZeroFallbackParams(station.zeroFallbackParams);
+  const enrichWindy =
+    station.provider === "windy" &&
+    station.enrichWithOpenMeteo !== false &&
+    isOpenMeteoEnrichmentGloballyEnabled();
+
+  const windyMerge =
+    station.provider === "windy" && obs
+      ? mergeWindyObservationWithOpenMeteo(
+          obs,
+          enrichWindy ? openMeteoResult?.data ?? null : null,
+          { excludedParams }
+        )
+      : null;
 
   const variables =
     station.provider === "windy"
@@ -182,6 +203,8 @@ export function evaluateStationDryRun(params: {
           stationType: station.stationType,
           excludedParams,
           zeroFallbackParams,
+          openMeteo: enrichWindy ? openMeteoResult?.data ?? null : null,
+          enrichWithOpenMeteo: enrichWindy,
           rawValues: telemetry?.rawValues ?? null,
           observation: obs,
         })
@@ -233,6 +256,13 @@ export function evaluateStationDryRun(params: {
     variables,
     excludedParams,
     zeroFallbackParams,
+    ...(windyMerge
+      ? {
+          fromSensor: windyMerge.fromSensor,
+          filledFromOpenMeteo: windyMerge.filledFromOpenMeteo,
+          ...(openMeteoResult?.warning ? { openMeteoWarning: openMeteoResult.warning } : {}),
+        }
+      : {}),
   };
 }
 
@@ -294,22 +324,34 @@ export async function runPwsSync(options: PwsSyncRunOptions): Promise<PwsSyncRun
     })
   );
   const telemetryByDevice = new Map<string, LatestNodeTelemetryResult>(telemetryEntries);
+  const openMeteoCache = createOpenMeteoRunCache();
+  const openMeteoGlobalEnabled = isOpenMeteoEnrichmentGloballyEnabled();
 
   // Mode Dry-Run: Evaluasi guard + inspeksi variabel tanpa sentuh API upstream maupun tulis Firestore
   if (isDryRun) {
-    const dryResults: PwsStationSyncResultItem[] = candidates.map((station) => {
-      const statusKey = buildSyncStatusKey(
-        station.provider,
-        station.deviceId,
-        station.stationId
-      );
-      return evaluateStationDryRun({
-        station,
-        telemetry: telemetryByDevice.get(station.deviceId),
-        prevStatus: statusMap[statusKey],
-        nowMs,
-      });
-    });
+    const dryResults: PwsStationSyncResultItem[] = await Promise.all(
+      candidates.map(async (station) => {
+        const statusKey = buildSyncStatusKey(
+          station.provider,
+          station.deviceId,
+          station.stationId
+        );
+        const shouldEnrichWindy =
+          station.provider === "windy" &&
+          station.enrichWithOpenMeteo !== false &&
+          openMeteoGlobalEnabled;
+        const openMeteoResult = shouldEnrichWindy
+          ? await openMeteoCache.getForCoordinates(station.lat, station.lon, nowMs)
+          : null;
+        return evaluateStationDryRun({
+          station,
+          telemetry: telemetryByDevice.get(station.deviceId),
+          prevStatus: statusMap[statusKey],
+          nowMs,
+          openMeteoResult,
+        });
+      })
+    );
 
     return {
       ok: true,
@@ -522,6 +564,8 @@ export async function runPwsSync(options: PwsSyncRunOptions): Promise<PwsSyncRun
           nowIso,
           statusKey,
           statusUpdates,
+          openMeteoCache,
+          openMeteoGlobalEnabled,
         });
       } finally {
         plainPassword = "";
@@ -597,6 +641,8 @@ async function dispatchToProvider(params: {
   nowIso: string;
   statusKey: string;
   statusUpdates: Record<string, PwsSyncStatusEntry>;
+  openMeteoCache: OpenMeteoRunCache;
+  openMeteoGlobalEnabled: boolean;
 }): Promise<PwsStationSyncResultItem> {
   const {
     station,
@@ -607,18 +653,39 @@ async function dispatchToProvider(params: {
     nowIso,
     statusKey,
     statusUpdates,
+    openMeteoCache,
+    openMeteoGlobalEnabled,
   } = params;
   const dataTsIso = new Date(obs.timestampMs).toISOString();
 
   const excludedParams = sanitizeExcludedParams(station.excludedParams);
   const zeroFallbackParams = sanitizeZeroFallbackParams(station.zeroFallbackParams);
-  const resolvedObs = applyZeroFallbackToObservation(obs, {
-    provider: station.provider,
-    excludedParams,
-    zeroFallbackParams,
-  });
 
   if (station.provider === "windy") {
+    const shouldEnrichWindy =
+      station.enrichWithOpenMeteo !== false && openMeteoGlobalEnabled;
+    const openMeteoResult = shouldEnrichWindy
+      ? await openMeteoCache.getForCoordinates(station.lat, station.lon, nowMs)
+      : null;
+
+    if (openMeteoResult && !openMeteoResult.ok && openMeteoResult.warning) {
+      console.warn(
+        `[PWS Windy] ${station.deviceId}/${station.stationId}: ${openMeteoResult.warning}`
+      );
+    }
+
+    const merged = mergeWindyObservationWithOpenMeteo(
+      obs,
+      openMeteoResult?.data ?? null,
+      { excludedParams }
+    );
+
+    const resolvedObs = applyZeroFallbackToObservation(merged.observation, {
+      provider: "windy",
+      excludedParams,
+      zeroFallbackParams,
+    });
+
     const res = await sendObservationToWindy({
       stationId: station.stationId,
       password: plainPassword,
@@ -661,8 +728,17 @@ async function dispatchToProvider(params: {
       httpStatus: res.httpStatus,
       message: res.message,
       dataTimestamp: dataTsIso,
+      fromSensor: merged.fromSensor,
+      filledFromOpenMeteo: merged.filledFromOpenMeteo,
+      ...(openMeteoResult?.warning ? { openMeteoWarning: openMeteoResult.warning } : {}),
     };
   }
+
+  const resolvedObs = applyZeroFallbackToObservation(obs, {
+    provider: station.provider,
+    excludedParams,
+    zeroFallbackParams,
+  });
 
   const res = await sendObservationToWunderground({
     stationId: station.stationId,

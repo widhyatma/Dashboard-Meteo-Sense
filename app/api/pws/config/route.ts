@@ -62,6 +62,10 @@ function parseUpsertBody(body: Record<string, unknown>, provider: PwsProvider): 
     ? sanitizeZeroFallbackParams(rawZeroFallback)
     : undefined;
 
+  const rawEnrich = body.enrichWithOpenMeteo ?? body.enrich_with_open_meteo;
+  const enrichWithOpenMeteo =
+    rawEnrich !== undefined ? Boolean(rawEnrich) : undefined;
+
   const applyBias =
     body.applyBias !== undefined ? Boolean(body.applyBias) : undefined;
   const bias =
@@ -103,6 +107,7 @@ function parseUpsertBody(body: Record<string, unknown>, provider: PwsProvider): 
     operatorLogo,
     excludedParams,
     zeroFallbackParams,
+    enrichWithOpenMeteo,
     applyBias,
     bias,
   };

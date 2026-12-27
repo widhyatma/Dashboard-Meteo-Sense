@@ -7,6 +7,7 @@ import {
   type WindyObservationsDto,
   type WindyPwsDetailDto,
 } from "./clientTypes";
+import type { OpenMeteoCurrentSnapshot } from "./openMeteo";
 import {
   clampValue,
   computeDewPointC,
@@ -242,6 +243,194 @@ export interface WindyBuildOptions {
   zeroFallbackParams?: string[];
 }
 
+export interface WindyOpenMeteoMergeResult {
+  observation: NormalizedSensorObservation;
+  fromSensor: string[];
+  filledFromOpenMeteo: string[];
+  openMeteoParams: ReadonlySet<string>;
+}
+
+/**
+ * Menggabungkan observasi sensor fisik dengan fallback Open-Meteo per variabel.
+ * Aturan ketat:
+ * - Nilai sensor fisik valid (`Number.isFinite`) SELALU menjadi prioritas utama.
+ * - Open-Meteo hanya mengisi variabel yang kosong/tidak tersedia pada sensor fisik.
+ * - Parameter dalam `excludedParams` tidak diisi dan tidak dicatat pada ringkasan sumber.
+ */
+export function mergeWindyObservationWithOpenMeteo(
+  obs: NormalizedSensorObservation,
+  openMeteo: OpenMeteoCurrentSnapshot | null | undefined,
+  options?: { excludedParams?: string[] }
+): WindyOpenMeteoMergeResult {
+  const excluded = new Set(sanitizeExcludedParams(options?.excludedParams));
+  const merged: NormalizedSensorObservation = { ...obs };
+  const fromSensor: string[] = [];
+  const filledFromOpenMeteo: string[] = [];
+  const openMeteoParams = new Set<string>();
+
+  const validRange = (val: unknown, min: number, max: number): number | undefined => {
+    const n = finiteOrUndefined(val);
+    return n !== undefined && n >= min && n <= max ? n : undefined;
+  };
+
+  // 1. temp (°C)
+  const sensorTemp = validRange(obs.temperatureC, -100, 100);
+  if (!excluded.has("temp")) {
+    if (sensorTemp !== undefined) {
+      fromSensor.push("temp");
+    } else {
+      const omTemp = validRange(openMeteo?.temperatureC, -100, 100);
+      if (omTemp !== undefined) {
+        merged.temperatureC = omTemp;
+        filledFromOpenMeteo.push("temp");
+        openMeteoParams.add("temp");
+      }
+    }
+  }
+
+  // 2. humidity (%)
+  const sensorHumRaw = finiteOrUndefined(obs.humidityPct);
+  const sensorHum = sensorHumRaw !== undefined ? clampValue(sensorHumRaw, 0, 100) : undefined;
+  if (!excluded.has("humidity")) {
+    if (sensorHum !== undefined) {
+      fromSensor.push("humidity");
+    } else {
+      const omHumRaw = finiteOrUndefined(openMeteo?.humidityPct);
+      if (omHumRaw !== undefined) {
+        merged.humidityPct = clampValue(omHumRaw, 0, 100);
+        filledFromOpenMeteo.push("humidity");
+        openMeteoParams.add("humidity");
+      }
+    }
+  }
+
+  // 3. dewpoint (°C)
+  const sensorDewDirect = validRange(obs.dewPointC, -60, 50);
+  const sensorDewDerived =
+    sensorDewDirect === undefined && sensorTemp !== undefined && sensorHum !== undefined
+      ? validRange(computeDewPointC(sensorTemp, sensorHum), -60, 50)
+      : undefined;
+  if (!excluded.has("dewpoint")) {
+    if (sensorDewDirect !== undefined || sensorDewDerived !== undefined) {
+      fromSensor.push("dewpoint");
+    } else {
+      const omDew = validRange(openMeteo?.dewPointC, -60, 50);
+      if (omDew !== undefined) {
+        merged.dewPointC = omDew;
+        filledFromOpenMeteo.push("dewpoint");
+        openMeteoParams.add("dewpoint");
+      }
+    }
+  }
+
+  // 4. mbar (hPa) — fallback hanya ke surface_pressure (bukan pressure_msl)
+  const sensorPress = validRange(obs.pressureHpa, 500, 1500);
+  if (!excluded.has("mbar")) {
+    if (sensorPress !== undefined) {
+      fromSensor.push("mbar");
+    } else {
+      const omPress = validRange(openMeteo?.surfacePressureHpa, 500, 1500);
+      if (omPress !== undefined) {
+        merged.pressureHpa = omPress;
+        filledFromOpenMeteo.push("mbar");
+        openMeteoParams.add("mbar");
+      }
+    }
+  }
+
+  // 5. wind (m/s)
+  const sensorWind = validRange(obs.windSpeedMs, 0, 200);
+  if (!excluded.has("wind")) {
+    if (sensorWind !== undefined) {
+      fromSensor.push("wind");
+    } else {
+      const omWind = validRange(openMeteo?.windSpeedMs, 0, 200);
+      if (omWind !== undefined) {
+        merged.windSpeedMs = omWind;
+        filledFromOpenMeteo.push("wind");
+        openMeteoParams.add("wind");
+      }
+    }
+  }
+
+  // 6. winddir (0..360°)
+  const sensorWindDir =
+    obs.windDirDeg !== undefined ? normalizeWindDirDeg(obs.windDirDeg) : undefined;
+  if (!excluded.has("winddir")) {
+    if (sensorWindDir !== undefined) {
+      fromSensor.push("winddir");
+    } else {
+      const omWindDir =
+        openMeteo?.windDirDeg !== undefined
+          ? normalizeWindDirDeg(openMeteo.windDirDeg)
+          : undefined;
+      if (omWindDir !== undefined) {
+        merged.windDirDeg = omWindDir;
+        filledFromOpenMeteo.push("winddir");
+        openMeteoParams.add("winddir");
+      }
+    }
+  }
+
+  // 7. gust (m/s)
+  const sensorGust = validRange(obs.windGustMs, 0, 300);
+  if (!excluded.has("gust")) {
+    if (sensorGust !== undefined) {
+      fromSensor.push("gust");
+    } else {
+      const omGust = validRange(openMeteo?.windGustMs, 0, 300);
+      if (omGust !== undefined) {
+        merged.windGustMs = omGust;
+        filledFromOpenMeteo.push("gust");
+        openMeteoParams.add("gust");
+      }
+    }
+  }
+
+  // 8. precip (mm/jam)
+  const sensorPrecip = validRange(obs.rain60mMm, 0, 2500);
+  if (!excluded.has("precip")) {
+    if (sensorPrecip !== undefined) {
+      fromSensor.push("precip");
+    } else {
+      const omPrecip = validRange(openMeteo?.precipitationMm, 0, 2500);
+      if (omPrecip !== undefined) {
+        merged.rain60mMm = omPrecip;
+        filledFromOpenMeteo.push("precip");
+        openMeteoParams.add("precip");
+      }
+    }
+  }
+
+  // 9. uv (indeks)
+  const sensorUv = validRange(obs.uvIndex, 0, 70);
+  if (!excluded.has("uv")) {
+    if (sensorUv !== undefined) {
+      fromSensor.push("uv");
+    } else {
+      const omUv = validRange(openMeteo?.uvIndex, 0, 70);
+      if (omUv !== undefined) {
+        merged.uvIndex = omUv;
+        filledFromOpenMeteo.push("uv");
+        openMeteoParams.add("uv");
+      }
+    }
+  }
+
+  // 10. solarradiation (W/m²) — hanya dari sensor fisik
+  const sensorSolar = validRange(obs.solarRadiationWm2, 0, 2000);
+  if (!excluded.has("solarradiation") && sensorSolar !== undefined) {
+    fromSensor.push("solarradiation");
+  }
+
+  return {
+    observation: merged,
+    fromSensor,
+    filledFromOpenMeteo,
+    openMeteoParams,
+  };
+}
+
 /**
  * Membangun URL & parameter query eksak Windy Stations API v2.0.
  * Kredensial dikirim via header Authorization: Bearer, bukan query string.
@@ -352,6 +541,8 @@ export function inspectWindyObservationVariables(params: {
   stationType?: string | null;
   excludedParams?: string[];
   zeroFallbackParams?: string[];
+  openMeteo?: OpenMeteoCurrentSnapshot | null;
+  enrichWithOpenMeteo?: boolean;
   rawValues: RawRtdbTelemetryFields | null;
   observation: NormalizedSensorObservation | null;
 }): PwsVariableInspectionItem[] {
@@ -360,17 +551,26 @@ export function inspectWindyObservationVariables(params: {
     stationType,
     excludedParams = [],
     zeroFallbackParams = [],
+    openMeteo = null,
+    enrichWithOpenMeteo = false,
     rawValues,
     observation,
   } = params;
   const excludedSet = new Set(sanitizeExcludedParams(excludedParams));
   const zeroFallbackSet = new Set(sanitizeZeroFallbackParams(zeroFallbackParams));
 
+  const mergedInfo =
+    observation && enrichWithOpenMeteo && openMeteo
+      ? mergeWindyObservationWithOpenMeteo(observation, openMeteo, { excludedParams: [] })
+      : null;
+  const effectiveObservation = mergedInfo?.observation ?? observation;
+  const openMeteoParams = mergedInfo?.openMeteoParams ?? new Set<string>();
+
   let activeQuery: Record<string, string> = {};
-  if (stationId.trim() && observation) {
+  if (stationId.trim() && effectiveObservation) {
     try {
-      // Bangun nilai asli sensor/konversi tanpa excluded maupun zeroFallback agar status "ready" vs "zero_fallback" terbedakan
-      activeQuery = buildWindyUpdateRequest(stationId, observation, {
+      // Bangun nilai observasi (sensor + Open-Meteo jika aktif) tanpa excluded maupun zeroFallback
+      activeQuery = buildWindyUpdateRequest(stationId, effectiveObservation, {
         stationType,
         excludedParams: [],
         zeroFallbackParams: [],
@@ -527,14 +727,19 @@ export function inspectWindyObservationVariables(params: {
   return definitions.map((d) => {
     const zeroFallbackAllowed = isZeroFallbackAllowedParam(d.param);
     const isExcluded = d.togglable && excludedSet.has(d.param);
-    const hasSensorVal = d.convertedValue !== null && d.convertedValue !== "";
+    const isFromOpenMeteo = openMeteoParams.has(d.param);
+    const hasResolvedVal = d.convertedValue !== null && d.convertedValue !== "";
 
     let status: PwsVariableStatus;
     let convertedValue = d.convertedValue;
+    let sourceField = d.sourceField;
 
     if (isExcluded) {
       status = "excluded";
-    } else if (hasSensorVal) {
+    } else if (hasResolvedVal && isFromOpenMeteo) {
+      status = "open_meteo";
+      sourceField = "Open-Meteo (model)";
+    } else if (hasResolvedVal) {
       status = "ready";
     } else if (zeroFallbackAllowed && zeroFallbackSet.has(d.param)) {
       status = "zero_fallback";
@@ -547,7 +752,7 @@ export function inspectWindyObservationVariables(params: {
     return {
       param: d.param,
       label: d.label,
-      sourceField: d.sourceField,
+      sourceField,
       rawValue: d.rawValue,
       convertedValue,
       status,
