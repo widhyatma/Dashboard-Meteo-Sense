@@ -677,7 +677,6 @@ describe("PWS Selective Zero-Fallback (zeroFallbackParams & Prioritas excludedPa
       "precip",
       "rainin",
       "dailyrainin",
-      "solarradiation",
       "uv",
       "UV",
       "wind",
@@ -689,6 +688,7 @@ describe("PWS Selective Zero-Fallback (zeroFallbackParams & Prioritas excludedPa
 
     assert.equal(isZeroFallbackAllowedParam("precip"), true);
     assert.equal(isZeroFallbackAllowedParam("rainin"), true);
+    assert.equal(isZeroFallbackAllowedParam("solarradiation"), false);
     assert.equal(isZeroFallbackAllowedParam("mbar"), false);
     assert.equal(isZeroFallbackAllowedParam("baromin"), false);
     assert.equal(isZeroFallbackAllowedParam("id"), false);
@@ -719,7 +719,7 @@ describe("PWS Selective Zero-Fallback (zeroFallbackParams & Prioritas excludedPa
     assert.equal(resolvedWindy.windSpeedMs, 3.6);
     assert.equal(resolvedWindy.windGustMs, undefined);
     assert.equal(resolvedWindy.uvIndex, undefined); // excludedParams menang atas zeroFallbackParams
-    assert.equal(resolvedWindy.solarRadiationWm2, 0);
+    assert.equal(resolvedWindy.solarRadiationWm2, undefined); // solarradiation tidak boleh di-fallback 0
     assert.equal(resolvedWindy.pressureHpa, undefined); // mbar tidak boleh di-fallback 0
   });
 
@@ -800,7 +800,7 @@ describe("PWS Selective Zero-Fallback (zeroFallbackParams & Prioritas excludedPa
 
     assert.equal(query.rainin, "0"); // kosong + zeroFallback -> 0
     assert.equal(query.dailyrainin, "0.2"); // nilai sensor asli dipertahankan
-    assert.equal(query.solarradiation, "0");
+    assert.equal("solarradiation" in query, false); // solarradiation tidak boleh fallback 0
     assert.equal("UV" in query, false); // excludedParams menang
     assert.equal("baromin" in query, false); // tekanan tidak pernah fallback 0
 

@@ -135,7 +135,6 @@ export const PWS_ALLOWED_ZERO_FALLBACK_LIST = [
   "precip",
   "rainin",
   "dailyrainin",
-  "solarradiation",
   "uv",
   "UV",
   "wind",
