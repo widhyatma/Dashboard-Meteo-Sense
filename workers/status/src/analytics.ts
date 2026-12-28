@@ -7,10 +7,20 @@ const CF_GRAPHQL_URL = "https://api.cloudflare.com/client/v4/graphql";
 const TIMEOUT_MS = 8_000;
 
 const TRACKED_HOSTS = [
+  // Proxied (tercatat di Cloudflare HTTP Analytics)
+  "jeris.web.id",
   "apimeteo.jeris.web.id",
   "nodemeteo.jeris.web.id",
-  "meteo.jeris.web.id",
   "status.jeris.web.id",
+  "cuaca.jeris.web.id",
+  "flowcast.jeris.web.id",
+  "flowcast-api.jeris.web.id",
+  "meteogarden.jeris.web.id",
+  //"silawetbps.jeris.web.id",
+  "sipeka.jeris.web.id",
+  // DNS-only (langsung ke Vercel, tidak melewati proxy Cloudflare -> selalu 0 di CF Analytics)
+  "meteo.jeris.web.id",
+  "previewmeteo.jeris.web.id",
 ];
 
 const QUERY = `
@@ -36,7 +46,7 @@ const QUERY = `
       }
       zones(filter: { zoneTag: $zoneTag }) {
         byHost: httpRequestsAdaptiveGroups(
-          limit: 50
+          limit: 200
           filter: {
             datetime_geq: $since
             datetime_leq: $until
