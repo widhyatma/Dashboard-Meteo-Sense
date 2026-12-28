@@ -1,20 +1,22 @@
 <!DOCTYPE html>
 <html lang="id">
+
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Meteo Sense — Status Sistem</title>
-  <meta name="description" content="Status operasional layanan, beban kerja server, trafik subdomain, dan riwayat uptime Meteo Sense." />
-  <link rel="stylesheet" href="/styles.css" />
+  <title>Jerukagung Seismologi — Status Sistem</title>
+  <meta name="description"
+    content="Status operasional layanan, beban kerja server, trafik subdomain, dan riwayat uptime Meteo Sense." />
+  <link rel="stylesheet" href="./styles.css" />
 </head>
+
 <body>
   <div class="container">
     <header class="topbar">
       <div class="brand">
         <div class="brand-dot" id="brand-dot" aria-hidden="true"></div>
         <div>
-          <h1>Meteo Sense Status</h1>
-          <p class="subtitle">status.jeris.web.id</p>
+          <h1>Jerukagung Seismologi Status</h1>
         </div>
       </div>
       <div class="topbar-actions">
@@ -36,7 +38,7 @@
 
     <section class="section">
       <div class="section-head">
-        <h2>Layanan &amp; Uptime 7 Hari</h2>
+        <h2>Layanan &amp; Uptime</h2>
         <span class="muted small">Interval 3 jam per bar · cek otomatis tiap 5 menit</span>
       </div>
       <div id="services-list" class="services-list"></div>
@@ -45,11 +47,11 @@
     <section class="section">
       <div class="section-head">
         <h2>Beban Kerja &amp; Kapasitas</h2>
-        <span class="muted small" id="workload-note">Harian UTC</span>
+        <span class="muted small" id="workload-note">Harian</span>
       </div>
       <div class="metrics-grid">
         <div class="card">
-          <div class="card-label">Kuota Workers Harian</div>
+          <div class="card-label">Workers Harian</div>
           <div class="card-value" id="quota-value">--</div>
           <div class="progress-track">
             <div class="progress-fill" id="quota-bar" style="width: 0%"></div>
@@ -69,7 +71,7 @@
       </div>
 
       <div class="card table-card">
-        <div class="card-label">Trafik per Subdomain (Harian UTC)</div>
+        <div class="card-label">Trafik per Subdomain</div>
         <div class="table-wrap">
           <table>
             <thead>
@@ -83,7 +85,9 @@
               </tr>
             </thead>
             <tbody id="hosts-tbody">
-              <tr><td colspan="6" class="empty-cell">Menunggu data analitik Cloudflare...</td></tr>
+              <tr>
+                <td colspan="6" class="empty-cell">Menunggu data analitik Cloudflare...</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -92,7 +96,7 @@
 
     <section class="section">
       <div class="section-head">
-        <h2>Riwayat Insiden (30 Hari)</h2>
+        <h2>Riwayat Insiden</h2>
       </div>
       <div id="incidents-list" class="card incidents-card">
         <p class="muted small">Tidak ada insiden tercatat dalam 30 hari terakhir.</p>
@@ -100,7 +104,7 @@
     </section>
 
     <footer class="footer">
-      <span>Meteo Sense Infrastructure · Di-hosting independen di Cloudflare Workers</span>
+      <span>Powered by Jerukagung Seismologi</span>
       <div class="footer-links">
         <a href="https://meteo.jeris.web.id" target="_blank" rel="noopener noreferrer">Dashboard</a>
         <a href="https://meteo.jeris.web.id/doc/api" target="_blank" rel="noopener noreferrer">API Docs</a>
@@ -109,6 +113,7 @@
   </div>
 
   <div id="bar-tooltip" class="tooltip" role="tooltip" hidden></div>
-  <script src="/app.js"></script>
+  <script src="./app.js"></script>
 </body>
+
 </html>
