@@ -10,9 +10,20 @@ import type {
   ServiceStatus,
 } from "./types";
 
-const PROBE_TIMEOUT_MS = 7_000;
+const PROBE_TIMEOUT_MS = 4_500;
 const DEGRADED_LATENCY_MS = 2_500;
-const REANALYSIS_EXCLUDED_IDS = new Set(["id-11"]);
+const ALWAYS_EXCLUDED_IDS = new Set(["id-11"]);
+const DEFAULT_FALLBACK_PROBE_NODES = ["id-01", "id-03", "id-04", "id-05"];
+
+function parseExcludedNodeIds(raw?: string): Set<string> {
+  const excluded = new Set(ALWAYS_EXCLUDED_IDS);
+  if (!raw) return excluded;
+  for (const part of raw.split(",")) {
+    const id = part.trim().toLowerCase();
+    if (id) excluded.add(id);
+  }
+  return excluded;
+}
 
 export const SERVICE_DEFINITIONS: ServiceDefinition[] = [
   {
@@ -255,72 +266,47 @@ async function probeNodeIngest(env: Env): Promise<ServiceCheckResult> {
   }
 }
 
-async function probeRtdb(env: Env, googleToken: string | null): Promise<{ check: ServiceCheckResult; nodeIdsCount: number }> {
-  const base = env.FIREBASE_DB_URL.trim().replace(/\/+$/, "");
-
-  // Authenticated shallow read counts physical nodes; unauthenticated fallback checks public /data leaf.
-  if (googleToken) {
-    const r = await timedFetch(
-      `${base}/auto_weather_stat.json?shallow=true&access_token=${encodeURIComponent(googleToken)}`,
-      { headers: { "User-Agent": "MeteoSense-StatusProbe/1.0" } }
-    );
-    let nodeIdsCount = 0;
-    if (r.status === 200 && r.bodyText) {
-      try {
-        const obj = JSON.parse(r.bodyText) as Record<string, unknown> | null;
-        if (obj && typeof obj === "object") {
-          nodeIdsCount = Object.keys(obj).filter(
-            (k) => !REANALYSIS_EXCLUDED_IDS.has(k.toLowerCase())
-          ).length;
-        }
-      } catch {
-        // Ignore parse error
-      }
-    }
-    return {
-      check: {
-        key: "firebase_rtdb",
-        status: classifyHttpStatus(r.status, r.latencyMs),
-        latencyMs: r.latencyMs,
-        httpCode: r.status || null,
-      },
-      nodeIdsCount,
-    };
-  }
-
-  const r = await timedFetch(
-    `${base}/auto_weather_stat/id-04/data.json?orderBy=%22%24key%22&limitToLast=1`,
-    { headers: { "User-Agent": "MeteoSense-StatusProbe/1.0" } }
-  );
-  return {
-    check: {
-      key: "firebase_rtdb",
-      status: classifyHttpStatus(r.status, r.latencyMs),
-      latencyMs: r.latencyMs,
-      httpCode: r.status || null,
-    },
-    nodeIdsCount: 0,
-  };
-}
-
 interface FirestoreListDocsResponse {
   documents?: Array<{
     name?: string;
     fields?: {
       deviceId?: { stringValue?: string };
+      role?: { stringValue?: string };
       lastTimestamp?: { integerValue?: string; doubleValue?: number };
       lastSeenAt?: { stringValue?: string };
     };
   }>;
 }
 
-async function probeFirestoreAndNodes(
+interface NodeRuntimeMeta {
+  effectiveTs: number;
+  lagSec: number | null;
+}
+
+function medianInt(values: number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) return Math.round(sorted[mid]);
+  return Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+}
+
+function normalizeEpochSec(raw: unknown): number {
+  const n = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return n > 1e12 ? Math.floor(n / 1000) : Math.floor(n);
+}
+
+async function probeFirestoreAndRegistry(
   env: Env,
   token: string | null,
-  fallbackNodeCount: number,
-  nowSec: number
-): Promise<{ check: ServiceCheckResult; aggregate: NodeAggregate }> {
-  const offlineThreshold = Number(env.NODE_OFFLINE_THRESHOLD_SEC ?? "900") || 900;
+  excludedIds: Set<string>
+): Promise<{
+  check: ServiceCheckResult;
+  monitoredNodeIds: string[];
+  runtimeByNode: Map<string, NodeRuntimeMeta>;
+}> {
+  const runtimeByNode = new Map<string, NodeRuntimeMeta>();
 
   if (!token) {
     return {
@@ -330,82 +316,203 @@ async function probeFirestoreAndNodes(
         latencyMs: 0,
         httpCode: null,
       },
-      aggregate: {
-        active: 0,
-        total: fallbackNodeCount,
-        avgLagSec: null,
-      },
+      monitoredNodeIds: DEFAULT_FALLBACK_PROBE_NODES.filter((id) => !excludedIds.has(id)),
+      runtimeByNode,
     };
   }
 
   const projectId = env.FIREBASE_PROJECT_ID.trim();
-  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+  const baseDocs = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
     projectId
-  )}/databases/(default)/documents/device_runtime_status?pageSize=50`;
+  )}/databases/(default)/documents`;
+  const authHeaders = { Authorization: `Bearer ${token}` };
+
+  // Fetch registered physical devices + runtime status in parallel (tiny collections, ~6 docs total)
+  const [runtimeRes, devicesRes] = await Promise.allSettled([
+    timedFetch(`${baseDocs}/device_runtime_status?pageSize=50`, { headers: authHeaders }),
+    timedFetch(`${baseDocs}/devices?pageSize=50`, { headers: authHeaders }),
+  ]);
+
+  const rt =
+    runtimeRes.status === "fulfilled"
+      ? runtimeRes.value
+      : { status: 0, latencyMs: PROBE_TIMEOUT_MS, bodyText: undefined };
+
+  const deviceIdSet = new Set<string>();
+
+  if (devicesRes.status === "fulfilled" && devicesRes.value.status === 200 && devicesRes.value.bodyText) {
+    try {
+      const devJson = JSON.parse(devicesRes.value.bodyText) as FirestoreListDocsResponse;
+      for (const doc of devJson.documents ?? []) {
+        const idFromName = doc.name?.split("/").pop() ?? "";
+        const devId = (doc.fields?.deviceId?.stringValue ?? idFromName).trim().toLowerCase();
+        const role = (doc.fields?.role?.stringValue ?? "").trim().toLowerCase();
+        if (!devId || excludedIds.has(devId) || role === "reanalysis") continue;
+        deviceIdSet.add(devId);
+      }
+    } catch {
+      // Ignore malformed JSON
+    }
+  }
+
+  if (rt.status === 200 && rt.bodyText) {
+    try {
+      const json = JSON.parse(rt.bodyText) as FirestoreListDocsResponse;
+      for (const doc of json.documents ?? []) {
+        const idFromName = doc.name?.split("/").pop() ?? "";
+        const devId = (doc.fields?.deviceId?.stringValue ?? idFromName).trim().toLowerCase();
+        if (!devId || excludedIds.has(devId)) continue;
+
+        deviceIdSet.add(devId);
+
+        const lastTsRaw =
+          doc.fields?.lastTimestamp?.integerValue !== undefined
+            ? Number(doc.fields.lastTimestamp.integerValue)
+            : doc.fields?.lastTimestamp?.doubleValue;
+        const lastSeenIso = doc.fields?.lastSeenAt?.stringValue;
+        const lastSeenSec = lastSeenIso ? Math.floor(Date.parse(lastSeenIso) / 1000) : NaN;
+
+        const normTs = normalizeEpochSec(lastTsRaw);
+        const effectiveTs = normTs > 0 ? normTs : Number.isFinite(lastSeenSec) ? lastSeenSec : 0;
+
+        let lagSec: number | null = null;
+        if (normTs > 0 && Number.isFinite(lastSeenSec) && lastSeenSec >= normTs) {
+          const lag = lastSeenSec - normTs;
+          if (lag >= 0 && lag <= 3600) {
+            lagSec = lag;
+          }
+        }
+
+        runtimeByNode.set(devId, { effectiveTs, lagSec });
+      }
+    } catch {
+      // Keep defaults
+    }
+  }
+
+  const monitoredNodeIds =
+    deviceIdSet.size > 0
+      ? Array.from(deviceIdSet).sort()
+      : DEFAULT_FALLBACK_PROBE_NODES.filter((id) => !excludedIds.has(id));
+
+  return {
+    check: {
+      key: "firestore_registry",
+      status: classifyHttpStatus(rt.status, rt.latencyMs),
+      latencyMs: rt.latencyMs,
+      httpCode: rt.status || null,
+    },
+    monitoredNodeIds,
+    runtimeByNode,
+  };
+}
+
+interface SingleNodeRtdbProbe {
+  nodeId: string;
+  httpStatus: number;
+  latencyMs: number;
+  lastTs: number;
+}
+
+async function probeSingleNodeRtdbLeaf(
+  baseUrl: string,
+  nodeId: string,
+  googleToken: string | null
+): Promise<SingleNodeRtdbProbe> {
+  // Always read ONLY the single latest record via built-in $key B-tree index (~120 B, ~170 ms).
+  // Never use ?shallow=true on /auto_weather_stat (causes >5000 ms server-side tree scan).
+  const authQuery = googleToken ? `&access_token=${encodeURIComponent(googleToken)}` : "";
+  const url = `${baseUrl}/auto_weather_stat/${encodeURIComponent(
+    nodeId
+  )}/data.json?orderBy=%22%24key%22&limitToLast=1${authQuery}`;
 
   const r = await timedFetch(url, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { "User-Agent": "MeteoSense-StatusProbe/1.0" },
   });
 
-  if (r.status !== 200 || !r.bodyText) {
-    return {
-      check: {
-        key: "firestore_registry",
-        status: classifyHttpStatus(r.status, r.latencyMs),
-        latencyMs: r.latencyMs,
-        httpCode: r.status || null,
-      },
-      aggregate: {
-        active: 0,
-        total: fallbackNodeCount,
-        avgLagSec: null,
-      },
-    };
-  }
-
-  let active = 0;
-  let total = 0;
-  const lags: number[] = [];
-
-  try {
-    const json = JSON.parse(r.bodyText) as FirestoreListDocsResponse;
-    for (const doc of json.documents ?? []) {
-      const idFromName = doc.name?.split("/").pop() ?? "";
-      const devId = (doc.fields?.deviceId?.stringValue ?? idFromName).toLowerCase();
-      if (!devId || REANALYSIS_EXCLUDED_IDS.has(devId)) continue;
-
-      total++;
-      const lastTsRaw =
-        doc.fields?.lastTimestamp?.integerValue !== undefined
-          ? Number(doc.fields.lastTimestamp.integerValue)
-          : doc.fields?.lastTimestamp?.doubleValue;
-      const lastSeenIso = doc.fields?.lastSeenAt?.stringValue;
-      const lastSeenSec = lastSeenIso ? Math.floor(Date.parse(lastSeenIso) / 1000) : NaN;
-
-      const effectiveTs = Number.isFinite(lastTsRaw) && (lastTsRaw as number) > 0
-        ? (lastTsRaw as number)
-        : Number.isFinite(lastSeenSec)
-          ? lastSeenSec
-          : 0;
-
-      if (effectiveTs > 0 && nowSec - effectiveTs <= offlineThreshold) {
-        active++;
-      }
-
-      if (
-        Number.isFinite(lastTsRaw) &&
-        Number.isFinite(lastSeenSec) &&
-        lastSeenSec >= (lastTsRaw as number)
-      ) {
-        const lag = lastSeenSec - (lastTsRaw as number);
-        if (lag >= 0 && lag <= 3600) {
-          lags.push(lag);
+  let lastTs = 0;
+  if (r.status === 200 && r.bodyText) {
+    try {
+      const parsed = JSON.parse(r.bodyText) as Record<string, { timestamp?: unknown }> | null;
+      if (parsed && typeof parsed === "object") {
+        const keys = Object.keys(parsed);
+        if (keys.length > 0) {
+          const lastKey = keys[keys.length - 1];
+          const fromKey = normalizeEpochSec(lastKey);
+          const fromField = normalizeEpochSec(parsed[lastKey]?.timestamp);
+          lastTs = Math.max(fromKey, fromField);
         }
       }
+    } catch {
+      // Ignore parse error
     }
-  } catch {
-    // Keep defaults
   }
+
+  return {
+    nodeId,
+    httpStatus: r.status,
+    latencyMs: r.latencyMs,
+    lastTs,
+  };
+}
+
+async function probeRtdbAndNodeLiveness(
+  env: Env,
+  googleToken: string | null,
+  monitoredNodeIds: string[],
+  runtimeByNode: Map<string, NodeRuntimeMeta>,
+  nowSec: number
+): Promise<{ check: ServiceCheckResult; pipeline: NodeAggregate }> {
+  const base = env.FIREBASE_DB_URL.trim().replace(/\/+$/, "");
+  const offlineThreshold = Number(env.NODE_OFFLINE_THRESHOLD_SEC ?? "900") || 900;
+  const targets =
+    monitoredNodeIds.length > 0 ? monitoredNodeIds : ["id-04"];
+
+  // Execute all lightweight limitToLast=1 probes in parallel with strict per-request timeout
+  const settled = await Promise.allSettled(
+    targets.map((nodeId) => probeSingleNodeRtdbLeaf(base, nodeId, googleToken))
+  );
+
+  const okLatencies: number[] = [];
+  const failLatencies: number[] = [];
+  let firstFailCode: number | null = null;
+  let active = 0;
+  const lags: number[] = [];
+
+  for (let i = 0; i < targets.length; i++) {
+    const nodeId = targets[i];
+    const outcome = settled[i];
+    const probe =
+      outcome.status === "fulfilled"
+        ? outcome.value
+        : { nodeId, httpStatus: 0, latencyMs: PROBE_TIMEOUT_MS, lastTs: 0 };
+
+    if (probe.httpStatus === 200) {
+      okLatencies.push(probe.latencyMs);
+    } else {
+      failLatencies.push(probe.latencyMs);
+      if (firstFailCode === null && probe.httpStatus > 0) {
+        firstFailCode = probe.httpStatus;
+      }
+    }
+
+    const fsMeta = runtimeByNode.get(nodeId);
+    const effectiveTs = Math.max(probe.lastTs, fsMeta?.effectiveTs ?? 0);
+    if (effectiveTs > 0 && nowSec - effectiveTs <= offlineThreshold) {
+      active++;
+    }
+    if (fsMeta?.lagSec !== null && fsMeta?.lagSec !== undefined) {
+      lags.push(fsMeta.lagSec);
+    }
+  }
+
+  const hasOkProbe = okLatencies.length > 0;
+  const rtdbLatencyMs = hasOkProbe
+    ? medianInt(okLatencies)
+    : failLatencies.length > 0
+      ? Math.min(...failLatencies)
+      : PROBE_TIMEOUT_MS;
+  const rtdbHttpCode = hasOkProbe ? 200 : firstFailCode;
 
   const avgLagSec =
     lags.length > 0
@@ -414,14 +521,14 @@ async function probeFirestoreAndNodes(
 
   return {
     check: {
-      key: "firestore_registry",
-      status: classifyHttpStatus(r.status, r.latencyMs),
-      latencyMs: r.latencyMs,
-      httpCode: r.status || null,
+      key: "firebase_rtdb",
+      status: classifyHttpStatus(rtdbHttpCode ?? 0, rtdbLatencyMs),
+      latencyMs: rtdbLatencyMs,
+      httpCode: rtdbHttpCode,
     },
-    aggregate: {
+    pipeline: {
       active,
-      total: Math.max(total, fallbackNodeCount),
+      total: targets.length,
       avgLagSec,
     },
   };
@@ -431,6 +538,10 @@ export async function runAllServiceChecks(
   env: Env,
   nowSec: number
 ): Promise<{ checks: ServiceCheckResult[]; pipeline: NodeAggregate }> {
+  const excludedIds = parseExcludedNodeIds(env.EXCLUDED_NODE_IDS);
+
+  // Acquire OAuth2 token BEFORE starting service latency timers so cold-start JWT signing
+  // never pollutes Firebase RTDB or Firestore latency metrics.
   let token: string | null = null;
   try {
     token = await getGoogleToken(env);
@@ -444,17 +555,49 @@ export async function runAllServiceChecks(
     token = null;
   }
 
-  const [web, api, ingest, rtdb] = await Promise.all([
+  const [webRes, apiRes, ingestRes, firestoreRes] = await Promise.allSettled([
     probeWebDashboard(),
     probeApiGateway(),
     probeNodeIngest(env),
-    probeRtdb(env, token),
+    probeFirestoreAndRegistry(env, token, excludedIds),
   ]);
 
-  const firestore = await probeFirestoreAndNodes(env, token, rtdb.nodeIdsCount, nowSec);
+  const web: ServiceCheckResult =
+    webRes.status === "fulfilled"
+      ? webRes.value
+      : { key: "web_dashboard", status: "down", latencyMs: PROBE_TIMEOUT_MS, httpCode: null };
+  const api: ServiceCheckResult =
+    apiRes.status === "fulfilled"
+      ? apiRes.value
+      : { key: "api_gateway", status: "down", latencyMs: PROBE_TIMEOUT_MS, httpCode: null };
+  const ingest: ServiceCheckResult =
+    ingestRes.status === "fulfilled"
+      ? ingestRes.value
+      : { key: "node_ingest", status: "down", latencyMs: PROBE_TIMEOUT_MS, httpCode: null };
+  const firestore =
+    firestoreRes.status === "fulfilled"
+      ? firestoreRes.value
+      : {
+          check: {
+            key: "firestore_registry",
+            status: "down" as ServiceStatus,
+            latencyMs: PROBE_TIMEOUT_MS,
+            httpCode: null,
+          },
+          monitoredNodeIds: DEFAULT_FALLBACK_PROBE_NODES.filter((id) => !excludedIds.has(id)),
+          runtimeByNode: new Map<string, NodeRuntimeMeta>(),
+        };
+
+  const rtdb = await probeRtdbAndNodeLiveness(
+    env,
+    token,
+    firestore.monitoredNodeIds,
+    firestore.runtimeByNode,
+    nowSec
+  );
 
   return {
     checks: [web, api, ingest, rtdb.check, firestore.check],
-    pipeline: firestore.aggregate,
+    pipeline: rtdb.pipeline,
   };
 }

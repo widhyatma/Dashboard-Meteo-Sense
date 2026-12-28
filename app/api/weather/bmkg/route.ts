@@ -9,6 +9,8 @@ const DEFAULT_ADM4 = "33.05.05.2009";
 const REVALIDATE_SECONDS = 600;
 const FETCH_TIMEOUT_MS = 8_000;
 
+export const dynamic = "force-dynamic";
+
 interface BmkgLocation {
   adm1: string;
   adm2: string;
@@ -129,11 +131,8 @@ export async function GET(request: NextRequest) {
         Accept: "application/json",
         "User-Agent": "MeteoSense-Dashboard/4.0",
       },
+      cache: "no-store",
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      next: {
-        revalidate: REVALIDATE_SECONDS,
-        tags: [`bmkg-forecast-${adm4}`],
-      },
     });
 
     if (!response.ok) {
@@ -168,7 +167,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(returnRaw ? rawData : normalized, {
       headers: {
-        "Cache-Control": `public, s-maxage=${REVALIDATE_SECONDS}, stale-while-revalidate=${REVALIDATE_SECONDS * 2}`,
+        "Cache-Control": `public, s-maxage=${REVALIDATE_SECONDS}, stale-while-revalidate=${REVALIDATE_SECONDS}`,
       },
     });
   } catch (error) {

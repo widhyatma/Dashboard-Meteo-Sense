@@ -36,3 +36,4 @@ FIREBASE_DB_URL = "https://staklimjerukagung-default-rtdb.asia-southeast1.fireba
 DAILY_REQUEST_LIMIT = "100000"
 STATUS_CACHE_TTL = "60"
 NODE_OFFLINE_THRESHOLD_SEC = "900"
+EXCLUDED_NODE_IDS = "id-11"

@@ -12,6 +12,7 @@ export interface Env {
   DAILY_REQUEST_LIMIT?: string;
   STATUS_CACHE_TTL?: string;
   NODE_OFFLINE_THRESHOLD_SEC?: string;
+  EXCLUDED_NODE_IDS?: string;
 
   // Optional Secrets (set via `wrangler secret put` — never commit values)
   CF_ACCOUNT_ID?: string;

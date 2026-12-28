@@ -137,8 +137,8 @@ async function handleTargetTransition(
   // Recovered / healthy
   if (open) {
     await db
-      .prepare("UPDATE incidents SET resolved_at = ? WHERE id = ?")
-      .bind(nowSec, open.id)
+      .prepare("UPDATE incidents SET resolved_at = ? WHERE target_key = ? AND resolved_at IS NULL")
+      .bind(nowSec, targetKey)
       .run();
 
     if (open.alert_sent === 1) {
@@ -182,15 +182,17 @@ export async function evaluateIncidentsAndAlert(
     );
   }
 
-  // Anonymous IoT node offline check (only when Firestore runtime aggregate is active)
+  // Anonymous IoT node offline check (backed by parallel RTDB leaf + Firestore runtime)
   if (pipeline.total > 0 && pipeline.active >= 0) {
     const offlineCount = Math.max(0, pipeline.total - pipeline.active);
     const hasOffline = offlineCount > 0 && pipeline.active < pipeline.total;
-    const hasFirestoreCheck = checks.some(
-      (c) => c.key === "firestore_registry" && c.status !== "unknown"
+    const hasPipelineSource = checks.some(
+      (c) =>
+        (c.key === "firebase_rtdb" || c.key === "firestore_registry") &&
+        c.status !== "unknown"
     );
 
-    if (hasFirestoreCheck) {
+    if (hasPipelineSource) {
       await handleTargetTransition(
         env,
         nowSec,
