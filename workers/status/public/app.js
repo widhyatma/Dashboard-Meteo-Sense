@@ -44,6 +44,24 @@
     }).format(new Date(unixSec * 1000)) + " WIB";
   }
 
+  function fmtBucketRangeWib(startUnix, endUnix, fallbackLabel) {
+    if (!startUnix || !endUnix) return fallbackLabel || "--";
+    const startDate = new Date(startUnix * 1000);
+    const endDate = new Date(endUnix * 1000);
+    const datePart = new Intl.DateTimeFormat("id-ID", {
+      timeZone: "Asia/Jakarta",
+      day: "2-digit",
+      month: "short",
+    }).format(startDate);
+    const timeFmt = new Intl.DateTimeFormat("id-ID", {
+      timeZone: "Asia/Jakarta",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    });
+    return `${datePart}, ${timeFmt.format(startDate)}–${timeFmt.format(endDate)} WIB`;
+  }
+
   function escapeText(str) {
     const div = document.createElement("div");
     div.textContent = String(str ?? "");
@@ -87,7 +105,8 @@
       const card = document.createElement("div");
       card.className = "service-card";
 
-      const uptime90 = svc.uptime90d !== null ? `${svc.uptime90d.toFixed(2)}% uptime` : "Baru mulai merekam";
+      const bars = svc.dailyBars || [];
+      const uptimeLabel = svc.uptime90d !== null ? `${svc.uptime90d.toFixed(2)}% uptime` : "Baru mulai merekam";
       const latLabel = svc.status === "unknown" ? "--" : `${svc.latencyMs} ms`;
 
       card.innerHTML = `
@@ -101,23 +120,25 @@
             <span class="status-label ${escapeText(svc.status)}">${escapeText(STATUS_TEXT[svc.status] || svc.status)}</span>
           </div>
         </div>
-        <div class="bars" aria-label="Riwayat uptime 90 hari ${escapeText(svc.name)}"></div>
+        <div class="bars" aria-label="Riwayat uptime 7 hari interval 3 jam ${escapeText(svc.name)}"></div>
         <div class="bars-legend">
-          <span>90 hari lalu</span>
-          <span>${escapeText(uptime90)}</span>
-          <span>Hari ini</span>
+          <span>7 hari lalu</span>
+          <span>${escapeText(uptimeLabel)}</span>
+          <span>Sekarang</span>
         </div>
       `;
 
       const barsEl = card.querySelector(".bars");
-      for (const b of svc.dailyBars || []) {
+      barsEl.style.setProperty("--bar-count", String(bars.length || 56));
+      for (const b of bars) {
         const el = document.createElement("div");
+        const rangeLabel = fmtBucketRangeWib(b.startUnix, b.endUnix, b.day);
         let cls = "bar";
-        let desc = `${b.day}: Belum ada data`;
+        let desc = `${rangeLabel}: Belum ada data`;
         if (b.checks > 0) {
           cls += b.downChecks > 0 ? " down" : b.degradedChecks > 0 ? " degraded" : " operational";
           const lat = b.avgLatencyMs !== null ? ` · avg ${b.avgLatencyMs} ms` : "";
-          desc = `${b.day}: ${b.uptimePct}% (${b.checks} cek${lat})`;
+          desc = `${rangeLabel}: ${b.uptimePct}% (${b.checks} cek${lat})`;
         }
         el.className = cls;
         el.addEventListener("mouseenter", () => showTooltip(el, desc));

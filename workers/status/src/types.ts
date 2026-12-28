@@ -75,7 +75,9 @@ export interface NodeAggregate {
 }
 
 export interface DailyUptimeBucket {
-  day: string; // YYYY-MM-DD (UTC)
+  day: string; // ISO start label (kept for backward compatibility)
+  startUnix: number;
+  endUnix: number;
   checks: number;
   upChecks: number;
   degradedChecks: number;
@@ -100,6 +102,8 @@ export interface PublicStatusPayload {
   updatedUnix: number;
   cache: "HIT" | "MISS";
   dailyLimit: number;
+  barIntervalHours: number;
+  barCount: number;
   services: Array<
     ServiceDefinition & {
       status: ServiceStatus;

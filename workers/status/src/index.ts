@@ -15,6 +15,10 @@ import type {
 } from "./types";
 
 const RETENTION_SECONDS = 90 * 86_400;
+const BAR_INTERVAL_HOURS = 3;
+const BAR_INTERVAL_SECONDS = BAR_INTERVAL_HOURS * 3600;
+const BAR_COUNT = 56; // 56 x 3 jam = 7 hari (168 jam)
+const WIB_OFFSET_SECONDS = 7 * 3600;
 const STATUS_CACHE_KEY = "https://status.jeris.web.id/__cache/api/status";
 
 function getEdgeCache(): Cache | null {
@@ -91,14 +95,24 @@ async function runScheduledSnapshot(env: Env): Promise<void> {
   }
 }
 
-interface DailyAggRow {
+interface BucketAggRow {
   service_key: string;
-  day: string;
+  bucket_start: number;
   checks: number;
   up_checks: number;
   degraded_checks: number;
   down_checks: number;
   avg_latency: number | null;
+}
+
+interface UptimeWindowRow {
+  service_key: string;
+  total_24h: number;
+  down_24h: number;
+  total_30d: number;
+  down_30d: number;
+  total_90d: number;
+  down_90d: number;
 }
 
 interface LatestServiceRow {
@@ -133,27 +147,20 @@ interface IncidentRow {
   resolved_at: number | null;
 }
 
-function buildDayKeys(days: number): string[] {
-  const keys: string[] = [];
-  const now = new Date();
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
-    keys.push(d.toISOString().slice(0, 10));
+function buildBucketStarts(nowSec: number, count: number): number[] {
+  const currentStart =
+    Math.floor((nowSec + WIB_OFFSET_SECONDS) / BAR_INTERVAL_SECONDS) * BAR_INTERVAL_SECONDS -
+    WIB_OFFSET_SECONDS;
+  const starts: number[] = [];
+  for (let i = count - 1; i >= 0; i--) {
+    starts.push(currentStart - i * BAR_INTERVAL_SECONDS);
   }
-  return keys;
+  return starts;
 }
 
-function calcUptimePct(rows: DailyAggRow[], minDay: string): number | null {
-  let valid = 0;
-  let down = 0;
-  for (const r of rows) {
-    if (r.day < minDay) continue;
-    const total = r.up_checks + r.degraded_checks + r.down_checks;
-    valid += total;
-    down += r.down_checks;
-  }
-  if (valid === 0) return null;
-  return round2(((valid - down) / valid) * 100);
+function calcRatioPct(total: number, down: number): number | null {
+  if (!total || total <= 0) return null;
+  return round2(((total - down) / total) * 100);
 }
 
 async function buildPublicStatus(env: Env): Promise<PublicStatusPayload> {
@@ -172,8 +179,10 @@ async function buildPublicStatus(env: Env): Promise<PublicStatusPayload> {
   const since90d = nowSec - 90 * 86_400;
   const since24h = nowSec - 86_400;
   const since30d = nowSec - 30 * 86_400;
+  const bucketStarts = buildBucketStarts(nowSec, BAR_COUNT);
+  const oldestBucketStart = bucketStarts[0];
 
-  const [latestRes, dailyRes, uptime24hRes, workloadRow, incidentsRes] = await Promise.all([
+  const [latestRes, bucketRes, uptimeWindowsRes, workloadRow, incidentsRes] = await Promise.all([
     db
       .prepare(
         `SELECT s.service_key, s.ts, s.status, s.latency_ms, s.http_code
@@ -189,7 +198,7 @@ async function buildPublicStatus(env: Env): Promise<PublicStatusPayload> {
       .prepare(
         `SELECT
            service_key,
-           date(ts, 'unixepoch') AS day,
+           (CAST((ts + ?) / ? AS INTEGER) * ? - ?) AS bucket_start,
            COUNT(*) AS checks,
            SUM(CASE WHEN status = 'operational' THEN 1 ELSE 0 END) AS up_checks,
            SUM(CASE WHEN status = 'degraded' THEN 1 ELSE 0 END) AS degraded_checks,
@@ -197,23 +206,33 @@ async function buildPublicStatus(env: Env): Promise<PublicStatusPayload> {
            AVG(CASE WHEN status != 'unknown' THEN latency_ms ELSE NULL END) AS avg_latency
          FROM service_snapshots
          WHERE ts >= ? AND status != 'unknown'
-         GROUP BY service_key, day
-         ORDER BY day ASC`
+         GROUP BY service_key, bucket_start
+         ORDER BY bucket_start ASC`
       )
-      .bind(since90d)
-      .all<DailyAggRow>(),
+      .bind(
+        WIB_OFFSET_SECONDS,
+        BAR_INTERVAL_SECONDS,
+        BAR_INTERVAL_SECONDS,
+        WIB_OFFSET_SECONDS,
+        oldestBucketStart
+      )
+      .all<BucketAggRow>(),
     db
       .prepare(
         `SELECT
            service_key,
-           SUM(CASE WHEN status IN ('operational','degraded','down') THEN 1 ELSE 0 END) AS total,
-           SUM(CASE WHEN status = 'down' THEN 1 ELSE 0 END) AS down
+           SUM(CASE WHEN ts >= ? AND status IN ('operational','degraded','down') THEN 1 ELSE 0 END) AS total_24h,
+           SUM(CASE WHEN ts >= ? AND status = 'down' THEN 1 ELSE 0 END) AS down_24h,
+           SUM(CASE WHEN ts >= ? AND status IN ('operational','degraded','down') THEN 1 ELSE 0 END) AS total_30d,
+           SUM(CASE WHEN ts >= ? AND status = 'down' THEN 1 ELSE 0 END) AS down_30d,
+           SUM(CASE WHEN status IN ('operational','degraded','down') THEN 1 ELSE 0 END) AS total_90d,
+           SUM(CASE WHEN status = 'down' THEN 1 ELSE 0 END) AS down_90d
          FROM service_snapshots
          WHERE ts >= ?
          GROUP BY service_key`
       )
-      .bind(since24h)
-      .all<{ service_key: string; total: number; down: number }>(),
+      .bind(since24h, since24h, since30d, since30d, since90d)
+      .all<UptimeWindowRow>(),
     db
       .prepare("SELECT * FROM workload_snapshots ORDER BY ts DESC LIMIT 1")
       .first<WorkloadRow>(),
@@ -234,21 +253,20 @@ async function buildPublicStatus(env: Env): Promise<PublicStatusPayload> {
     latestMap.set(r.service_key, r);
   }
 
-  const dailyByService = new Map<string, DailyAggRow[]>();
-  for (const r of dailyRes.results ?? []) {
-    const arr = dailyByService.get(r.service_key) ?? [];
-    arr.push(r);
-    dailyByService.set(r.service_key, arr);
+  const bucketsByService = new Map<string, Map<number, BucketAggRow>>();
+  for (const r of bucketRes.results ?? []) {
+    let svcMap = bucketsByService.get(r.service_key);
+    if (!svcMap) {
+      svcMap = new Map<number, BucketAggRow>();
+      bucketsByService.set(r.service_key, svcMap);
+    }
+    svcMap.set(r.bucket_start, r);
   }
 
-  const u24Map = new Map<string, number | null>();
-  for (const r of uptime24hRes.results ?? []) {
-    u24Map.set(r.service_key, r.total > 0 ? round2(((r.total - r.down) / r.total) * 100) : null);
+  const uptimeMap = new Map<string, UptimeWindowRow>();
+  for (const r of uptimeWindowsRes.results ?? []) {
+    uptimeMap.set(r.service_key, r);
   }
-
-  const dayKeys90 = buildDayKeys(90);
-  const minDay30 = dayKeys90[dayKeys90.length - 30] ?? dayKeys90[0];
-  const minDay90 = dayKeys90[0];
 
   let anyDown = false;
   let anyDegraded = false;
@@ -259,15 +277,18 @@ async function buildPublicStatus(env: Env): Promise<PublicStatusPayload> {
     if (status === "down") anyDown = true;
     else if (status === "degraded") anyDegraded = true;
 
-    const svcDays = dailyByService.get(def.key) ?? [];
-    const byDay = new Map<string, DailyAggRow>();
-    for (const d of svcDays) byDay.set(d.day, d);
+    const byBucket = bucketsByService.get(def.key) ?? new Map<number, BucketAggRow>();
+    const win = uptimeMap.get(def.key);
 
-    const dailyBars: DailyUptimeBucket[] = dayKeys90.map((day) => {
-      const row = byDay.get(day);
+    const dailyBars: DailyUptimeBucket[] = bucketStarts.map((startUnix) => {
+      const endUnix = startUnix + BAR_INTERVAL_SECONDS;
+      const dayLabel = new Date(startUnix * 1000).toISOString();
+      const row = byBucket.get(startUnix);
       if (!row || row.checks === 0) {
         return {
-          day,
+          day: dayLabel,
+          startUnix,
+          endUnix,
           checks: 0,
           upChecks: 0,
           degradedChecks: 0,
@@ -278,7 +299,9 @@ async function buildPublicStatus(env: Env): Promise<PublicStatusPayload> {
       }
       const total = row.up_checks + row.degraded_checks + row.down_checks;
       return {
-        day,
+        day: dayLabel,
+        startUnix,
+        endUnix,
         checks: total,
         upChecks: row.up_checks,
         degradedChecks: row.degraded_checks,
@@ -293,9 +316,9 @@ async function buildPublicStatus(env: Env): Promise<PublicStatusPayload> {
       status,
       latencyMs: lat?.latency_ms ?? 0,
       httpCode: lat?.http_code ?? null,
-      uptime24h: u24Map.get(def.key) ?? null,
-      uptime30d: calcUptimePct(svcDays, minDay30),
-      uptime90d: calcUptimePct(svcDays, minDay90),
+      uptime24h: win ? calcRatioPct(win.total_24h, win.down_24h) : null,
+      uptime30d: win ? calcRatioPct(win.total_30d, win.down_30d) : null,
+      uptime90d: win ? calcRatioPct(win.total_90d, win.down_90d) : null,
       dailyBars,
     };
   });
@@ -331,6 +354,8 @@ async function buildPublicStatus(env: Env): Promise<PublicStatusPayload> {
     updatedUnix,
     cache: "MISS",
     dailyLimit,
+    barIntervalHours: BAR_INTERVAL_HOURS,
+    barCount: BAR_COUNT,
     services,
     workload: {
       analyticsAvailable: Boolean(workloadRow?.analytics_available),
