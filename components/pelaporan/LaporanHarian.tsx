@@ -27,6 +27,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import { useToast } from "@/hooks/use-toast"
+import { auth } from "@/lib/ConfigFirebase"
 import { formatYMD, WeatherRecord, aggregateDaily, aggregateDailyUTC } from "@/lib/weatherUtils"
 import {
   downloadBlob,
@@ -246,9 +247,16 @@ Tekanan Udara Rata-Rata: ${pressAvg} (Min: ${pressMin}, Maks: ${pressMax})`
 
     try {
       // Primary path: render via server next/og ImageResponse so output is byte-identical to Telegram
+      await auth.authStateReady()
+      const idToken = await auth.currentUser?.getIdToken()
+      const headers: Record<string, string> = { "Content-Type": "application/json" }
+      if (idToken) {
+        headers.Authorization = `Bearer ${idToken}`
+      }
+
       const response = await fetch("/api/weather/daily-report/image", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify(infographicPayload),
       })
 

@@ -1,11 +1,11 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { format } from "date-fns";
+import { auth } from "@/lib/ConfigFirebase";
 import {
   SensorDate,
   BatchSensorFieldUpdate,
-  SensorCorrectionAuditLog,
   batchUpdateSensorFields,
-  logSensorCorrection,
+  type ServerBatchAuditInput,
   type LogCorrectionResult,
 } from "@/lib/FetchingSensorData";
 import {
@@ -108,12 +108,18 @@ export function useCorrectionEngine({
   const [showConfirmModal, setShowConfirmModal] = useState<boolean>(false);
   const [auditNotes, setAuditNotes] = useState<string>("");
 
-  // Invalidate cache
+  // Invalidate cache (authenticated Admin request)
   const invalidateServerSensorCache = useCallback(async (sid: string) => {
     try {
+      await auth.authStateReady();
+      const idToken = await auth.currentUser?.getIdToken();
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (idToken) {
+        headers.Authorization = `Bearer ${idToken}`;
+      }
       await fetch("/api/sensors", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ action: "invalidate", sensorId: sid }),
       });
     } catch {
@@ -967,9 +973,6 @@ export function useCorrectionEngine({
         }
       }
 
-      const updatedCount = await batchUpdateSensorFields(sensorId, updates);
-      await invalidateServerSensorCache(sensorId);
-
       const affectedFields: string[] = [selectedVar.key];
       const fieldCounts: Record<string, number> = {
         [selectedVar.key]: primaryUpdateCount,
@@ -1006,9 +1009,8 @@ export function useCorrectionEngine({
       const sampleDiffs = pickRepresentativeSampleDiffs(sampleCandidates, 25);
 
       const nowMs = Date.now();
-      const auditLog: SensorCorrectionAuditLog = {
+      const auditPayload: ServerBatchAuditInput = {
         timestamp: nowMs,
-        sensorId,
         actionCategory,
         field: selectedVar.key,
         affectedFields,
@@ -1055,7 +1057,7 @@ export function useCorrectionEngine({
             syncPressureRecovery && selectedVar.key === "temperature" ? true : undefined,
           pressureRecoveredCount: pressureUpdateCount > 0 ? pressureUpdateCount : undefined,
         },
-        pointCount: updatedCount,
+        pointCount: updates.length,
         totalCheckedCount: correctedResults.length,
         statsSummary,
         sampleDiffs,
@@ -1065,20 +1067,21 @@ export function useCorrectionEngine({
           startDateFormatted: `${loadedContext.startDateStr} ${loadedContext.startTimeStr} WIB`,
           endDateFormatted: `${loadedContext.endDateStr} ${loadedContext.endTimeStr} WIB`,
         },
-        appliedAt: new Date(nowMs).toISOString(),
-        appliedBy: user?.displayName || user?.email || "Admin Operator",
         notes: auditNotes.trim() || undefined,
       };
 
-      // Pisahkan try/catch agar kegagalan penulisan audit Firestore tidak pernah tersamar
-      let auditResult: LogCorrectionResult | null = null;
-      try {
-        auditResult = await logSensorCorrection(auditLog);
-      } catch (auditErr: any) {
-        console.error("Data RTDB tersimpan, tetapi gagal menulis audit Firestore:", auditErr);
+      // Server menulis RTDB + mencatat log audit Firestore + menginvalidasi cache secara terkoordinasi
+      const writeResult = await batchUpdateSensorFields(sensorId, updates, 250, {
+        auditLog: auditPayload,
+      });
+      const updatedCount = writeResult.updatedCount;
+      const auditResult: LogCorrectionResult | null = writeResult.auditResult;
+
+      if (writeResult.auditError) {
+        console.error("Data RTDB tersimpan, tetapi gagal menulis audit Firestore di server:", writeResult.auditError);
         toast({
           title: "Peringatan: Log Audit Gagal Disimpan",
-          description: `Data sensor berhasil diperbarui di RTDB (${updatedCount} titik), tetapi gagal mencatat riwayat audit ke Firestore: ${auditErr?.message || "Akses ditolak / jaringan bermasalah"}.`,
+          description: `Data sensor berhasil diperbarui di RTDB (${updatedCount} titik), tetapi gagal mencatat riwayat audit ke Firestore: ${writeResult.auditError}.`,
           variant: "warning",
         });
       }

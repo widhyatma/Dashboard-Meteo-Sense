@@ -1,20 +1,22 @@
 // lib/FetchingSensorData.ts
-import { rtdb } from "@/lib/ConfigFirebase"; // Mengimpor instance Realtime Database yang sudah diinisialisasi
+import { auth, rtdb } from "@/lib/ConfigFirebase"; // Mengimpor instance Auth & Realtime Database (read-only di client)
 import {
   ref,
   query,
   orderByKey,
   limitToLast,
   get,
-  remove,
-  update,
   startAt,
   endAt,
   orderByChild,
   equalTo,
-} from "firebase/database"; // Tambahkan 'orderByChild' dan 'equalTo'
+} from "firebase/database"; // Operasi tulis RTDB dipindahkan 100% ke server (/api/sensors/batch-correct)
 import { withCalibration } from "@/lib/calibration/applyCalibration";
 import { computeCumulativeRainDeltaStep, RainStepInput } from "@/lib/rainCounterUtils";
+import type {
+  LogCorrectionResult,
+  SensorCorrectionAuditLog,
+} from "@/lib/correctionAuditFirestore";
 
 export interface SensorValue {
   temperature: number;
@@ -545,25 +547,93 @@ export async function fetchSensorData(
   }
 }
 
-/**
- * Menghapus semua data sensor untuk sensorId tertentu.
- * @param sensorId - ID sensor yang datanya akan dihapus.
- * @returns Sebuah promise yang akan resolve ketika data berhasil dihapus.
- */
-export async function deleteSensorData(sensorId: string): Promise<void> {
-  console.log(`deleteSensorData called for sensorId: ${sensorId}`);
-  try {
-    const dataRef = ref(rtdb, `auto_weather_stat/${sensorId}/data`);
-    await remove(dataRef);
-    console.log(`Successfully deleted data for sensor ${sensorId}`);
-  } catch (error) {
-    console.error(`Gagal menghapus data untuk sensor ${sensorId}:`, error);
-    throw error;
+export interface ServerBatchCorrectResult {
+  updatedCount: number;
+  auditResult: LogCorrectionResult | null;
+  auditError?: string | null;
+}
+
+export interface ServerBatchAuditInput {
+  timestamp?: number;
+  actionCategory?: SensorCorrectionAuditLog["actionCategory"];
+  field: string;
+  affectedFields?: string[];
+  fieldCounts?: Record<string, number>;
+  method: string;
+  parameters?: Record<string, unknown>;
+  range: SensorCorrectionAuditLog["range"];
+  pointCount: number;
+  totalCheckedCount?: number;
+  statsSummary?: SensorCorrectionAuditLog["statsSummary"];
+  sampleDiffs?: SensorCorrectionAuditLog["sampleDiffs"];
+  notes?: string;
+}
+
+async function postSensorBatchCorrect(
+  payload: Record<string, unknown>
+): Promise<{
+  ok: boolean;
+  updatedCount?: number;
+  auditResult?: LogCorrectionResult | null;
+  auditError?: string;
+  error?: string;
+}> {
+  await auth.authStateReady();
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error("Autentikasi Admin diperlukan untuk memodifikasi data sensor.");
   }
+
+  const idToken = await currentUser.getIdToken();
+  const res = await fetch("/api/sensors/batch-correct", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const json = (await res.json().catch(() => null)) as {
+    ok?: boolean;
+    updatedCount?: number;
+    auditResult?: LogCorrectionResult | null;
+    auditError?: string;
+    error?: string;
+    issues?: Array<{ path?: string; message?: string }>;
+  } | null;
+
+  if (!res.ok || !json?.ok) {
+    const issueMsg =
+      json?.issues && json.issues.length > 0
+        ? ` (${json.issues[0].path ? `${json.issues[0].path}: ` : ""}${json.issues[0].message || ""})`
+        : "";
+    throw new Error((json?.error || `Permintaan ditolak server (HTTP ${res.status}).`) + issueMsg);
+  }
+
+  return {
+    ok: true,
+    updatedCount: json.updatedCount ?? 0,
+    auditResult: json.auditResult ?? null,
+    auditError: json.auditError,
+  };
 }
 
 /**
- * Mengedit data sensor berdasarkan timestamp.
+ * Menghapus semua data sensor untuk sensorId tertentu melalui server API (/api/sensors/batch-correct).
+ * @param sensorId - ID sensor yang datanya akan dihapus.
+ */
+export async function deleteSensorData(sensorId: string): Promise<void> {
+  await postSensorBatchCorrect({
+    mode: "delete_all",
+    sensorId,
+    confirmDeleteAll: true,
+    invalidateCache: true,
+  });
+}
+
+/**
+ * Mengedit data sensor berdasarkan timestamp melalui server API (/api/sensors/batch-correct).
  * @param sensorId - ID sensor.
  * @param timestamp - Timestamp (milidetik) data yang akan diedit.
  * @param newData - Data baru yang akan diupdate (partial).
@@ -573,20 +643,28 @@ export async function editSensorDataByTimestamp(
   timestamp: number,
   newData: Partial<SensorValue>
 ): Promise<void> {
-  // Konversi timestamp ke detik (key di database)
   const timestampInSeconds = Math.floor(timestamp / 1000);
-  const dataRef = ref(rtdb, `auto_weather_stat/${sensorId}/data/${timestampInSeconds}`);
-  try {
-    await update(dataRef, newData);
-    console.log(`Data sensor pada timestamp ${timestampInSeconds} berhasil diupdate.`);
-  } catch (error) {
-    console.error(`Gagal mengedit data sensor pada timestamp ${timestampInSeconds}:`, error);
-    throw error;
+  const cleanFields: Record<string, number | string> = {};
+  for (const [k, v] of Object.entries(newData as Record<string, unknown>)) {
+    if (typeof v === "number" && Number.isFinite(v)) {
+      cleanFields[k] = v;
+    } else if (typeof v === "string" && v.trim()) {
+      cleanFields[k] = v.trim();
+    }
   }
+  if (Object.keys(cleanFields).length === 0) return;
+
+  await postSensorBatchCorrect({
+    mode: "edit_record",
+    sensorId,
+    timestampInSeconds,
+    fields: cleanFields,
+    invalidateCache: true,
+  });
 }
 
 /**
- * Menghapus data sensor berdasarkan timestamp.
+ * Menghapus data sensor berdasarkan timestamp melalui server API (/api/sensors/batch-correct).
  * @param sensorId - ID sensor.
  * @param timestamp - Timestamp (milidetik) data yang akan dihapus.
  */
@@ -594,16 +672,13 @@ export async function deleteSensorDataByTimestamp(
   sensorId: string,
   timestamp: number
 ): Promise<void> {
-  // Konversi timestamp ke detik (key di database)
   const timestampInSeconds = Math.floor(timestamp / 1000);
-  const dataRef = ref(rtdb, `auto_weather_stat/${sensorId}/data/${timestampInSeconds}`);
-  try {
-    await remove(dataRef);
-    console.log(`Data sensor pada timestamp ${timestampInSeconds} berhasil dihapus.`);
-  } catch (error) {
-    console.error(`Gagal menghapus data sensor pada timestamp ${timestampInSeconds}:`, error);
-    throw error;
-  }
+  await postSensorBatchCorrect({
+    mode: "delete_record",
+    sensorId,
+    timestampInSeconds,
+    invalidateCache: true,
+  });
 }
 
 export interface BatchSensorFieldUpdate {
@@ -659,51 +734,91 @@ function stripUndefinedForRtdb<T>(value: T): T {
 }
 
 /**
- * Melakukan pembaruan massal (batch update) secara atomik multi-path di Firebase RTDB.
+ * Melakukan pembaruan massal (batch update) secara aman melalui server API (/api/sensors/batch-correct)
+ * dengan chunking otomatis, validasi fisika di server, pencatatan audit log terkoordinasi, & invalidasi cache.
  */
 export async function batchUpdateSensorFields(
   sensorId: string,
   updates: BatchSensorFieldUpdate[],
-  chunkSize: number = 200
-): Promise<number> {
-  if (!updates || updates.length === 0) return 0;
-  const sanitizedUpdates = updates.filter(
-    (item) =>
-      Number.isFinite(item.timestampInSeconds) &&
-      item.newValue !== undefined &&
-      (typeof item.newValue !== "number" || Number.isFinite(item.newValue))
-  );
-  if (sanitizedUpdates.length === 0) return 0;
-
-  let updatedCount = 0;
-  for (let i = 0; i < sanitizedUpdates.length; i += chunkSize) {
-    const chunk = sanitizedUpdates.slice(i, i + chunkSize);
-    const multiUpdates: Record<string, number | string> = {};
-    for (const item of chunk) {
-      multiUpdates[`auto_weather_stat/${sensorId}/data/${Math.floor(item.timestampInSeconds)}/${item.field}`] =
-        item.newValue;
-    }
-    await update(ref(rtdb), multiUpdates);
-    updatedCount += chunk.length;
+  chunkSize: number = 250,
+  options?: { auditLog?: ServerBatchAuditInput }
+): Promise<ServerBatchCorrectResult> {
+  if (!updates || updates.length === 0) {
+    return { updatedCount: 0, auditResult: null, auditError: null };
   }
-  return updatedCount;
+  const sanitizedUpdates = updates
+    .filter(
+      (item) =>
+        Number.isFinite(item.timestampInSeconds) &&
+        item.newValue !== undefined &&
+        (typeof item.newValue !== "number" || Number.isFinite(item.newValue))
+    )
+    .map((item) => ({
+      timestampInSeconds: Math.floor(item.timestampInSeconds),
+      field: item.field,
+      newValue: item.newValue,
+    }));
+
+  if (sanitizedUpdates.length === 0) {
+    return { updatedCount: 0, auditResult: null, auditError: null };
+  }
+
+  const safeChunkSize = Math.min(450, Math.max(1, Math.floor(chunkSize)));
+  let updatedCount = 0;
+  let finalAuditResult: LogCorrectionResult | null = null;
+  let finalAuditError: string | null = null;
+
+  for (let i = 0; i < sanitizedUpdates.length; i += safeChunkSize) {
+    const chunk = sanitizedUpdates.slice(i, i + safeChunkSize);
+    const isLastChunk = i + safeChunkSize >= sanitizedUpdates.length;
+
+    const resp = await postSensorBatchCorrect({
+      mode: "field_updates",
+      sensorId,
+      updates: chunk,
+      invalidateCache: isLastChunk,
+      ...(isLastChunk && options?.auditLog
+        ? {
+            auditLog: {
+              ...options.auditLog,
+              pointCount: sanitizedUpdates.length,
+            },
+          }
+        : {}),
+    });
+
+    updatedCount += resp.updatedCount ?? chunk.length;
+    if (isLastChunk) {
+      finalAuditResult = resp.auditResult ?? null;
+      finalAuditError = resp.auditError ?? null;
+    }
+  }
+
+  return {
+    updatedCount,
+    auditResult: finalAuditResult,
+    auditError: finalAuditError,
+  };
 }
 
 /**
- * Menulis sekumpulan node hasil Gap Imputation ke Firebase RTDB secara multi-path atomik per field
- * sehingga aman membuat node baru lengkap maupun mengisi field pada timestamp eksisting.
+ * Menulis sekumpulan node hasil Gap Imputation melalui server API (/api/sensors/batch-correct)
+ * dengan chunking otomatis, validasi fisika di server, pencatatan audit log terkoordinasi, & invalidasi cache.
  */
 export async function batchWriteGapImputedNodes(
   sensorId: string,
   nodes: GapImputedNodePayload[],
-  maxPathsPerChunk: number = 400
-): Promise<number> {
-  if (!nodes || nodes.length === 0) return 0;
+  maxPathsPerChunk: number = 900,
+  options?: { auditLog?: ServerBatchAuditInput }
+): Promise<ServerBatchCorrectResult> {
+  if (!nodes || nodes.length === 0) {
+    return { updatedCount: 0, auditResult: null, auditError: null };
+  }
 
-  let writtenNodeCount = 0;
-  let currentUpdates: Record<string, number | string | boolean> = {};
-  let currentPathCount = 0;
-  let currentChunkNodes = 0;
+  const sanitizedNodes: Array<{
+    timestampInSeconds: number;
+    fields: Record<string, number | string | boolean>;
+  }> = [];
 
   for (const node of nodes) {
     if (!Number.isFinite(node.timestampInSeconds)) continue;
@@ -714,27 +829,75 @@ export async function batchWriteGapImputedNodes(
     );
     if (entries.length === 0) continue;
 
-    if (currentPathCount > 0 && currentPathCount + entries.length > maxPathsPerChunk) {
-      await update(ref(rtdb), currentUpdates);
-      writtenNodeCount += currentChunkNodes;
-      currentUpdates = {};
-      currentPathCount = 0;
-      currentChunkNodes = 0;
-    }
-
-    for (const [field, val] of entries) {
-      if (val !== undefined) {
-        currentUpdates[`auto_weather_stat/${sensorId}/data/${secKey}/${field}`] = val as number | string | boolean;
-        currentPathCount++;
+    const cleanMap: Record<string, number | string | boolean> = {};
+    for (const [k, v] of entries) {
+      if (v !== undefined) {
+        cleanMap[k] = v as number | string | boolean;
       }
     }
-    currentChunkNodes++;
+    sanitizedNodes.push({ timestampInSeconds: secKey, fields: cleanMap });
   }
 
-  if (currentPathCount > 0) {
-    await update(ref(rtdb), currentUpdates);
-    writtenNodeCount += currentChunkNodes;
+  if (sanitizedNodes.length === 0) {
+    return { updatedCount: 0, auditResult: null, auditError: null };
   }
 
-  return writtenNodeCount;
+  const safeMaxPaths = Math.min(1400, Math.max(50, Math.floor(maxPathsPerChunk)));
+  const safeMaxNodes = 200;
+  const chunks: Array<typeof sanitizedNodes> = [];
+  let currentChunk: typeof sanitizedNodes = [];
+  let currentPathCount = 0;
+
+  for (const node of sanitizedNodes) {
+    const fieldCount = Object.keys(node.fields).length;
+    if (
+      currentChunk.length > 0 &&
+      (currentPathCount + fieldCount > safeMaxPaths || currentChunk.length >= safeMaxNodes)
+    ) {
+      chunks.push(currentChunk);
+      currentChunk = [];
+      currentPathCount = 0;
+    }
+    currentChunk.push(node);
+    currentPathCount += fieldCount;
+  }
+  if (currentChunk.length > 0) {
+    chunks.push(currentChunk);
+  }
+
+  let writtenNodeCount = 0;
+  let finalAuditResult: LogCorrectionResult | null = null;
+  let finalAuditError: string | null = null;
+
+  for (let idx = 0; idx < chunks.length; idx++) {
+    const chunk = chunks[idx];
+    const isLastChunk = idx === chunks.length - 1;
+
+    const resp = await postSensorBatchCorrect({
+      mode: "gap_nodes",
+      sensorId,
+      nodes: chunk,
+      invalidateCache: isLastChunk,
+      ...(isLastChunk && options?.auditLog
+        ? {
+            auditLog: {
+              ...options.auditLog,
+              pointCount: sanitizedNodes.length,
+            },
+          }
+        : {}),
+    });
+
+    writtenNodeCount += resp.updatedCount ?? chunk.length;
+    if (isLastChunk) {
+      finalAuditResult = resp.auditResult ?? null;
+      finalAuditError = resp.auditError ?? null;
+    }
+  }
+
+  return {
+    updatedCount: writtenNodeCount,
+    auditResult: finalAuditResult,
+    auditError: finalAuditError,
+  };
 }

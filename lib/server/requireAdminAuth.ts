@@ -1,6 +1,7 @@
 // lib/server/requireAdminAuth.ts
 // Strict server-side Firebase Admin token & dual-layer Admin role verification.
 
+import "server-only";
 import { NextResponse } from "next/server";
 import {
   getAdminAuth,

@@ -2,6 +2,7 @@
 // Shared server-only Firebase Admin SDK singleton (safe for Vercel Node.js serverless).
 // Supports separated env vars (primary) and FIREBASE_SERVICE_ACCOUNT_KEY JSON string (optional).
 
+import "server-only";
 import { cert, getApps, initializeApp, type App, type Credential } from "firebase-admin/app";
 import { getAuth, type Auth } from "firebase-admin/auth";
 import { getDatabase, type Database } from "firebase-admin/database";

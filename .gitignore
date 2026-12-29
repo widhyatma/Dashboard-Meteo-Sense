@@ -44,3 +44,4 @@ firebase-debug.log
 .wrangler/
 .dev.vars
 workers/*/node_modules/
+docs/CLIENT_SENSITIVE_AUDIT.md

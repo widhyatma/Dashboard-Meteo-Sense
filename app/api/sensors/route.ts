@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAdminAuth } from "@/lib/server/requireAdminAuth";
 import {
   fetchRtdbByValueRest,
   fetchRtdbDeltaRest,
@@ -15,6 +16,7 @@ import {
 } from "@/lib/server/vercelCache";
 import { compressTimeSeries } from "@/lib/compression/adaptiveTimeSeries";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
@@ -235,6 +237,13 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const authResult = await requireAdminAuth(request, {
+    forbiddenMessage: "Hanya Admin yang dapat melakukan invalidasi cache sensor.",
+  });
+  if (!authResult.ok) {
+    return authResult.response;
+  }
+
   try {
     const body = (await request.json().catch(() => ({}))) as {
       action?: string;

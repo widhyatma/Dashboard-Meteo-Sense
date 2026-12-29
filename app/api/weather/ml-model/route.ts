@@ -1,6 +1,8 @@
 // app/api/weather/ml-model/route.ts
 import { NextResponse } from "next/server";
+import { requireAdminAuth } from "@/lib/server/requireAdminAuth";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export interface MLModelTrainRequest {
@@ -100,6 +102,13 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const authResult = await requireAdminAuth(request, {
+    forbiddenMessage: "Hanya Admin yang diizinkan menjalankan inferensi atau optimasi model ML.",
+  });
+  if (!authResult.ok) {
+    return authResult.response;
+  }
+
   try {
     const body = (await request.json()) as MLModelRequestPayload;
     const action = body?.action;

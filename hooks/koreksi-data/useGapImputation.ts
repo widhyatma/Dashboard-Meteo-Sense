@@ -1,9 +1,10 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { format } from "date-fns";
+import { auth } from "@/lib/ConfigFirebase";
 import {
   SensorDate,
   batchWriteGapImputedNodes,
-  logSensorCorrection,
+  type ServerBatchAuditInput,
   type LogCorrectionResult,
 } from "@/lib/FetchingSensorData";
 import {
@@ -84,9 +85,15 @@ export function useGapImputation({
 
   const invalidateServerSensorCache = useCallback(async (sid: string) => {
     try {
+      await auth.authStateReady();
+      const idToken = await auth.currentUser?.getIdToken();
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (idToken) {
+        headers.Authorization = `Bearer ${idToken}`;
+      }
       await fetch("/api/sensors", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ action: "invalidate", sensorId: sid }),
       });
     } catch {
@@ -453,9 +460,6 @@ export function useGapImputation({
         selfHistoryRecords
       );
 
-      const writtenNodes = await batchWriteGapImputedNodes(sensorId, nodePayloads);
-      await invalidateServerSensorCache(sensorId);
-
       // Hitung variabel riil yang benar-benar terisi pada nodePayloads
       const fieldCounts: Record<string, number> = {};
       for (const node of nodePayloads) {
@@ -504,47 +508,50 @@ export function useGapImputation({
         : `${loadedContext.endDateStr} ${loadedContext.endTimeStr} WIB`;
 
       const nowMs = Date.now();
-      let auditResult: LogCorrectionResult | null = null;
-      try {
-        auditResult = await logSensorCorrection({
-          sensorId,
-          timestamp: nowMs,
-          actionCategory: "gap_imputation",
-          field: selectedVar.key,
-          affectedFields,
-          fieldCounts,
-          method: `GAP_IMPUTATION_${gapImputeMethod.toUpperCase()}`,
-          pointCount: writtenNodes,
-          totalCheckedCount: imputationResult.grid.length,
-          statsSummary,
-          sampleDiffs,
-          range: {
-            start: startEpoch,
-            end: endEpoch,
-            startDateFormatted: `${loadedContext.startDateStr} ${loadedContext.startTimeStr} WIB`,
-            endDateFormatted: effectiveEndDateFormatted,
-          },
-          parameters: {
-            microGapLimit: gapMicroLimitMinutes,
-            gapMethod: gapImputeMethod,
-            boundaryBridging: enableGapBridging,
-            physicsPostProcess: enableGapPhysics,
-            totalGapsFilled: writtenNodes,
-            multiVarCompleted: affectedFields.length > 1,
-            companionStation:
-              solarRefStationId && solarRefStationId !== sensorId ? solarRefStationId : undefined,
-          },
-          appliedAt: new Date(nowMs).toISOString(),
-          appliedBy: user?.displayName || user?.email || "Admin Operator",
-          notes:
-            imputationAuditNotes.trim() ||
-            `Imputasi celah data ${writtenNodes} menit (${affectedFields.length} variabel)`,
-        });
-      } catch (auditErr: any) {
-        console.error("Imputasi RTDB tersimpan, tetapi gagal menulis audit Firestore:", auditErr);
+      const auditPayload: ServerBatchAuditInput = {
+        timestamp: nowMs,
+        actionCategory: "gap_imputation",
+        field: selectedVar.key,
+        affectedFields,
+        fieldCounts,
+        method: `GAP_IMPUTATION_${gapImputeMethod.toUpperCase()}`,
+        pointCount: nodePayloads.length,
+        totalCheckedCount: imputationResult.grid.length,
+        statsSummary,
+        sampleDiffs,
+        range: {
+          start: startEpoch,
+          end: endEpoch,
+          startDateFormatted: `${loadedContext.startDateStr} ${loadedContext.startTimeStr} WIB`,
+          endDateFormatted: effectiveEndDateFormatted,
+        },
+        parameters: {
+          microGapLimit: gapMicroLimitMinutes,
+          gapMethod: gapImputeMethod,
+          boundaryBridging: enableGapBridging,
+          physicsPostProcess: enableGapPhysics,
+          totalGapsFilled: nodePayloads.length,
+          multiVarCompleted: affectedFields.length > 1,
+          companionStation:
+            solarRefStationId && solarRefStationId !== sensorId ? solarRefStationId : undefined,
+        },
+        notes:
+          imputationAuditNotes.trim() ||
+          `Imputasi celah data ${nodePayloads.length} menit (${affectedFields.length} variabel)`,
+      };
+
+      // Server menulis RTDB + mencatat log audit Firestore + menginvalidasi cache secara terkoordinasi
+      const writeResult = await batchWriteGapImputedNodes(sensorId, nodePayloads, 900, {
+        auditLog: auditPayload,
+      });
+      const writtenNodes = writeResult.updatedCount;
+      const auditResult: LogCorrectionResult | null = writeResult.auditResult;
+
+      if (writeResult.auditError) {
+        console.error("Imputasi RTDB tersimpan, tetapi gagal menulis audit Firestore di server:", writeResult.auditError);
         toast({
           title: "Peringatan: Log Audit Gagal Disimpan",
-          description: `Imputasi ${writtenNodes} node berhasil tersimpan di RTDB, tetapi gagal mencatat riwayat audit ke Firestore: ${auditErr?.message || "Akses ditolak / jaringan bermasalah"}.`,
+          description: `Imputasi ${writtenNodes} node berhasil tersimpan di RTDB, tetapi gagal mencatat riwayat audit ke Firestore: ${writeResult.auditError}.`,
           variant: "warning",
         });
       }

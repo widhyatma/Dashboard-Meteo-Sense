@@ -4,6 +4,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { isReanalysisNode } from "@/lib/nodeRole";
+import { requireAdminAuth } from "@/lib/server/requireAdminAuth";
 import {
   getDailyRainfallCategory,
   type DailyInfographicImagePayload,
@@ -35,6 +36,13 @@ const dailyInfographicPayloadSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const authResult = await requireAdminAuth(request, {
+    forbiddenMessage: "Hanya Admin yang diizinkan merender infografis laporan harian.",
+  });
+  if (!authResult.ok) {
+    return authResult.response;
+  }
+
   try {
     const rawBody = await request.json().catch(() => null);
     if (!rawBody || typeof rawBody !== "object") {

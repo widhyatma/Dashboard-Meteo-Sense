@@ -2,6 +2,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import { auth } from "@/lib/ConfigFirebase";
 import dynamic from "next/dynamic";
 import {
   Card,
@@ -94,13 +95,28 @@ export default function MlForecastingExperimentCard() {
     }
   };
 
+  const getAuthHeaders = async (): Promise<Record<string, string>> => {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    try {
+      await auth.authStateReady();
+      const token = await auth.currentUser?.getIdToken();
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+    } catch {
+      // Fallback: server will return 401/403 if unauthenticated
+    }
+    return headers;
+  };
+
   // Run ML Inference (Python XGBoost Hurdle / LSTM Hurdle / Bayesian LSTM + SHAP)
   const runMlInference = async () => {
     setLoadingMl(true);
     try {
+      const headers = await getAuthHeaders();
       const res = await fetch(`/api/weather/ml-model`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           action: "predict",
           model: selectedModel,
@@ -124,9 +140,10 @@ export default function MlForecastingExperimentCard() {
   const runOptunaOptimization = async () => {
     setLoadingOptuna(true);
     try {
+      const headers = await getAuthHeaders();
       const res = await fetch(`/api/weather/ml-model`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           action: "optimize",
           stationId: selectedStation,
