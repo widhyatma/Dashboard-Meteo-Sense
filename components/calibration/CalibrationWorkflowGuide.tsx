@@ -109,7 +109,7 @@ export function CalibrationWorkflowGuide() {
                   </Badge>
                 </div>
                 <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                  Mesin bias correction menguji <strong>11 algoritma matematis</strong> secara simultan terhadap data kalibrasi (70% train) dan menguji keandalannya pada data independen (30% test). Algoritma dengan error RMSE terendah dan korelasi R² tertinggi direkomendasikan di puncak Leaderboard. Klik <strong>"Terapkan Parameter ke Sensor"</strong> untuk menyimpan model ke Draf Staging stasiun.
+                  Mesin bias correction menguji <strong>11 algoritma matematis</strong> secara simultan terhadap data kalibrasi (70% train) dan menguji keandalannya pada data independen (30% test). Algoritma dengan error RMSE terendah dan korelasi R² tertinggi direkomendasikan di puncak Leaderboard. Klik <strong>&quot;Terapkan Parameter ke Sensor&quot;</strong> untuk menyimpan model ke Draf Staging stasiun.
                 </p>
               </div>
             </div>
@@ -129,7 +129,7 @@ export function CalibrationWorkflowGuide() {
                   </Badge>
                 </div>
                 <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                  Semua parameter yang Anda drafkan dari berbagai variabel (mis. Suhu, Kelembapan, Tekanan) terkumpul di <strong>Staging Area</strong>. Anda dapat melihat kurva transfer fungsi matematika, menyimulasikan output, lalu klik <strong>"Simpan &amp; Terapkan ke Firestore"</strong> agar formulasi aktif diterapkan pada seluruh dashboard dan laporan analitis.
+                  Semua parameter yang Anda drafkan dari berbagai variabel (mis. Suhu, Kelembapan, Tekanan) terkumpul di <strong>Staging Area</strong>. Anda dapat melihat kurva transfer fungsi matematika, menyimulasikan output, lalu klik <strong>&quot;Simpan &amp; Terapkan ke Firestore&quot;</strong> agar formulasi aktif diterapkan pada seluruh dashboard dan laporan analitis.
                 </p>
               </div>
             </div>

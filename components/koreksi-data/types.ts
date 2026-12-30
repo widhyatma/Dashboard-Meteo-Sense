@@ -13,15 +13,23 @@ import {
 } from "lucide-react";
 import { SensorDate } from "@/lib/FetchingSensorData";
 
+export type SolarRefSource = "self_history" | "station_aws" | "model_global";
+export type ReferenceModelType =
+  | "global_nwp"
+  | "global_reanalysis"
+  | "reanalysis_firestore";
+
 export interface WeatherVarMeta {
   key: string;
   label: string;
   unit: string;
   icon: React.ElementType;
-  wmoMin: number;
-  wmoMax: number;
+  physicalMin: number;
+  physicalMax: number;
+  tropicalMin: number;
+  tropicalMax: number;
   step: number;
-  spikeThreshold: number; // Max realistic change between consecutive timestamps (5-min interval)
+  spikeThreshold: number; // Max realistic change per 1-minute base step
   decimals: number;
 }
 
@@ -31,10 +39,12 @@ export const WEATHER_VARIABLES: WeatherVarMeta[] = [
     label: "Suhu Udara",
     unit: "°C",
     icon: Flame,
-    wmoMin: 15.0,
-    wmoMax: 45.0,
+    physicalMin: -10.0,
+    physicalMax: 55.0,
+    tropicalMin: 13.8,
+    tropicalMax: 41.9,
     step: 0.1,
-    spikeThreshold: 3.5,
+    spikeThreshold: 2.0,
     decimals: 2,
   },
   {
@@ -42,10 +52,12 @@ export const WEATHER_VARIABLES: WeatherVarMeta[] = [
     label: "Kelembapan Relatif (RH)",
     unit: "%",
     icon: Droplets,
-    wmoMin: 0.0,
-    wmoMax: 100.0,
+    physicalMin: 0.0,
+    physicalMax: 100.0,
+    tropicalMin: 0.0,
+    tropicalMax: 100.0,
     step: 0.5,
-    spikeThreshold: 20.0,
+    spikeThreshold: 15.0,
     decimals: 1,
   },
   {
@@ -53,10 +65,12 @@ export const WEATHER_VARIABLES: WeatherVarMeta[] = [
     label: "Tekanan Udara",
     unit: "hPa",
     icon: Gauge,
-    wmoMin: 850.0,
-    wmoMax: 1080.0,
+    physicalMin: 965.24,
+    physicalMax: 1055.24,
+    tropicalMin: 985.24,
+    tropicalMax: 1035.24,
     step: 0.5,
-    spikeThreshold: 4.0,
+    spikeThreshold: 1.5,
     decimals: 2,
   },
   {
@@ -64,10 +78,12 @@ export const WEATHER_VARIABLES: WeatherVarMeta[] = [
     label: "Titik Embun",
     unit: "°C",
     icon: Droplets,
-    wmoMin: 10.0,
-    wmoMax: 35.0,
+    physicalMin: -15.0,
+    physicalMax: 45.0,
+    tropicalMin: 7.8,
+    tropicalMax: 34.9,
     step: 0.1,
-    spikeThreshold: 4.0,
+    spikeThreshold: 2.0,
     decimals: 2,
   },
   {
@@ -75,10 +91,12 @@ export const WEATHER_VARIABLES: WeatherVarMeta[] = [
     label: "Curah Hujan",
     unit: "mm",
     icon: CloudRain,
-    wmoMin: 0.0,
-    wmoMax: 120.0,
+    physicalMin: 0.0,
+    physicalMax: 1000.0,
+    tropicalMin: 0.0,
+    tropicalMax: 500.0,
     step: 0.2,
-    spikeThreshold: 40.0,
+    spikeThreshold: 25.0,
     decimals: 2,
   },
   {
@@ -86,10 +104,12 @@ export const WEATHER_VARIABLES: WeatherVarMeta[] = [
     label: "Laju Hujan",
     unit: "mm/jam",
     icon: CloudRain,
-    wmoMin: 0.0,
-    wmoMax: 300.0,
+    physicalMin: 0.0,
+    physicalMax: 500.0,
+    tropicalMin: 0.0,
+    tropicalMax: 300.0,
     step: 1.0,
-    spikeThreshold: 150.0,
+    spikeThreshold: 120.0,
     decimals: 2,
   },
   {
@@ -97,10 +117,12 @@ export const WEATHER_VARIABLES: WeatherVarMeta[] = [
     label: "Intensitas Radiasi / Lux",
     unit: "lux",
     icon: Sun,
-    wmoMin: 0.0,
-    wmoMax: 150000.0,
+    physicalMin: 0.0,
+    physicalMax: 200000.0,
+    tropicalMin: 0.0,
+    tropicalMax: 160000.0,
     step: 50.0,
-    spikeThreshold: 80000.0,
+    spikeThreshold: 65000.0,
     decimals: 0,
   },
   {
@@ -108,10 +130,12 @@ export const WEATHER_VARIABLES: WeatherVarMeta[] = [
     label: "Suhu Tanah",
     unit: "°C",
     icon: Activity,
-    wmoMin: 15.0,
-    wmoMax: 45.0,
+    physicalMin: -5.0,
+    physicalMax: 65.0,
+    tropicalMin: 11.9,
+    tropicalMax: 50.0,
     step: 0.1,
-    spikeThreshold: 3.0,
+    spikeThreshold: 1.2,
     decimals: 2,
   },
   {
@@ -119,10 +143,12 @@ export const WEATHER_VARIABLES: WeatherVarMeta[] = [
     label: "Tegangan Baterai / Catu Daya",
     unit: "V",
     icon: Zap,
-    wmoMin: 2.5,
-    wmoMax: 15.0,
+    physicalMin: 2.4,
+    physicalMax: 28.0,
+    tropicalMin: 2.8,
+    tropicalMax: 16.0,
     step: 0.05,
-    spikeThreshold: 2.0,
+    spikeThreshold: 1.5,
     decimals: 2,
   },
   {
@@ -130,10 +156,12 @@ export const WEATHER_VARIABLES: WeatherVarMeta[] = [
     label: "Kecepatan Angin",
     unit: "m/s",
     icon: Wind,
-    wmoMin: 0.0,
-    wmoMax: 50.0,
+    physicalMin: 0.0,
+    physicalMax: 75.0,
+    tropicalMin: 0.0,
+    tropicalMax: 45.0,
     step: 0.2,
-    spikeThreshold: 15.0,
+    spikeThreshold: 12.0,
     decimals: 2,
   },
 ];
@@ -145,7 +173,7 @@ export interface AnomalyFlag {
   index: number;
   timestamp: number;
   value: number;
-  type: "wmo_boundary" | "spike_jump" | "flatline" | "solar_overheating";
+  type: "physical_boundary" | "spike_jump" | "flatline" | "solar_overheating";
   reason: string;
 }
 
@@ -231,11 +259,15 @@ export function formatWibMediumDisplayDate(dateStr: string): string {
 export function readFiniteField(rec: Record<string, any> | null | undefined, varKey: string): number | null {
   if (!rec) return null;
   let raw = rec[varKey];
-  if ((raw === undefined || raw === null) && (varKey === "dew" || varKey === "dewpoint")) {
-    raw = varKey === "dew" ? rec.dewpoint : rec.dew;
-  }
-  if ((raw === undefined || raw === null) && (varKey === "windSpeed" || varKey === "wind_speed")) {
-    raw = varKey === "windSpeed" ? rec.wind_speed : rec.windSpeed;
+  if (raw === undefined || raw === null) {
+    if (varKey === "temperature") raw = rec.temp;
+    else if (varKey === "humidity") raw = rec.humi;
+    else if (varKey === "pressure") raw = rec.press;
+    else if (varKey === "dew" || varKey === "dewpoint") {
+      raw = varKey === "dew" ? rec.dewpoint : rec.dew;
+    } else if (varKey === "windSpeed" || varKey === "wind_speed") {
+      raw = varKey === "windSpeed" ? rec.wind_speed : rec.windSpeed;
+    }
   }
   if (raw === undefined || raw === null || raw === "") return null;
   const num = Number(raw);

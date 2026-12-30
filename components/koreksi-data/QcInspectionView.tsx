@@ -181,6 +181,7 @@ export interface QcInspectionViewProps {
   mode: "client_worker" | "dual_admin";
   defaultStationId?: string;
   defaultRefStationId?: string;
+  activeVarKeys?: string[];
   initialRawRecords?: AwsRawRecord[];
   initialNeighborRecords?: AwsReferenceRecord[];
   initialEra5Records?: AwsReferenceRecord[];
@@ -204,6 +205,7 @@ export function QcInspectionView({
   mode,
   defaultStationId = "id-05",
   defaultRefStationId = "id-03",
+  activeVarKeys,
   initialRawRecords,
   initialNeighborRecords,
   initialEra5Records,
@@ -755,21 +757,37 @@ export function QcInspectionView({
     };
   }, [result, sampledRows, isDark]);
 
+  const coreVarsForNode = useMemo<CoreWeatherVar[]>(() => {
+    const allCore: CoreWeatherVar[] = ["temperature", "dew", "humidity", "pressure"];
+    if (!activeVarKeys || activeVarKeys.length === 0) return allCore;
+    const set = new Set(activeVarKeys);
+    const filtered = allCore.filter((k) => set.has(k));
+    return filtered.length > 0 ? filtered : allCore;
+  }, [activeVarKeys]);
+
+  const totalNodeVarCount = activeVarKeys && activeVarKeys.length > 0 ? activeVarKeys.length : coreVarsForNode.length;
+
+  useEffect(() => {
+    if (varFocus !== "all" && !coreVarsForNode.includes(varFocus)) {
+      setVarFocus("all");
+    }
+  }, [varFocus, coreVarsForNode]);
+
   const visibleVars: CoreWeatherVar[] =
-    varFocus === "all" ? ["temperature", "dew", "humidity", "pressure"] : [varFocus];
+    varFocus === "all" ? coreVarsForNode : [varFocus];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* Parameter & Engine Control Card */}
-      <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
-        <CardHeader className="py-4 px-5 border-b border-slate-200 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
+        <CardHeader className="py-3.5 px-4 border-b border-slate-200 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
           <div>
-            <CardTitle className="text-base font-bold flex items-center gap-2 text-slate-900 dark:text-slate-100">
+            <CardTitle className="text-sm font-bold flex items-center gap-2 text-slate-900 dark:text-slate-100">
               <ShieldCheck className="h-4 w-4 text-teal-600 dark:text-teal-400" />
-              Inspeksi QC &amp; Koreksi Radiasi Surya 4-Variabel (Non-Destruktif)
+              Inspeksi QC ({totalNodeVarCount} Variabel Aktif · Non-Destruktif)
             </CardTitle>
             <CardDescription className="text-xs text-slate-600 dark:text-slate-400">
-              Audit raw vs clean vs referensi (AWS Tetangga / ERA5 Open-Meteo), median night baseline (22:00-05:00 WIB), hysteresis, Cosine-Hermite, dan August-Roche-Magnus.
+              Audit perbandingan raw, hasil pemulihan, dan acuan untuk {coreVarsForNode.length} variabel inti termodinamika node.
             </CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1090,14 +1108,14 @@ export function QcInspectionView({
             </Card>
           </div>
 
-          {/* 4-Variable Time-Series Overlay Panel */}
+          {/* Multi-Variable Time-Series Overlay Panel */}
           <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
             <CardHeader className="py-3.5 px-5 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <CardTitle className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                Overlay Time-Series: Raw vs Clean vs Referensi (Kode Warna QC Flag 0-3)
+                Overlay Time-Series: Raw vs Clean vs Referensi (QC Flag 0–3)
               </CardTitle>
               <div className="inline-flex flex-wrap gap-1 p-1 rounded-lg border border-slate-300/80 dark:border-slate-700 bg-slate-200/70 dark:bg-slate-800 text-xs">
-                {(["all", "temperature", "dew", "humidity", "pressure"] as const).map((key) => (
+                {(["all", ...coreVarsForNode] as const).map((key) => (
                   <button
                     key={key}
                     type="button"
@@ -1108,7 +1126,7 @@ export function QcInspectionView({
                         : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                     }`}
                   >
-                    {key === "all" ? "Semua 4 Variabel" : VAR_META[key].label}
+                    {key === "all" ? `Semua (${coreVarsForNode.length} Var)` : VAR_META[key].label}
                   </button>
                 ))}
               </div>
@@ -1179,7 +1197,7 @@ export function QcInspectionView({
           <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
             <CardHeader className="py-3 px-5 border-b border-slate-200 dark:border-slate-800">
               <CardTitle className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                Statistik Ringkasan Sebelum vs Sesudah QC (4 Variabel)
+                Statistik Ringkasan Sebelum vs Sesudah QC ({coreVarsForNode.length} Variabel)
               </CardTitle>
             </CardHeader>
             <CardContent className="p-0 overflow-x-auto">
@@ -1194,7 +1212,7 @@ export function QcInspectionView({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {(["temperature", "dew", "humidity", "pressure"] as CoreWeatherVar[]).map((k) => {
+                  {coreVarsForNode.map((k) => {
                     const s = result.statsBeforeAfter[k];
                     const u = VAR_META[k].unit;
                     return (

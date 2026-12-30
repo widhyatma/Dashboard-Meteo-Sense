@@ -101,21 +101,6 @@ export default function ObservationPage() {
     setAddressSuggestions([]);
   };
 
-  // Ambil Lokasi saat halaman dimuat
-  useEffect(() => {
-    getLocation();
-  }, []);
-
-  // Redirect setelah sukses
-  useEffect(() => {
-    if (isSuccess) {
-      const timer = setTimeout(() => {
-        router.push('/');
-      }, 3000); // Redirect setelah 3 detik
-      return () => clearTimeout(timer);
-    }
-  }, [isSuccess, router]);
-
   const getLocation = () => {
     setLocationStatus("loading");
     if (!navigator.geolocation) {
@@ -138,6 +123,21 @@ export default function ObservationPage() {
       }
     );
   };
+
+  // Ambil Lokasi saat halaman dimuat
+  useEffect(() => {
+    getLocation();
+  }, []);
+
+  // Redirect setelah sukses
+  useEffect(() => {
+    if (isSuccess) {
+      const timer = setTimeout(() => {
+        router.push('/');
+      }, 3000); // Redirect setelah 3 detik
+      return () => clearTimeout(timer);
+    }
+  }, [isSuccess, router]);
 
   const handleDampakChange = (dampak: string) => {
     setDampakSelected((prev) =>

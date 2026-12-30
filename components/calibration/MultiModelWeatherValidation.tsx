@@ -129,7 +129,7 @@ export const MultiModelWeatherValidation: React.FC<MultiModelWeatherValidationPr
       const startMs = endMs - pastDays * 24 * 3600 * 1000;
 
       // 1. Fetch AWS Ground Observation from Firestore / Database
-      let hourlyAws = new Map<string, number>();
+      const hourlyAws = new Map<string, number>();
       if (selectedStationId) {
         try {
           const rawSensor = await fetchSensorDataByDateRange(

@@ -24,12 +24,6 @@ import {
   type SensorCorrectionAuditLog,
 } from "@/lib/correctionAuditFirestore";
 
-// Domain Types
-import {
-  WEATHER_VARIABLES,
-  WeatherVarMeta,
-} from "@/components/koreksi-data/types";
-
 // Custom Hooks
 import { useCorrectionData } from "@/hooks/koreksi-data/useCorrectionData";
 import { useAnomalyQC } from "@/hooks/koreksi-data/useAnomalyQC";
@@ -57,26 +51,26 @@ export default function KoreksiDataPage() {
   const currentReviewerName =
     profile?.displayName || user?.displayName || user?.email || "Admin Operator";
 
-  // Top-Level Tab State
+  // Top-Level Tab & Operation Mode State
   const [activeTab, setActiveTab] = useState<"workspace" | "qc_inspection" | "audit">("workspace");
   const [operationMode, setOperationMode] = useState<"point_correction" | "gap_imputation">(
     "point_correction"
   );
   const [highlightedAuditId, setHighlightedAuditId] = useState<string | null>(null);
 
-  // 1. Data Retrieval & Station Selection Hook
+  // Dukungan deep-link opsional dari /dashboard/data (?mode=gap_imputation)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mode = new URLSearchParams(window.location.search).get("mode");
+    if (mode === "gap_imputation") {
+      setOperationMode("gap_imputation");
+    }
+  }, []);
+
+  // 1. Multi-Variable Data Retrieval & Station Selection Hook
   const data = useCorrectionData();
 
-  // Selected Variable Metadata
-  const selectedVar = useMemo<WeatherVarMeta>(() => {
-    return (
-      WEATHER_VARIABLES.find((v) => v.key === data.selectedVarKey) ||
-      WEATHER_VARIABLES[0]
-    );
-  }, [data.selectedVarKey]);
-
-  // 2. Anomaly QC Hook
-  // Temporary state holders for QC configuration needed before correction engine hook is initialized
+  // 2. Multi-Variable Anomaly QC Hook
   const [tempMethod, setTempMethod] = useState<any>("interpolate");
   const [tempSubMethod, setTempSubMethod] = useState<any>("solar_cosine_hermite");
   const [tempSolarThreshold, setTempSolarThreshold] = useState<number>(0.7);
@@ -84,7 +78,9 @@ export default function KoreksiDataPage() {
 
   const anomalyQC = useAnomalyQC({
     rawRecords: data.rawRecords,
-    selectedVar,
+    activeVariables: data.activeVariables,
+    selectedVarKeySet: data.selectedVarKeySet,
+    previewVar: data.previewVar,
     enableSolarAnomalyCheck: tempEnableSolarAnomalyCheck,
     correctionMethod: tempMethod,
     interpolationSubMethod: tempSubMethod,
@@ -92,24 +88,28 @@ export default function KoreksiDataPage() {
     getUnifiedRefValAtTimestamp: data.getUnifiedRefValAtTimestamp,
     baselineNightOffset: data.baselineNightOffset,
     solarRefSource: data.solarRefSource,
-    activeNodeAdapter: data.activeNodeAdapter,
+    nodeAdapterByVar: data.nodeAdapterByVar,
   });
 
-  // 3. Correction Engine Hook (Method parameterization, live preview, batch update mutations)
+  // 3. Multi-Variable Correction Engine Hook
   const engine = useCorrectionEngine({
     rawRecords: data.rawRecords,
-    selectedVar,
-    effectiveAnomalyIndexSet: anomalyQC.effectiveAnomalyIndexSet,
-    anomalies: anomalyQC.anomalies,
+    activeVariables: data.activeVariables,
+    selectedVariables: data.selectedVariables,
+    selectedVarKeySet: data.selectedVarKeySet,
+    previewVar: data.previewVar,
+    effectiveAnomalySetByVar: anomalyQC.effectiveAnomalySetByVar,
+    anomaliesByVar: anomalyQC.anomaliesByVar,
     getUnifiedRefValAtTimestamp: data.getUnifiedRefValAtTimestamp,
     baselineNightOffset: data.baselineNightOffset,
     getBaselineNightOffset: data.getBaselineNightOffset,
     solarRefSource: data.solarRefSource,
     historyLookbackDays: data.historyLookbackDays,
     activeRefLabel: data.activeRefLabel,
-    refSeries: data.refSeries,
+    refSeriesByVar: data.refSeriesByVar,
     showReferenceGuide: data.showReferenceGuide,
     sensorId: data.sensorId,
+    stationResetVersion: data.stationResetVersion,
     loadedContext: data.loadedContext,
     isFilterDirty: data.isFilterDirty,
     isDarkMode,
@@ -121,7 +121,7 @@ export default function KoreksiDataPage() {
         setHighlightedAuditId(auditResult.id);
         toast({
           title: `Koreksi Tersimpan (${auditResult.auditCode})`,
-          description: `Perubahan ${selectedVar.label} telah dicatat ke Firestore.`,
+          description: `Perubahan pada ${data.selectedVariables.length} variabel aktif telah dicatat ke riwayat audit.`,
           variant: "success",
           action: (
             <ToastAction
@@ -139,10 +139,12 @@ export default function KoreksiDataPage() {
     },
   });
 
-  // Sync temp states with engine states via useEffect (avoid setState during render)
+  // Sync engine QC config back to anomalyQC hook
   useEffect(() => {
     if (tempMethod !== engine.correctionMethod) setTempMethod(engine.correctionMethod);
-    if (tempSubMethod !== engine.interpolationSubMethod) setTempSubMethod(engine.interpolationSubMethod);
+    if (tempSubMethod !== engine.interpolationSubMethod) {
+      setTempSubMethod(engine.interpolationSubMethod);
+    }
     if (tempSolarThreshold !== engine.solarThreshold) setTempSolarThreshold(engine.solarThreshold);
     if (tempEnableSolarAnomalyCheck !== engine.enableSolarAnomalyCheck) {
       setTempEnableSolarAnomalyCheck(engine.enableSolarAnomalyCheck);
@@ -158,11 +160,15 @@ export default function KoreksiDataPage() {
     tempEnableSolarAnomalyCheck,
   ]);
 
-  // 4. Universal Gap Imputation Hook (1440/day continuous grid & synthetic node payloads)
+  // 4. Multi-Variable Universal Gap Imputation Hook
   const imputation = useGapImputation({
     rawRecords: data.rawRecords,
-    selectedVar,
+    activeVariables: data.activeVariables,
+    selectedVariables: data.selectedVariables,
+    selectedVarKeySet: data.selectedVarKeySet,
+    previewVar: data.previewVar,
     sensorId: data.sensorId,
+    stationResetVersion: data.stationResetVersion,
     loadedContext: data.loadedContext,
     refStationRecords: data.refStationRecords,
     referenceGuidePoints: data.referenceGuidePoints,
@@ -177,7 +183,7 @@ export default function KoreksiDataPage() {
         setHighlightedAuditId(auditResult.id);
         toast({
           title: `Imputasi Tersimpan (${auditResult.auditCode})`,
-          description: `Celah data ${selectedVar.label} telah dicatat ke Firestore.`,
+          description: `Celah data untuk ${data.selectedVariables.length} variabel aktif telah dicatat ke riwayat audit.`,
           variant: "success",
           action: (
             <ToastAction
@@ -195,6 +201,34 @@ export default function KoreksiDataPage() {
     },
   });
 
+  // Badge counts shown on toolbar active-variable chips
+  const toolbarBadgeCounts = useMemo<Record<string, number>>(() => {
+    const out: Record<string, number> = {};
+    if (operationMode === "gap_imputation") {
+      for (const s of imputation.variableSummaries) {
+        out[s.meta.key] = s.missingCount;
+      }
+    } else {
+      for (const v of data.activeVariables) {
+        out[v.key] = anomalyQC.anomalyCountsByVar[v.key]?.total || 0;
+      }
+    }
+    return out;
+  }, [operationMode, imputation.variableSummaries, data.activeVariables, anomalyQC.anomalyCountsByVar]);
+
+  const anomalyCountByVar = useMemo<Record<string, number>>(() => {
+    const out: Record<string, number> = {};
+    for (const v of data.activeVariables) {
+      out[v.key] = anomalyQC.anomalyCountsByVar[v.key]?.total || 0;
+    }
+    return out;
+  }, [data.activeVariables, anomalyQC.anomalyCountsByVar]);
+
+  const activeVarKeys = useMemo(
+    () => data.activeVariables.map((v) => v.key),
+    [data.activeVariables]
+  );
+
   // Handler for "Cek Ulang Rentang Data" from Audit Trail
   const handleRecheckAuditRange = useCallback(
     async (log: SensorCorrectionAuditLog) => {
@@ -203,17 +237,22 @@ export default function KoreksiDataPage() {
       const endParts = epochSecondsToWibParts(log.range.end);
 
       data.suppressNextAutoFetch();
+      data.resetStationWorkspaceState();
       data.setSensorId(targetSensor);
       const matched = data.devices.find((d) => (d.authToken || d.id) === targetSensor);
       if (matched) {
         data.setSelectedStationName(`${matched.name} (${matched.location})`);
       }
-      data.setSelectedVarKey(log.field);
+      if (log.field) {
+        data.setPreviewVarKey(log.field);
+      }
       data.setStartDateStr(startParts.dateStr);
       data.setStartTimeStr(startParts.timeStr);
       data.setEndDateStr(endParts.dateStr);
       data.setEndTimeStr(endParts.timeStr);
-      setOperationMode(log.actionCategory === "gap_imputation" ? "gap_imputation" : "point_correction");
+      setOperationMode(
+        log.actionCategory === "gap_imputation" ? "gap_imputation" : "point_correction"
+      );
       setActiveTab("workspace");
 
       await data.fetchDataForRange(
@@ -225,27 +264,35 @@ export default function KoreksiDataPage() {
       );
       toast({
         title: "Rentang Audit Dimuat",
-        description: `Memuat ulang ${targetSensor} (${log.field}) ${startParts.dateStr} ${startParts.timeStr} – ${endParts.dateStr} ${endParts.timeStr} WIB.`,
+        description: `Memuat ulang ${targetSensor} (${startParts.dateStr} ${startParts.timeStr} – ${endParts.dateStr} ${endParts.timeStr} WIB).`,
       });
     },
     [data, toast]
   );
 
-  // Handler for Solar Overheating Quick Action Preset
+  // Handler for Solar Overheating Quick Action Preset (adapts to variables actually present on node)
   const handleApplySolarOverheatingPreset = useCallback(() => {
-    data.setSelectedVarKey("temperature");
+    const activeSet = new Set(activeVarKeys);
+    if (!activeSet.has("temperature")) {
+      toast({
+        title: "Sensor Suhu Tidak Tersedia",
+        description: "Preset radiasi surya hanya berlaku pada node dengan sensor suhu udara.",
+      });
+      return;
+    }
+
+    data.setPreviewVarKey("temperature");
     engine.setCorrectionMethod("interpolate");
     engine.setInterpolationSubMethod("solar_cosine_hermite");
     engine.setOnlyAnomalies(true);
     engine.setEnableSolarAnomalyCheck(true);
     data.setShowReferenceGuide(true);
     data.setSolarRefSource("station_aws");
-    engine.setSyncDewRecovery(true);
-    engine.setSyncRhRecovery(true);
-    engine.setSyncPressureRecovery(true);
+    engine.setSyncDewRecovery(activeSet.has("dew"));
+    engine.setSyncRhRecovery(activeSet.has("humidity"));
+    engine.setSyncPressureRecovery(activeSet.has("pressure"));
     engine.setSolarThreshold(0.7);
 
-    // Auto-select companion reference station if available
     let refId = data.solarRefStationId;
     if (!refId || refId === data.sensorId) {
       if (data.sensorId === "id-05") {
@@ -263,33 +310,49 @@ export default function KoreksiDataPage() {
     }
 
     toast({
-      title: "Preset Radiasi Surya 4-Variabel Dipasang",
+      title: "Preset Radiasi Surya Aktif",
       description:
-        "Metode Solar-Cosine Hermite, acuan AWS tetangga, serta pemulihan simultan Suhu, Titik Embun, RH (Magnus), dan Tekanan diaktifkan.",
+        "Kosinus-Hermite, acuan AWS tetangga, serta pemulihan variabel termodinamika aktif pada node dipasang.",
     });
-  }, [data, engine, toast]);
+  }, [activeVarKeys, data, engine, toast]);
+
+  const hasTemperatureSelected =
+    anomalyQC.hasTemperatureVar && data.selectedVarKeySet.has("temperature");
 
   return (
-    <div className="space-y-6 pb-12">
-      {/* 1. Header Banner */}
+    <div className="space-y-4 pb-10">
+      {/* 1. Unified Page Header Banner (Standard across /dashboard/*) */}
       <PageHeaderBanner
-        title="Koreksi & Rekonstruksi Data Sensor"
-        subtitle="Pembersihan anomali, eliminasi radiasi surya berlebih, interpolasi cerdas, dan imputasi celah data kontinu 1440 menit/hari."
-        icon={Wrench}
         gradient="indigo"
+        icon={Wrench}
+        title="Koreksi & Rekonstruksi Data Sensor"
+        subtitle="Pembersihan anomali multi-variabel, koreksi radiasi surya, dan imputasi celah kontinu 1440 menit/hari."
+        className="mb-0"
+        actions={
+          data.activeCalibrationVars.length > 0 ? (
+            <Badge
+              variant="outline"
+              className="text-[11px] border-sky-400/40 bg-sky-500/15 text-sky-200 gap-1"
+              title="Kalibrasi tampilan aktif; penyuntingan tetap menarget nilai RAW database."
+            >
+              <Info className="h-3 w-3" />
+              Mode RAW ({data.activeCalibrationVars.length} Kalibrasi Aktif)
+            </Badge>
+          ) : undefined
+        }
       />
 
-      {/* 2. Compact Operational Toolbar */}
+      {/* 2. Compact Multi-Variable Operational Toolbar */}
       <CorrectionToolbar
         devices={data.devices}
         sensorId={data.sensorId}
-        setSensorId={data.setSensorId}
-        setSelectedStationName={data.setSelectedStationName}
-        solarRefStationId={data.solarRefStationId}
-        setSolarRefStationId={data.setSolarRefStationId}
-        setRefStationRecords={data.setRefStationRecords}
-        selectedVarKey={data.selectedVarKey}
-        setSelectedVarKey={data.setSelectedVarKey}
+        onSelectStation={data.handleStationChange}
+        activeVariables={data.activeVariables}
+        excludedVarKeys={data.excludedVarKeys}
+        onToggleVariable={data.toggleVariableIncluded}
+        onSelectAllVariables={data.selectAllVariables}
+        badgeCountByVar={toolbarBadgeCounts}
+        operationMode={operationMode}
         startDateStr={data.startDateStr}
         setStartDateStr={data.setStartDateStr}
         startTimeStr={data.startTimeStr}
@@ -298,21 +361,25 @@ export default function KoreksiDataPage() {
         setEndDateStr={data.setEndDateStr}
         endTimeStr={data.endTimeStr}
         setEndTimeStr={data.setEndTimeStr}
+        activePreset={data.activePreset}
         loading={data.loading}
         handleFetchData={data.handleFetchData}
         handlePrevDay={data.handlePrevDay}
         handleNextDay={data.handleNextDay}
-        handleToday={data.handleToday}
         isNextDayDisabled={data.isNextDayDisabled}
         handleApplyPreset={data.handleApplyPreset}
       />
 
       {/* Stale Filter Warning Banner */}
       {data.isFilterDirty && data.loadedContext && (
-        <Alert className="border-amber-500/60 bg-amber-500/10 text-amber-900 dark:text-amber-200">
+        <Alert className="border-amber-500/60 bg-amber-500/10 text-amber-900 dark:text-amber-200 py-2.5">
           <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
           <AlertTitle className="text-xs font-bold flex flex-wrap items-center justify-between gap-2">
-            <span>Filter Stasiun / Rentang Waktu Belum Dimuat Ulang</span>
+            <span>
+              Filter berubah — menampilkan {data.loadedContext.sensorId} (
+              {data.loadedContext.startDateStr} {data.loadedContext.startTimeStr}–
+              {data.loadedContext.endDateStr} {data.loadedContext.endTimeStr} WIB)
+            </span>
             <Button
               type="button"
               size="sm"
@@ -321,77 +388,59 @@ export default function KoreksiDataPage() {
               className="h-7 text-xs bg-amber-600 hover:bg-amber-700 text-white"
             >
               <RefreshCw className={`h-3 w-3 mr-1 ${data.loading ? "animate-spin" : ""}`} />
-              Muat Data Target Terbaru
+              Muat Data Terbaru
             </Button>
           </AlertTitle>
-          <AlertDescription className="text-xs mt-1">
-            Menampilkan data <strong className="font-mono">{data.loadedContext.sensorId}</strong> (
-            <strong className="font-mono">
-              {data.loadedContext.startDateStr} {data.loadedContext.startTimeStr} –{" "}
-              {data.loadedContext.endDateStr} {data.loadedContext.endTimeStr} WIB
-            </strong>
-            ). Muat ulang sebelum menulis ke database.
+          <AlertDescription className="sr-only">
+            Muat ulang data sebelum menulis perubahan ke database.
           </AlertDescription>
         </Alert>
       )}
 
-      {/* Display Calibration Notice */}
-      {data.activeCalibrationVars.length > 0 && (
-        <Alert className="border-sky-500/40 bg-sky-500/10 text-sky-900 dark:text-sky-200">
-          <Info className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-          <AlertTitle className="text-xs font-bold">
-            Kalibrasi Tampilan Aktif ({data.activeCalibrationVars.join(", ")})
-          </AlertTitle>
-          <AlertDescription className="text-xs mt-0.5">
-            Menampilkan &amp; menyunting nilai <strong>RAW database</strong> langsung.
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {/* Main Tabs Navigation (Workspace vs 4-Var QC Inspection vs Audit Trail) */}
+      {/* 3. Streamlined Single-Row Tab Bar + Operation Mode Segmented Switcher */}
       <Tabs
         value={activeTab}
         onValueChange={(v) => setActiveTab(v as "workspace" | "qc_inspection" | "audit")}
         className="w-full"
       >
-        <div className="overflow-x-auto pb-1">
-          <TabsList className="inline-flex sm:inline-grid sm:grid-cols-3 h-auto w-max min-w-full sm:min-w-0 sm:w-auto gap-1 rounded-xl border border-slate-300/80 dark:border-slate-700/80 bg-slate-200/75 dark:bg-slate-800/85 p-1 shadow-xs">
-            <TabsTrigger
-              value="workspace"
-              className="text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg px-3.5 py-2 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:text-indigo-600 dark:data-[state=active]:text-indigo-400 data-[state=active]:shadow-sm transition-all"
-            >
-              <Wrench className="h-3.5 w-3.5" /> Area Koreksi
-            </TabsTrigger>
-            <TabsTrigger
-              value="qc_inspection"
-              className="text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg px-3.5 py-2 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:text-teal-600 dark:data-[state=active]:text-teal-400 data-[state=active]:shadow-sm transition-all"
-            >
-              <ShieldCheck className="h-3.5 w-3.5" /> Inspeksi QC 4-Var
-            </TabsTrigger>
-            <TabsTrigger
-              value="audit"
-              className="text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg px-3.5 py-2 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-sm transition-all"
-            >
-              <History className="h-3.5 w-3.5" /> Riwayat Audit ({data.auditLogs.length})
-            </TabsTrigger>
-          </TabsList>
-        </div>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5 shadow-2xs">
+          <div className="overflow-x-auto">
+            <TabsList className="inline-flex h-auto w-max gap-1 rounded-lg bg-slate-100 dark:bg-slate-800/85 p-0.5">
+              <TabsTrigger
+                value="workspace"
+                className="text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-slate-600 dark:text-slate-300 data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:text-indigo-600 dark:data-[state=active]:text-indigo-400 data-[state=active]:shadow-2xs transition-all"
+              >
+                <Wrench className="h-3.5 w-3.5" /> Area Koreksi
+              </TabsTrigger>
+              <TabsTrigger
+                value="qc_inspection"
+                className="text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-slate-600 dark:text-slate-300 data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:text-teal-600 dark:data-[state=active]:text-teal-400 data-[state=active]:shadow-2xs transition-all"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" /> Inspeksi QC ({data.activeVariables.length} Var)
+              </TabsTrigger>
+              <TabsTrigger
+                value="audit"
+                className="text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-slate-600 dark:text-slate-300 data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-2xs transition-all"
+              >
+                <History className="h-3.5 w-3.5" /> Riwayat Audit ({data.auditLogs.length})
+              </TabsTrigger>
+            </TabsList>
+          </div>
 
-        {/* ================= TAB 1: WORKSPACE KOREKSI ================= */}
-        <TabsContent value="workspace" className="space-y-6 mt-4">
-          {/* Operation Mode Toggle Bar */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Mode Operasi:
-              </span>
-              <div className="flex flex-wrap rounded-lg bg-slate-200/70 dark:bg-slate-800 p-1 border border-slate-300 dark:border-slate-700 gap-1">
+          {activeTab === "workspace" && (
+            <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2">
+              <div
+                role="group"
+                aria-label="Mode operasi koreksi"
+                className="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700 gap-0.5"
+              >
                 <button
                   type="button"
+                  aria-pressed={operationMode === "point_correction"}
                   onClick={() => setOperationMode("point_correction")}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all flex items-center gap-1.5 ${
+                  className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all flex items-center gap-1.5 cursor-pointer ${
                     operationMode === "point_correction"
-                      ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs"
+                      ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs"
                       : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
                   }`}
                 >
@@ -399,53 +448,58 @@ export default function KoreksiDataPage() {
                 </button>
                 <button
                   type="button"
+                  aria-pressed={operationMode === "gap_imputation"}
                   onClick={() => setOperationMode("gap_imputation")}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all flex items-center gap-1.5 ${
+                  className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all flex items-center gap-1.5 cursor-pointer ${
                     operationMode === "gap_imputation"
-                      ? "bg-white dark:bg-slate-900 text-purple-600 dark:text-purple-400 shadow-xs"
+                      ? "bg-white dark:bg-slate-900 text-purple-600 dark:text-purple-400 shadow-2xs"
                       : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
                   }`}
                 >
-                  <Sparkles className="h-3.5 w-3.5 text-purple-500" /> Imputasi Celah Data (1440/Hari)
+                  <Sparkles className="h-3.5 w-3.5 text-purple-500" /> Imputasi Celah (1440/Hari)
                 </button>
               </div>
-            </div>
 
-            <div className="flex items-center gap-2">
               {operationMode === "gap_imputation" ? (
                 <Badge
                   variant="outline"
-                  className="text-xs border-purple-400 text-purple-600 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40"
+                  className="text-[11px] font-mono border-purple-400/60 text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40"
                 >
-                  {imputation.imputationResult.summary.originalMissingCount} Menit Celah Terdeteksi (
-                  {imputation.imputationResult.summary.segments.length} Segmen)
+                  {imputation.totalUniqueMissingMinutes} Menit Celah ·{" "}
+                  {data.selectedVariables.length} Var
                 </Badge>
               ) : (
                 <Badge
                   variant="outline"
-                  className="text-xs border-indigo-400 text-indigo-600 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/40"
+                  className="text-[11px] font-mono border-indigo-400/60 text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/40"
                 >
-                  {data.rawRecords.length} Titik Observasi Terpilih
+                  {data.rawRecords.length} Titik Observasi · {data.selectedVariables.length} Var
                 </Badge>
               )}
             </div>
-          </div>
+          )}
+        </div>
 
+        {/* ================= TAB 1: WORKSPACE KOREKSI ================= */}
+        <TabsContent value="workspace" className="space-y-4 mt-3.5">
           {operationMode === "point_correction" ? (
-            <div className="space-y-6">
-              {/* Anomaly Detection Banner */}
+            <div className="space-y-4">
               <AnomalyAlertBanner
-                anomalies={anomalyQC.anomalies}
-                selectedVar={selectedVar}
+                totalAnomaliesCount={anomalyQC.totalSelectedAnomalies}
+                selectedVariables={data.selectedVariables}
+                anomalyCountByVar={anomalyCountByVar}
+                hasTemperatureSelected={hasTemperatureSelected}
+                onSelectPreviewVar={data.setPreviewVarKey}
                 setCorrectionMethod={engine.setCorrectionMethod}
                 setOnlyAnomalies={engine.setOnlyAnomalies}
                 setInterpolationSubMethod={engine.setInterpolationSubMethod}
                 handleApplySolarOverheatingPreset={handleApplySolarOverheatingPreset}
               />
 
-              {/* Method Configuration Panel */}
               <MethodConfigPanel
-                selectedVar={selectedVar}
+                previewVar={data.previewVar}
+                activeVariables={data.activeVariables}
+                selectedVarKeySet={data.selectedVarKeySet}
                 correctionMethod={engine.correctionMethod}
                 setCorrectionMethod={engine.setCorrectionMethod}
                 offsetValue={engine.offsetValue}
@@ -464,7 +518,7 @@ export default function KoreksiDataPage() {
                 setOnlyAnomalies={engine.setOnlyAnomalies}
                 enableSolarAnomalyCheck={engine.enableSolarAnomalyCheck}
                 setEnableSolarAnomalyCheck={engine.setEnableSolarAnomalyCheck}
-                anomaliesCount={anomalyQC.anomalies.length}
+                totalAnomaliesCount={anomalyQC.totalSelectedAnomalies}
                 interpolationSubMethod={engine.interpolationSubMethod}
                 setInterpolationSubMethod={engine.setInterpolationSubMethod}
                 solarRefSource={data.solarRefSource}
@@ -501,16 +555,18 @@ export default function KoreksiDataPage() {
                 baselineNightOffset={data.baselineNightOffset}
               />
 
-              {/* Before vs After Interactive ECharts Visualizer */}
               <CorrectionChartPanel
                 chartOptions={engine.chartOptions}
+                miniChartOptionsByVar={engine.miniChartOptionsByVar}
                 excessChartOptions={engine.excessChartOptions}
                 qcFlagReport={engine.qcFlagReport}
                 baselineNightOffset={data.baselineNightOffset}
                 solarThreshold={engine.solarThreshold}
                 sensorId={data.sensorId}
                 rawRecords={data.rawRecords}
-                selectedVar={selectedVar}
+                previewVar={data.previewVar}
+                onSelectPreviewVar={data.setPreviewVarKey}
+                variableSummaries={engine.variableSummaries}
                 showReferenceGuide={data.showReferenceGuide}
                 setShowReferenceGuide={data.setShowReferenceGuide}
                 activeRefLabel={data.activeRefLabel}
@@ -524,24 +580,28 @@ export default function KoreksiDataPage() {
                 stats={engine.stats}
                 syncRhRecovery={engine.syncRhRecovery}
                 setShowConfirmModal={engine.setShowConfirmModal}
-                modifiedItemsCount={engine.modifiedItems.length}
+                totalModifiedPoints={engine.totalModifiedPoints}
+                modifiedVarCount={engine.modifiedVarCount}
                 isApplying={engine.isApplying}
                 isFilterDirty={data.isFilterDirty}
               />
 
-              {/* Paginated Comparison Preview Table */}
               <CorrectionPreviewTable
                 correctedResults={engine.correctedResults}
-                selectedVar={selectedVar}
+                selectedVar={data.previewVar}
                 syncRhRecovery={engine.syncRhRecovery}
                 syncDewRecovery={engine.syncDewRecovery}
                 syncPressureRecovery={engine.syncPressureRecovery}
               />
             </div>
           ) : (
-            /* Universal Gap Imputation Workspace */
             <GapImputationPanel
               imputationResult={imputation.imputationResult}
+              variableSummaries={imputation.variableSummaries}
+              miniGapChartOptionsByVar={imputation.miniGapChartOptionsByVar}
+              totalUniqueMissingMinutes={imputation.totalUniqueMissingMinutes}
+              selectedVarsCount={data.selectedVariables.length}
+              onSelectPreviewVar={data.setPreviewVarKey}
               gapImputeMethod={imputation.gapImputeMethod}
               setGapImputeMethod={imputation.setGapImputeMethod}
               historyLookbackDays={data.historyLookbackDays}
@@ -565,7 +625,7 @@ export default function KoreksiDataPage() {
               isApplyingImputation={imputation.isApplyingImputation}
               isFilterDirty={data.isFilterDirty}
               setShowImputationConfirmModal={imputation.setShowImputationConfirmModal}
-              selectedVar={selectedVar}
+              previewVar={data.previewVar}
               effectiveEndMs={imputation.effectiveEndMs}
               isClampedToLastData={imputation.isClampedToLastData}
               rawRecords={data.rawRecords}
@@ -579,12 +639,13 @@ export default function KoreksiDataPage() {
           )}
         </TabsContent>
 
-        {/* ================= TAB 2: INSPEKSI QC 4-VARIABEL (WEB WORKER) ================= */}
-        <TabsContent value="qc_inspection" className="space-y-4 mt-4">
+        {/* ================= TAB 2: INSPEKSI QC DINAMIS ================= */}
+        <TabsContent value="qc_inspection" className="space-y-4 mt-3.5">
           <QcInspectionView
             mode="client_worker"
             defaultStationId={data.sensorId || "id-05"}
             defaultRefStationId={data.solarRefStationId || "id-03"}
+            activeVarKeys={activeVarKeys}
             stationOptions={data.devices
               .filter((d) => d.authToken || d.id)
               .map((d) => ({
@@ -624,7 +685,7 @@ export default function KoreksiDataPage() {
         </TabsContent>
 
         {/* ================= TAB 3: AUDIT TRAIL HISTORI ================= */}
-        <TabsContent value="audit" className="space-y-4 mt-4">
+        <TabsContent value="audit" className="space-y-4 mt-3.5">
           <CorrectionAuditTab
             selectedStationName={data.selectedStationName}
             sensorId={data.sensorId}
@@ -640,40 +701,36 @@ export default function KoreksiDataPage() {
         </TabsContent>
       </Tabs>
 
-      {/* Point Correction Confirmation Modal */}
+      {/* Multi-Variable Point Correction Confirmation Modal */}
       <CorrectionConfirmModal
         showConfirmModal={engine.showConfirmModal}
         setShowConfirmModal={engine.setShowConfirmModal}
         selectedStationName={data.selectedStationName}
-        selectedVar={selectedVar}
+        selectedVariables={data.selectedVariables}
+        fieldUpdateCounts={engine.fieldUpdateCounts}
         correctionMethod={engine.correctionMethod}
         interpolationSubMethod={engine.interpolationSubMethod}
-        modifiedCount={engine.modifiedItems.length}
+        totalModifiedPoints={engine.totalModifiedPoints}
+        autoDewCount={engine.autoDewCount}
         loadedContext={data.loadedContext}
         startDateStr={data.startDateStr}
         startTimeStr={data.startTimeStr}
         endDateStr={data.endDateStr}
         endTimeStr={data.endTimeStr}
-        syncRhRecovery={engine.syncRhRecovery}
-        rhModifiedCount={engine.stats?.rhModifiedCount || 0}
-        syncDewRecovery={engine.syncDewRecovery}
-        dewModifiedCount={engine.stats?.dewModifiedCount || 0}
-        syncPressureRecovery={engine.syncPressureRecovery}
-        pressureModifiedCount={engine.stats?.pressureModifiedCount || 0}
         auditNotes={engine.auditNotes}
         setAuditNotes={engine.setAuditNotes}
         handleApplyBatchCorrection={engine.handleApplyBatchCorrection}
         isApplying={engine.isApplying}
       />
 
-      {/* Gap Imputation Confirmation Modal */}
+      {/* Multi-Variable Gap Imputation Confirmation Modal */}
       <ImputationConfirmModal
         showImputationConfirmModal={imputation.showImputationConfirmModal}
         setShowImputationConfirmModal={imputation.setShowImputationConfirmModal}
         selectedStationName={data.selectedStationName}
-        selectedVar={selectedVar}
+        selectedVariables={data.selectedVariables}
         gapImputeMethod={imputation.gapImputeMethod}
-        missingCount={imputation.imputationResult.summary.originalMissingCount}
+        missingCount={imputation.totalUniqueMissingMinutes}
         segmentsCount={imputation.imputationResult.summary.segments.length}
         loadedContext={data.loadedContext}
         startDateStr={data.startDateStr}

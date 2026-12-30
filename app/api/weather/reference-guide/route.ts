@@ -24,7 +24,7 @@ export async function GET(request: Request) {
   const lngStr = searchParams.get("longitude") || searchParams.get("lng") || searchParams.get("lon") || "109.6892";
   const startDate = searchParams.get("start_date"); // YYYY-MM-DD
   const endDate = searchParams.get("end_date"); // YYYY-MM-DD
-  const model = searchParams.get("model") || "ecmwf_ifs"; // ecmwf_ifs | era5
+  const rawModelParam = (searchParams.get("model") || "global_nwp").trim().toLowerCase();
 
   const lat = parseFloat(latStr);
   const lng = parseFloat(lngStr);
@@ -48,7 +48,7 @@ export async function GET(request: Request) {
   const nowMs = Date.now();
   const ninetyDaysAgoMs = nowMs - 90 * 86400 * 1000;
 
-  if (model === "reanalysis_firestore") {
+  if (rawModelParam === "reanalysis_firestore") {
     try {
       const { points, sourceLabel } = await fetchReanalysis30mRangeFromFirestore(startMs, endMs);
       if (points.length > 0) {
@@ -67,11 +67,17 @@ export async function GET(request: Request) {
   }
 
   const sevenDaysAgoMs = nowMs - 7 * 86400 * 1000;
-  // Seamless routing: Archive ERA5-Land for historical dates (> 7d), Forecast ECMWF IFS for recent <= 7d
-  const isArchive =
-    model === "era5_land" || model === "era5_seamless"
-      ? endMs < sevenDaysAgoMs
-      : startMs < ninetyDaysAgoMs || model === "era5";
+  const wantsSeamless =
+    rawModelParam === "reanalysis_seamless" ||
+    rawModelParam === "era5_seamless" ||
+    rawModelParam === "era5_land";
+  const wantsExplicitArchive =
+    rawModelParam === "global_reanalysis" || rawModelParam === "era5";
+
+  // Routing mulus: arsip reanalisis permukaan untuk data historis (> 7 hari), model prakiraan global untuk data <= 7 hari
+  const isArchive = wantsSeamless
+    ? endMs < sevenDaysAgoMs
+    : startMs < ninetyDaysAgoMs || wantsExplicitArchive;
 
   const hourlyVars = [
     "temperature_2m",
@@ -95,9 +101,7 @@ export async function GET(request: Request) {
   });
 
   if (isArchive) {
-    params.set("models", model === "era5" ? "era5" : "era5_land");
-  } else {
-    params.set("models", "ecmwf_ifs");
+    params.set("models", wantsExplicitArchive ? "era5" : "era5_land");
   }
 
   const baseUrl = isArchive
@@ -168,10 +172,18 @@ export async function GET(request: Request) {
       };
     });
 
+    const gridElevationM =
+      typeof json.elevation === "number" && Number.isFinite(json.elevation)
+        ? Number(json.elevation)
+        : undefined;
+
     return NextResponse.json(
       {
-        modelName: isArchive ? "ECMWF ERA5-Land (Reanalisis)" : "ECMWF IFS (9 km Operasional)",
-        source: isArchive ? "era5_archive" : "ecmwf_ifs_forecast",
+        modelName: isArchive
+          ? "Reanalisis Permukaan Global (9 km)"
+          : "Model Prakiraan Atmosfer Global (9 km)",
+        source: isArchive ? "global_reanalysis_archive" : "global_nwp_forecast",
+        gridElevationM,
         startDate,
         endDate,
         pointCount: points.length,

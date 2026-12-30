@@ -643,7 +643,7 @@ export function ERA5CorrectionPanel({
         ) : (
           <div className="p-4 bg-slate-50 dark:bg-slate-900/50 rounded-lg border border-dashed border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500">
             <Info className="w-4 h-4 mx-auto mb-1 text-slate-400" />
-            Pilih sumber model dan klik tombol <strong>"Evaluasi Data"</strong> di atas untuk memuat data pembanding global dan menganalisis deviasi bias sensor.
+            Pilih sumber model dan klik tombol <strong>&quot;Evaluasi Data&quot;</strong> di atas untuk memuat data pembanding global dan menganalisis deviasi bias sensor.
           </div>
         )}
 

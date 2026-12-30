@@ -76,25 +76,91 @@ async function fetchRtdbRestNode<T>(
   return data;
 }
 
+const RTDB_FIELD_ALIAS_TO_CANONICAL: Record<string, string> = {
+  temperature: "temperature",
+  temp: "temperature",
+  humidity: "humidity",
+  humi: "humidity",
+  pressure: "pressure",
+  press: "pressure",
+  dew: "dew",
+  dewpoint: "dew",
+  rainfall: "rainfall",
+  rainrate: "rainrate",
+  tips: "tips",
+  lux: "lux",
+  soil_temp: "soil_temp",
+  volt: "volt",
+  windSpeed: "windSpeed",
+  wind_speed: "windSpeed",
+  windDirection: "windDirection",
+  wind_dir: "windDirection",
+};
+
+function readRawAliasNumber(
+  rawRecord: Record<string, unknown>,
+  keys: string[]
+): number | undefined {
+  for (const k of keys) {
+    const v = rawRecord[k];
+    if (v !== undefined && v !== null && v !== "") {
+      const n = Number(v);
+      if (Number.isFinite(n)) return n;
+    }
+  }
+  return undefined;
+}
+
+function extractPresentCanonicalFields(
+  entries: Array<{ data: SensorValue }>
+): string[] {
+  const present = new Set<string>();
+  for (let i = 0; i < entries.length; i++) {
+    const raw = entries[i].data as unknown as Record<string, unknown>;
+    if (!raw || typeof raw !== "object") continue;
+    for (const [k, v] of Object.entries(raw)) {
+      if (v === undefined || v === null || v === "") continue;
+      const num = Number(v);
+      if (!Number.isFinite(num)) continue;
+      const canonical =
+        RTDB_FIELD_ALIAS_TO_CANONICAL[k] ??
+        RTDB_FIELD_ALIAS_TO_CANONICAL[k.toLowerCase()];
+      if (canonical) {
+        present.add(canonical);
+      }
+    }
+  }
+  return Array.from(present);
+}
+
 function mapRawSensorSnapshot(timestampInMillis: number, data: SensorValue): SensorDate {
   const { timeFormatted, dateFormatted } = fastFormatJakarta(timestampInMillis);
   const rawRecord = data as unknown as Record<string, unknown>;
-  const rawWs = data.windSpeed ?? rawRecord.wind_speed;
-  const rawWd = data.windDirection ?? rawRecord.wind_dir;
+  const tempVal = readRawAliasNumber(rawRecord, ["temperature", "temp"]);
+  const humVal = readRawAliasNumber(rawRecord, ["humidity", "humi"]);
+  const pressVal = readRawAliasNumber(rawRecord, ["pressure", "press"]);
+  const dewVal = readRawAliasNumber(rawRecord, ["dew", "dewpoint"]);
+  const voltVal = readRawAliasNumber(rawRecord, ["volt"]);
+  const rainVal = readRawAliasNumber(rawRecord, ["rainfall"]);
+  const rainRateVal = readRawAliasNumber(rawRecord, ["rainrate"]);
+  const luxVal = readRawAliasNumber(rawRecord, ["lux"]);
+  const soilVal = readRawAliasNumber(rawRecord, ["soil_temp"]);
+  const rawWs = readRawAliasNumber(rawRecord, ["windSpeed", "wind_speed"]);
+  const rawWd = readRawAliasNumber(rawRecord, ["windDirection", "wind_dir"]);
 
   return {
     timestamp: timestampInMillis,
-    temperature: data.temperature,
-    humidity: data.humidity,
-    pressure: data.pressure,
-    dew: data.dew,
-    volt: data.volt,
-    rainfall: Number.isFinite(Number(data.rainfall)) ? Number(data.rainfall) : 0,
-    rainrate: Number.isFinite(Number(data.rainrate)) ? Number(data.rainrate) : 0,
-    lux: data.lux ?? 0,
-    soil_temp: data.soil_temp ?? 0,
-    ...(rawWs != null && Number.isFinite(Number(rawWs)) ? { windSpeed: Number(rawWs) } : {}),
-    ...(rawWd != null && Number.isFinite(Number(rawWd)) ? { windDirection: Number(rawWd) } : {}),
+    temperature: (tempVal ?? data.temperature) as number,
+    humidity: (humVal ?? data.humidity) as number,
+    pressure: (pressVal ?? data.pressure) as number,
+    dew: (dewVal ?? data.dew) as number,
+    volt: (voltVal ?? data.volt) as number,
+    rainfall: rainVal ?? 0,
+    rainrate: rainRateVal ?? 0,
+    lux: luxVal ?? 0,
+    soil_temp: soilVal ?? 0,
+    ...(rawWs != null ? { windSpeed: rawWs } : {}),
+    ...(rawWd != null ? { windDirection: rawWd } : {}),
     dateFormatted,
     timeFormatted,
   };
@@ -224,13 +290,18 @@ export async function fetchRtdbByValueRest(
   return await withCalibration(sensorId, results, applyCalibration);
 }
 
-export async function fetchRtdbRangeRest(
+export interface RtdbRangeWithMetaResult {
+  data: SensorDate[];
+  presentFields: string[];
+}
+
+export async function fetchRtdbRangeWithMetaRest(
   sensorId: string,
   startTimestamp: number,
   endTimestamp: number,
   applyCalibration: boolean = true,
   resolution?: "hourly" | "raw"
-): Promise<SensorDate[]> {
+): Promise<RtdbRangeWithMetaResult> {
   const startKey = String(Math.floor(startTimestamp / 1000));
   const endKey = String(Math.floor(endTimestamp / 1000));
 
@@ -245,7 +316,11 @@ export async function fetchRtdbRangeRest(
   );
 
   const snapItems = parseSortedEntries(rawMap);
-  if (snapItems.length === 0) return [];
+  if (snapItems.length === 0) {
+    return { data: [], presentFields: [] };
+  }
+
+  const presentFields = extractPresentCanonicalFields(snapItems);
 
   if (resolution === "hourly") {
     const buckets = new Map<
@@ -403,9 +478,28 @@ export async function fetchRtdbRangeRest(
       };
     });
 
-    return await withCalibration(sensorId, hourlyResults, applyCalibration);
+    const calibratedHourly = await withCalibration(sensorId, hourlyResults, applyCalibration);
+    return { data: calibratedHourly, presentFields };
   }
 
   const results = snapItems.map((it) => mapRawSensorSnapshot(it.tsMs, it.data));
-  return await withCalibration(sensorId, results, applyCalibration);
+  const calibratedRaw = await withCalibration(sensorId, results, applyCalibration);
+  return { data: calibratedRaw, presentFields };
+}
+
+export async function fetchRtdbRangeRest(
+  sensorId: string,
+  startTimestamp: number,
+  endTimestamp: number,
+  applyCalibration: boolean = true,
+  resolution?: "hourly" | "raw"
+): Promise<SensorDate[]> {
+  const { data } = await fetchRtdbRangeWithMetaRest(
+    sensorId,
+    startTimestamp,
+    endTimestamp,
+    applyCalibration,
+    resolution
+  );
+  return data;
 }

@@ -7,22 +7,33 @@ import {
   SensorCorrectionAuditLog,
   fetchSensorCorrectionLogs,
 } from "@/lib/FetchingSensorData";
-import { fetchSensorDataByDateRange } from "@/lib/apiClient";
+import {
+  fetchSensorDataByDateRange,
+  fetchSensorDataByDateRangeWithMeta,
+} from "@/lib/apiClient";
 import {
   WeatherVarMeta,
   WEATHER_VARIABLES,
   LoadedDataContext,
+  SolarRefSource,
+  ReferenceModelType,
   parseWibEpochMs,
   shiftWibDateStr,
   getTodayWibDateStr,
   readFiniteField,
 } from "@/components/koreksi-data/types";
+import { detectActiveNodeVariables } from "@/components/koreksi-data/nodeVariables";
 import {
   buildSelfHistoryDiurnalProfile,
   lookupSelfHistoryProfileAt,
   fitNodeSignatureTransferModel,
   getWibTimeComponents,
 } from "@/lib/meteorologicalImputationEngine";
+import {
+  adjustReferenceForElevation,
+  resolveDeviceElevationM,
+  resolveVariableBounds,
+} from "@/lib/meteorologicalQcBounds";
 import { getCalibrationDocument } from "@/lib/calibration/calibrationCrud";
 import type { ReferenceGuidePoint } from "@/app/api/weather/reference-guide/route";
 import { useToast } from "@/hooks/use-toast";
@@ -39,12 +50,12 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
   const [sensorId, setSensorId] = useState<string>("");
   const [selectedStationName, setSelectedStationName] = useState<string>("Stasiun AWS");
   const [activeCalibrationVars, setActiveCalibrationVars] = useState<string[]>([]);
+  const [stationResetVersion, setStationResetVersion] = useState<number>(0);
 
-  // Parameter State
-  const [selectedVarKey, setSelectedVarKey] = useState<string>("temperature");
-  const selectedVar = useMemo(() => {
-    return WEATHER_VARIABLES.find((v) => v.key === selectedVarKey) || WEATHER_VARIABLES[0];
-  }, [selectedVarKey]);
+  // Multi-Variable State (auto-detected per node, all active selected by default)
+  const [rawPresentFields, setRawPresentFields] = useState<string[]>([]);
+  const [excludedVarKeys, setExcludedVarKeys] = useState<Set<string>>(() => new Set());
+  const [previewVarKey, setPreviewVarKey] = useState<string>("temperature");
 
   // Date Range State (Jakarta UTC+7 deterministik)
   const todayStr = useMemo(() => getTodayWibDateStr(), []);
@@ -54,8 +65,8 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
   const [endTimeStr, setEndTimeStr] = useState<string>("23:59");
   const [loadedContext, setLoadedContext] = useState<LoadedDataContext | null>(null);
 
-  // Unified Reference State (prioritize nearest valid AWS station, fallback to ERA5/Open-Meteo)
-  const [solarRefSource, setSolarRefSource] = useState<"self_history" | "station_aws" | "model_ecmwf">("station_aws");
+  // Unified Reference State (prioritize nearest valid AWS station, fallback to model)
+  const [solarRefSource, setSolarRefSource] = useState<SolarRefSource>("station_aws");
   const [historyLookbackDays, setHistoryLookbackDays] = useState<1 | 3 | 7>(3);
   const [selfHistoryRecords, setSelfHistoryRecords] = useState<SensorDate[]>([]);
   const [loadingSelfHistory, setLoadingSelfHistory] = useState<boolean>(false);
@@ -63,11 +74,15 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
   const [refStationRecords, setRefStationRecords] = useState<SensorDate[]>([]);
   const [loadingRefStation, setLoadingRefStation] = useState<boolean>(false);
 
-  // Open-Meteo / Firestore Reanalysis Reference Guide State
+  // Reference Model Guide State
   const [showReferenceGuide, setShowReferenceGuide] = useState<boolean>(true);
   const [referenceGuidePoints, setReferenceGuidePoints] = useState<ReferenceGuidePoint[]>([]);
-  const [referenceModelName, setReferenceModelName] = useState<string>("Model Global IFS (9 km)");
-  const [referenceModelType, setReferenceModelType] = useState<"ecmwf_ifs" | "era5" | "reanalysis_firestore">("ecmwf_ifs");
+  const [referenceModelName, setReferenceModelName] = useState<string>(
+    "Model Prakiraan Atmosfer Global (9 km)"
+  );
+  const [referenceModelType, setReferenceModelType] =
+    useState<ReferenceModelType>("global_nwp");
+  const [modelGridElevationM, setModelGridElevationM] = useState<number | null>(null);
   const [loadingReference, setLoadingReference] = useState<boolean>(false);
 
   // Data Loading & Operation State
@@ -75,6 +90,132 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
   const [loading, setLoading] = useState<boolean>(false);
   const [auditLogs, setAuditLogs] = useState<SensorCorrectionAuditLog[]>([]);
   const [loadingAudit, setLoadingAudit] = useState<boolean>(false);
+
+  const currentDevice = useMemo<Device | null>(() => {
+    if (!sensorId) return null;
+    return devices.find((d) => (d.authToken || d.id) === sensorId) || null;
+  }, [devices, sensorId]);
+
+  const stationElevationM = useMemo<number>(
+    () => resolveDeviceElevationM(currentDevice as any),
+    [currentDevice]
+  );
+
+  const companionElevationM = useMemo<number>(() => {
+    if (!solarRefStationId) return stationElevationM;
+    const compDev = devices.find((d) => (d.authToken || d.id) === solarRefStationId) || null;
+    return resolveDeviceElevationM(compDev as any);
+  }, [devices, solarRefStationId, stationElevationM]);
+
+  // Auto-detect all active variables on the current node (with elevation-adjusted physical/tropical bounds)
+  const activeVariables = useMemo<WeatherVarMeta[]>(() => {
+    const baseVars = detectActiveNodeVariables({
+      device: currentDevice,
+      rawRecords,
+      presentFields: rawPresentFields,
+    });
+    return baseVars.map((v) => {
+      const b = resolveVariableBounds(v.key, { elevationM: stationElevationM });
+      return {
+        ...v,
+        physicalMin: b.physicalMin,
+        physicalMax: b.physicalMax,
+        tropicalMin: b.tropicalMin,
+        tropicalMax: b.tropicalMax,
+      };
+    });
+  }, [currentDevice, rawRecords, rawPresentFields, stationElevationM]);
+
+  // All active variables are selected automatically unless explicitly excluded
+  const selectedVariables = useMemo<WeatherVarMeta[]>(() => {
+    return activeVariables.filter((v) => !excludedVarKeys.has(v.key));
+  }, [activeVariables, excludedVarKeys]);
+
+  const selectedVarKeySet = useMemo<Set<string>>(() => {
+    return new Set(selectedVariables.map((v) => v.key));
+  }, [selectedVariables]);
+
+  // Keep previewVarKey valid whenever activeVariables change
+  useEffect(() => {
+    if (activeVariables.length === 0) return;
+    const stillActive = activeVariables.some((v) => v.key === previewVarKey);
+    if (!stillActive) {
+      const nextDefault = selectedVariables[0]?.key || activeVariables[0].key;
+      setPreviewVarKey(nextDefault);
+    }
+  }, [activeVariables, selectedVariables, previewVarKey]);
+
+  const previewVar = useMemo<WeatherVarMeta>(() => {
+    return (
+      activeVariables.find((v) => v.key === previewVarKey) ||
+      selectedVariables[0] ||
+      activeVariables[0] ||
+      WEATHER_VARIABLES[0]
+    );
+  }, [activeVariables, selectedVariables, previewVarKey]);
+
+  const toggleVariableIncluded = useCallback(
+    (varKey: string) => {
+      setExcludedVarKeys((prev) => {
+        const next = new Set(prev);
+        if (next.has(varKey)) {
+          next.delete(varKey);
+        } else {
+          // Pastikan minimal 1 variabel tetap terpilih agar aksi tidak kosong tak sengaja
+          const remaining = activeVariables.filter((v) => v.key !== varKey && !next.has(v.key));
+          if (remaining.length === 0) {
+            toast({
+              title: "Minimal 1 Variabel Aktif",
+              description: "Pertahankan minimal satu variabel terpilih untuk koreksi atau imputasi.",
+            });
+            return prev;
+          }
+          next.add(varKey);
+          if (previewVarKey === varKey && remaining.length > 0) {
+            setPreviewVarKey(remaining[0].key);
+          }
+        }
+        return next;
+      });
+    },
+    [activeVariables, previewVarKey, toast]
+  );
+
+  const selectAllVariables = useCallback(() => {
+    setExcludedVarKeys(new Set());
+  }, []);
+
+  // Clean state reset whenever station changes
+  const resetStationWorkspaceState = useCallback(() => {
+    setRawRecords([]);
+    setRawPresentFields([]);
+    setLoadedContext(null);
+    setExcludedVarKeys(new Set());
+    setRefStationRecords([]);
+    setSelfHistoryRecords([]);
+    setReferenceGuidePoints([]);
+    setStationResetVersion((v) => v + 1);
+  }, []);
+
+  const handleStationChange = useCallback(
+    (nextSensorId: string) => {
+      if (nextSensorId === sensorId) return;
+      resetStationWorkspaceState();
+      setSensorId(nextSensorId);
+      if (solarRefStationId === nextSensorId) {
+        const alt =
+          nextSensorId === "id-05" && devices.some((d) => (d.authToken || d.id) === "id-03")
+            ? devices.find((d) => (d.authToken || d.id) === "id-03")
+            : devices.find((d) => (d.authToken || d.id) !== nextSensorId);
+        setSolarRefStationId(alt ? ((alt.authToken || alt.id) as string) : "");
+      }
+      const matched = devices.find((d) => (d.authToken || d.id) === nextSensorId);
+      if (matched) {
+        setSelectedStationName(`${matched.name} (${matched.location})`);
+      }
+    },
+    [sensorId, solarRefStationId, devices, resetStationWorkspaceState]
+  );
 
   const isFilterDirty = useMemo(() => {
     if (!loadedContext) return false;
@@ -125,7 +266,7 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
     [referenceGuidePoints]
   );
 
-  // Fetch Open-Meteo Reference Guide
+  // Fetch Reference Guide
   const fetchReferenceGuide = useCallback(
     async (
       targetDevice?: Device,
@@ -157,7 +298,7 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
         const res = await fetch(`/api/weather/reference-guide?${params.toString()}`);
         if (!res.ok) {
           const errJson = await res.json().catch(() => ({}));
-          console.warn("Peringatan pengambilan model penuntun Open-Meteo:", errJson);
+          console.warn("Peringatan pengambilan model penuntun:", errJson);
           return;
         }
 
@@ -165,6 +306,9 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
         if (Array.isArray(data.points)) {
           setReferenceGuidePoints(data.points);
           if (data.modelName) setReferenceModelName(data.modelName);
+          if (typeof data.gridElevationM === "number" && Number.isFinite(data.gridElevationM)) {
+            setModelGridElevationM(data.gridElevationM);
+          }
         }
       } catch (err) {
         console.error("Gagal mengambil data penuntun model cuaca:", err);
@@ -269,9 +413,9 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
       const dt = p1.timestamp - p0.timestamp;
       if (dt > 90 * 60_000) return null;
 
-      const v0 = Number((p0 as any)[varKey]);
-      const v1 = Number((p1 as any)[varKey]);
-      if (!Number.isFinite(v0) || !Number.isFinite(v1)) {
+      const v0 = readFiniteField(p0, varKey);
+      const v1 = readFiniteField(p1, varKey);
+      if (v0 === null || v1 === null) {
         return null;
       }
 
@@ -282,26 +426,29 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
     [refStationRecords]
   );
 
-  const selfHistorySelectedProfile = useMemo(
-    () => buildSelfHistoryDiurnalProfile(selfHistoryRecords, selectedVar.key),
-    [selfHistoryRecords, selectedVar.key]
-  );
+  // Memoize self-history profiles across ALL active variables
+  const selfHistoryProfilesByVar = useMemo(() => {
+    const map: Record<string, ReturnType<typeof buildSelfHistoryDiurnalProfile>> = {};
+    const keys = new Set<string>(activeVariables.map((v) => v.key));
+    keys.add("temperature");
+    for (const k of keys) {
+      map[k] = buildSelfHistoryDiurnalProfile(selfHistoryRecords, k);
+    }
+    return map;
+  }, [selfHistoryRecords, activeVariables]);
 
-  const selfHistoryTempProfile = useMemo(
-    () =>
-      selectedVar.key === "temperature"
-        ? selfHistorySelectedProfile
-        : buildSelfHistoryDiurnalProfile(selfHistoryRecords, "temperature"),
-    [selfHistoryRecords, selectedVar.key, selfHistorySelectedProfile]
+  const selfHistorySelectedProfile = useMemo(
+    () => selfHistoryProfilesByVar[previewVar.key] ?? null,
+    [selfHistoryProfilesByVar, previewVar.key]
   );
 
   const buildNodeAdapterFor = useCallback(
-    (varKey: string, sourceKind: "station_aws" | "model_ecmwf") => {
+    (varKey: string, sourceKind: "station_aws" | "model_global") => {
       const lookupFn =
         sourceKind === "station_aws" ? getRefStationValAtTimestamp : getModelValAtTimestamp;
       if (
         (sourceKind === "station_aws" && refStationRecords.length === 0) ||
-        (sourceKind === "model_ecmwf" && referenceGuidePoints.length === 0)
+        (sourceKind === "model_global" && referenceGuidePoints.length === 0)
       ) {
         return null;
       }
@@ -336,88 +483,105 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
     ]
   );
 
-  const activeNodeAdapter = useMemo(() => {
-    if (solarRefSource === "station_aws") return buildNodeAdapterFor(selectedVar.key, "station_aws");
-    if (solarRefSource === "model_ecmwf") return buildNodeAdapterFor(selectedVar.key, "model_ecmwf");
-    return null;
-  }, [solarRefSource, selectedVar.key, buildNodeAdapterFor]);
+  // Memoize node signature transfer adapters across ALL active variables
+  const nodeAdapterByVar = useMemo(() => {
+    const map: Record<string, ReturnType<typeof fitNodeSignatureTransferModel>> = {};
+    if (solarRefSource === "self_history") return map;
+    const keys = new Set<string>(activeVariables.map((v) => v.key));
+    keys.add("temperature");
+    for (const k of keys) {
+      map[k] = buildNodeAdapterFor(k, solarRefSource);
+    }
+    return map;
+  }, [solarRefSource, activeVariables, buildNodeAdapterFor]);
 
-  const activeTempNodeAdapter = useMemo(() => {
-    if (selectedVar.key === "temperature") return activeNodeAdapter;
-    if (solarRefSource === "station_aws") return buildNodeAdapterFor("temperature", "station_aws");
-    if (solarRefSource === "model_ecmwf") return buildNodeAdapterFor("temperature", "model_ecmwf");
-    return null;
-  }, [selectedVar.key, activeNodeAdapter, solarRefSource, buildNodeAdapterFor]);
+  const activeNodeAdapter = useMemo(
+    () => nodeAdapterByVar[previewVar.key] ?? null,
+    [nodeAdapterByVar, previewVar.key]
+  );
 
-  // Unified Reference Value Lookup
+  // Unified Reference Value Lookup (supports every active variable + elevation lapse-rate fallback)
   const getUnifiedRefValAtTimestamp = useCallback(
     (ts: number, varKey: string): number | null => {
       if (solarRefSource === "self_history") {
-        const profile =
-          varKey === selectedVar.key
-            ? selfHistorySelectedProfile
-            : varKey === "temperature"
-              ? selfHistoryTempProfile
-              : null;
+        const profile = selfHistoryProfilesByVar[varKey] ?? null;
         const selfVal = lookupSelfHistoryProfileAt(profile, ts);
         if (selfVal !== null) return selfVal;
         if (refStationRecords.length > 0) {
           const awsVal = getRefStationValAtTimestamp(ts, varKey);
-          if (awsVal !== null) return awsVal;
+          if (awsVal !== null) {
+            return adjustReferenceForElevation(
+              awsVal,
+              varKey,
+              stationElevationM,
+              companionElevationM
+            );
+          }
         }
-        return getModelValAtTimestamp(ts, varKey);
+        const mFallback = getModelValAtTimestamp(ts, varKey);
+        return mFallback !== null
+          ? adjustReferenceForElevation(
+              mFallback,
+              varKey,
+              stationElevationM,
+              modelGridElevationM
+            )
+          : null;
       }
 
       if (solarRefSource === "station_aws" && refStationRecords.length > 0) {
         const awsVal = getRefStationValAtTimestamp(ts, varKey);
         if (awsVal !== null) {
-          const adapter =
-            varKey === selectedVar.key
-              ? activeNodeAdapter
-              : varKey === "temperature"
-                ? activeTempNodeAdapter
-                : null;
-          return adapter ? adapter.predict(awsVal, ts) : awsVal;
+          const adapter = nodeAdapterByVar[varKey] ?? null;
+          return adapter
+            ? adapter.predict(awsVal, ts)
+            : adjustReferenceForElevation(
+                awsVal,
+                varKey,
+                stationElevationM,
+                companionElevationM
+              );
         }
       }
 
       const modelVal = getModelValAtTimestamp(ts, varKey);
       if (modelVal !== null) {
-        const adapter =
-          varKey === selectedVar.key
-            ? activeNodeAdapter
-            : varKey === "temperature"
-              ? activeTempNodeAdapter
-              : null;
-        return adapter ? adapter.predict(modelVal, ts) : modelVal;
+        const adapter = nodeAdapterByVar[varKey] ?? null;
+        return adapter
+          ? adapter.predict(modelVal, ts)
+          : adjustReferenceForElevation(
+              modelVal,
+              varKey,
+              stationElevationM,
+              modelGridElevationM
+            );
       }
       return null;
     },
     [
       solarRefSource,
-      selectedVar.key,
-      selfHistorySelectedProfile,
-      selfHistoryTempProfile,
+      selfHistoryProfilesByVar,
       refStationRecords.length,
       getRefStationValAtTimestamp,
       getModelValAtTimestamp,
-      activeNodeAdapter,
-      activeTempNodeAdapter,
+      nodeAdapterByVar,
+      stationElevationM,
+      companionElevationM,
+      modelGridElevationM,
     ]
   );
 
-  // Baseline Night Offset (per variable key)
+  // Baseline Night Offset (per variable key, 22:00-05:00 WIB median with 3xIQR trim)
   const getBaselineNightOffset = useCallback(
     (varKey: string): number => {
       if (rawRecords.length === 0) return 0;
-      const meta = WEATHER_VARIABLES.find((v) => v.key === varKey);
-      const minB = meta ? meta.wmoMin : -1000;
-      const maxB = meta ? meta.wmoMax : 200000;
+      const bounds = resolveVariableBounds(varKey, { elevationM: stationElevationM });
+      const minB = bounds.physicalMin;
+      const maxB = bounds.physicalMax;
       const nightDiffs: number[] = [];
 
       for (const rec of rawRecords) {
         const hour = Math.floor(getWibTimeComponents(rec.timestamp).hourFrac);
-        // Jendela malam resmi 22:00-05:00 WIB untuk stabilitas terhadap sisa panas senja
         if (hour >= 22 || hour <= 5) {
           const tVal = readFiniteField(rec, varKey);
           const rVal = getUnifiedRefValAtTimestamp(rec.timestamp, varKey);
@@ -435,7 +599,6 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
 
       if (nightDiffs.length === 0) return 0;
       nightDiffs.sort((a, b) => a - b);
-      // Pangkas outlier dingin lokal / cold-pool ekstrem (3xIQR guard) sebelum mengambil median
       let trimmed = nightDiffs;
       if (nightDiffs.length >= 12) {
         const q1 = nightDiffs[Math.floor(nightDiffs.length * 0.25)];
@@ -449,7 +612,7 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
       const mid = Math.floor(trimmed.length / 2);
       return trimmed.length % 2 !== 0 ? trimmed[mid] : (trimmed[mid - 1] + trimmed[mid]) / 2;
     },
-    [rawRecords, getUnifiedRefValAtTimestamp]
+    [rawRecords, getUnifiedRefValAtTimestamp, stationElevationM]
   );
 
   const baselineNightOffset = useMemo(
@@ -457,7 +620,7 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
     [getBaselineNightOffset]
   );
 
-  // Load Devices on mount
+  // Load Devices on mount (filtered strictly for physical IoT devices — id-11 excluded)
   useEffect(() => {
     async function loadDevices() {
       try {
@@ -471,7 +634,28 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
           }));
 
         if (options.length > 0) {
-          const resolved = resolveActiveSensorId(options);
+          let urlSensorId: string | null = null;
+          let urlDateStr: string | null = null;
+          if (typeof window !== "undefined") {
+            const params = new URLSearchParams(window.location.search);
+            const rawSensor = params.get("sensorId")?.trim() || null;
+            if (rawSensor && options.some((o) => o.value === rawSensor)) {
+              urlSensorId = rawSensor;
+            }
+            const rawDate = params.get("date")?.trim() || null;
+            if (rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) && rawDate <= getTodayWibDateStr()) {
+              urlDateStr = rawDate;
+            }
+          }
+
+          if (urlDateStr) {
+            setStartDateStr(urlDateStr);
+            setEndDateStr(urlDateStr);
+            setStartTimeStr("00:00");
+            setEndTimeStr("23:59");
+          }
+
+          const resolved = urlSensorId || resolveActiveSensorId(options);
           setSensorId(resolved);
           const matched = fetched.find((d) => (d.authToken || d.id) === resolved);
           if (matched) setSelectedStationName(`${matched.name} (${matched.location})`);
@@ -494,7 +678,7 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
     loadDevices();
   }, [userId]);
 
-  // Load audit trail from Firestore (supports "all" across stations)
+  // Load audit trail from Firestore
   const loadAuditTrail = useCallback(
     async (sid?: string, limitCount: number = 100) => {
       const targetId = sid !== undefined ? sid : "all";
@@ -543,7 +727,7 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
     }
   }, []);
 
-  // Fetch data for target range (supports overrideSensorId for cross-station audit recheck)
+  // Fetch data for target range (also captures actual present RTDB fields via X-Sensor-Present-Fields)
   const fetchDataForRange = useCallback(
     async (
       sDate = startDateStr,
@@ -577,7 +761,7 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
           return;
         }
 
-        const data = await fetchSensorDataByDateRange(
+        const { data, presentFields } = await fetchSensorDataByDateRangeWithMeta(
           activeSensorId,
           startMs,
           endMs,
@@ -588,6 +772,7 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
 
         const sorted = [...data].sort((a, b) => a.timestamp - b.timestamp);
         setRawRecords(sorted);
+        setRawPresentFields(presentFields);
         setLoadedContext({
           sensorId: activeSensorId,
           startDateStr: sDate,
@@ -671,7 +856,7 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
       if (nextDateStr > todayWib) {
         toast({
           title: "Batas Waktu Maksimal",
-          description: "Tidak dapat bergeser ke hari yang akan datang (masa depan).",
+          description: "Tidak dapat bergeser ke hari yang akan datang.",
         });
         return;
       }
@@ -702,33 +887,45 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
     }
   }, [endDateStr]);
 
-  const handleApplyPreset = (preset: "today" | "yesterday" | "last3days" | "last7days") => {
+  const handleApplyPreset = useCallback(
+    (preset: "today" | "yesterday" | "last3days" | "last7days") => {
+      const todayWib = getTodayWibDateStr();
+      let sDate = todayWib;
+      let eDate = todayWib;
+
+      if (preset === "yesterday") {
+        const yest = shiftWibDateStr(todayWib, -1);
+        sDate = yest;
+        eDate = yest;
+      } else if (preset === "last3days") {
+        sDate = shiftWibDateStr(todayWib, -2);
+        eDate = todayWib;
+      } else if (preset === "last7days") {
+        sDate = shiftWibDateStr(todayWib, -6);
+        eDate = todayWib;
+      }
+
+      setStartDateStr(sDate);
+      setStartTimeStr("00:00");
+      setEndDateStr(eDate);
+      setEndTimeStr("23:59");
+
+      fetchDataForRange(sDate, "00:00", eDate, "23:59");
+    },
+    [fetchDataForRange]
+  );
+
+  // Active Preset Detection for aria-pressed visual state
+  const activePreset = useMemo<"today" | "yesterday" | "last3days" | "last7days" | "custom">(() => {
+    if (startTimeStr !== "00:00" || endTimeStr !== "23:59") return "custom";
     const todayWib = getTodayWibDateStr();
-    let sDate = todayWib;
-    let eDate = todayWib;
-
-    if (preset === "today") {
-      sDate = todayWib;
-      eDate = todayWib;
-    } else if (preset === "yesterday") {
-      const yest = shiftWibDateStr(todayWib, -1);
-      sDate = yest;
-      eDate = yest;
-    } else if (preset === "last3days") {
-      sDate = shiftWibDateStr(todayWib, -2);
-      eDate = todayWib;
-    } else if (preset === "last7days") {
-      sDate = shiftWibDateStr(todayWib, -6);
-      eDate = todayWib;
-    }
-
-    setStartDateStr(sDate);
-    setStartTimeStr("00:00");
-    setEndDateStr(eDate);
-    setEndTimeStr("23:59");
-
-    fetchDataForRange(sDate, "00:00", eDate, "23:59");
-  };
+    if (startDateStr === todayWib && endDateStr === todayWib) return "today";
+    const yest = shiftWibDateStr(todayWib, -1);
+    if (startDateStr === yest && endDateStr === yest) return "yesterday";
+    if (startDateStr === shiftWibDateStr(todayWib, -2) && endDateStr === todayWib) return "last3days";
+    if (startDateStr === shiftWibDateStr(todayWib, -6) && endDateStr === todayWib) return "last7days";
+    return "custom";
+  }, [startDateStr, startTimeStr, endDateStr, endTimeStr]);
 
   const handleChangeHistoryLookback = useCallback(
     (nextDays: 1 | 3 | 7) => {
@@ -780,7 +977,7 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
     loadCalibrationStatusRef.current = loadCalibrationStatus;
   }, [handleFetchData, loadAuditTrail, loadCalibrationStatus]);
 
-  // Auto load ONLY when sensorId changes (prevents infinite loop when loadedContext updates)
+  // Auto load ONLY when sensorId changes
   useEffect(() => {
     if (sensorId) {
       if (skipNextAutoFetchRef.current) {
@@ -805,25 +1002,51 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
     return referenceModelName;
   }, [solarRefSource, historyLookbackDays, solarRefStationId, devices, referenceModelName]);
 
-  // Reference Series for Charts
-  const refSeries = useMemo(() => {
-    if (!showReferenceGuide) return [];
-    return rawRecords.map((r) => {
-      const v = getUnifiedRefValAtTimestamp(r.timestamp, selectedVar.key);
-      return v != null ? Number(v.toFixed(selectedVar.decimals)) : null;
-    });
-  }, [showReferenceGuide, rawRecords, selectedVar, getUnifiedRefValAtTimestamp]);
+  // Reference Series across ALL active variables (memoized once, zero recompute on preview switch)
+  const refSeriesByVar = useMemo<Record<string, (number | null)[]>>(() => {
+    if (!showReferenceGuide || rawRecords.length === 0) return {};
+    const out: Record<string, (number | null)[]> = {};
+    for (const v of activeVariables) {
+      out[v.key] = rawRecords.map((r) => {
+        const val = getUnifiedRefValAtTimestamp(r.timestamp, v.key);
+        return val != null ? Number(val.toFixed(v.decimals)) : null;
+      });
+    }
+    return out;
+  }, [showReferenceGuide, rawRecords, activeVariables, getUnifiedRefValAtTimestamp]);
+
+  const refSeries = useMemo(
+    () => refSeriesByVar[previewVar.key] || [],
+    [refSeriesByVar, previewVar.key]
+  );
 
   return {
     devices,
+    currentDevice,
+    stationElevationM,
+    companionElevationM,
+    modelGridElevationM,
     sensorId,
     setSensorId,
+    handleStationChange,
+    resetStationWorkspaceState,
+    stationResetVersion,
     selectedStationName,
     setSelectedStationName,
     activeCalibrationVars,
-    selectedVarKey,
-    setSelectedVarKey,
-    selectedVar,
+    rawPresentFields,
+    activeVariables,
+    selectedVariables,
+    selectedVarKeySet,
+    excludedVarKeys,
+    toggleVariableIncluded,
+    selectAllVariables,
+    previewVarKey,
+    setPreviewVarKey,
+    previewVar,
+    selectedVarKey: previewVarKey,
+    setSelectedVarKey: setPreviewVarKey,
+    selectedVar: previewVar,
     startDateStr,
     setStartDateStr,
     startTimeStr,
@@ -832,6 +1055,7 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
     setEndDateStr,
     endTimeStr,
     setEndTimeStr,
+    activePreset,
     loadedContext,
     setLoadedContext,
     isFilterDirty,
@@ -873,8 +1097,10 @@ export function useCorrectionData({ userId }: UseCorrectionDataParams = {}) {
     getRefStationValAtTimestamp,
     baselineNightOffset,
     getBaselineNightOffset,
+    nodeAdapterByVar,
     activeNodeAdapter,
     activeRefLabel,
+    refSeriesByVar,
     refSeries,
     fetchRefStationData,
     fetchReferenceGuide,

@@ -1,6 +1,8 @@
 // components/koreksi-data/imputationQc.ts
 // Pure, framework-agnostic automated QC checks for 1-minute meteorological gap imputation.
 
+import { resolveVariableBounds } from "@/lib/meteorologicalQcBounds";
+
 export type ImputationQcStatus = "valid" | "suspect";
 
 export interface ImputationQcEvaluation {
@@ -57,18 +59,18 @@ export interface ImputationQcConfig {
  */
 export const DEFAULT_IMPUTATION_QC_CONFIG: ImputationQcConfig = {
   grossRange: {
-    temperature: { min: 10, max: 45, label: "Suhu Udara", unit: "°C" },
+    temperature: { min: -10, max: 55, label: "Suhu Udara", unit: "°C" },
     humidity: { min: 0, max: 100, label: "RH", unit: "%" },
-    pressure: { min: 900, max: 1050, label: "Tekanan Udara", unit: "hPa" },
-    dew: { min: 5, max: 40, label: "Titik Embun", unit: "°C" },
-    dewpoint: { min: 5, max: 40, label: "Titik Embun", unit: "°C" },
-    rainfall: { min: 0, label: "Curah Hujan", unit: "mm" },
-    rainrate: { min: 0, label: "Laju Hujan", unit: "mm/jam" },
-    lux: { min: 0, label: "Intensitas Cahaya", unit: "lux" },
-    soil_temp: { min: 10, max: 50, label: "Suhu Tanah", unit: "°C" },
-    windSpeed: { min: 0, max: 60, label: "Kecepatan Angin", unit: "m/s" },
-    wind_speed: { min: 0, max: 60, label: "Kecepatan Angin", unit: "m/s" },
-    volt: { min: 0, max: 24, label: "Tegangan", unit: "V" },
+    pressure: { min: 965.24, max: 1055.24, label: "Tekanan Udara", unit: "hPa" },
+    dew: { min: -15, max: 45, label: "Titik Embun", unit: "°C" },
+    dewpoint: { min: -15, max: 45, label: "Titik Embun", unit: "°C" },
+    rainfall: { min: 0, max: 1000, label: "Curah Hujan", unit: "mm" },
+    rainrate: { min: 0, max: 500, label: "Laju Hujan", unit: "mm/jam" },
+    lux: { min: 0, max: 200000, label: "Intensitas Cahaya", unit: "lux" },
+    soil_temp: { min: -5, max: 65, label: "Suhu Tanah", unit: "°C" },
+    windSpeed: { min: 0, max: 75, label: "Kecepatan Angin", unit: "m/s" },
+    wind_speed: { min: 0, max: 75, label: "Kecepatan Angin", unit: "m/s" },
+    volt: { min: 2.4, max: 28, label: "Tegangan", unit: "V" },
   },
   maxStepPerMinute: {
     temperature: { maxDeltaPerMinute: 2.0, unit: "°C" },
@@ -76,7 +78,7 @@ export const DEFAULT_IMPUTATION_QC_CONFIG: ImputationQcConfig = {
     pressure: { maxDeltaPerMinute: 1.5, unit: "hPa" },
     dew: { maxDeltaPerMinute: 2.0, unit: "°C" },
     dewpoint: { maxDeltaPerMinute: 2.0, unit: "°C" },
-    soil_temp: { maxDeltaPerMinute: 1.5, unit: "°C" },
+    soil_temp: { maxDeltaPerMinute: 1.2, unit: "°C" },
     volt: { maxDeltaPerMinute: 1.5, unit: "V" },
   },
   localDeviation: {
@@ -102,7 +104,7 @@ export const DEFAULT_IMPUTATION_QC_CONFIG: ImputationQcConfig = {
     },
   },
   crossParameter: {
-    dewAboveTempTolerance: 0.5,
+    dewAboveTempTolerance: 0.05,
     nightStartHourWib: 19,
     nightEndHourWib: 5,
     nightMaxLux: 50,
@@ -216,7 +218,8 @@ export function evaluateImputationGridQc(
   segments: QcGapSegmentInput[],
   varKey: string,
   rawRecords: QcRawRecordLike[] = [],
-  config: ImputationQcConfig = DEFAULT_IMPUTATION_QC_CONFIG
+  config: ImputationQcConfig = DEFAULT_IMPUTATION_QC_CONFIG,
+  elevationM?: number
 ): ImputationQcResult {
   const byTimestamp = new Map<number, ImputationQcEvaluation>();
   let totalImputed = 0;
@@ -259,7 +262,24 @@ export function evaluateImputationGridQc(
     }
   }
 
-  const rangeRule = config.grossRange[varKey];
+  const medianVoltSample =
+    varKey === "volt" && originalPoints.length > 0
+      ? computeMedian(originalPoints.map((p) => p.val).sort((a, b) => a - b))
+      : null;
+  const resolvedBounds = resolveVariableBounds(varKey, {
+    elevationM,
+    medianVolt: medianVoltSample,
+  });
+  const baseRangeRule = config.grossRange[varKey];
+  const rangeRule: GrossRangeRule | undefined = baseRangeRule
+    ? {
+        ...baseRangeRule,
+        min: resolvedBounds.physicalMin,
+        max: resolvedBounds.physicalMax,
+      }
+    : undefined;
+  const tropicalMin = resolvedBounds.tropicalMin;
+  const tropicalMax = resolvedBounds.tropicalMax;
   const stepRule = config.maxStepPerMinute[varKey];
   const localCfg = config.localDeviation;
   const crossCfg = config.crossParameter;
@@ -291,16 +311,19 @@ export function evaluateImputationGridQc(
     if (typeof val !== "number" || !Number.isFinite(val)) {
       reasons.push("Nilai hasil imputasi tidak valid (NaN/kosong)");
     } else {
-      // 1. Uji Batas Fisis (Gross Range Check)
+      // 1. Uji Batas Fisis & Kewajaran Klimatologis Tropis Sadar-Elevasi
       if (rangeRule) {
         if (rangeRule.min !== undefined && val < rangeRule.min) {
           reasons.push(
             `Melampaui batas fisis ${rangeRule.label} < ${rangeRule.min}${rangeRule.unit} (nilai: ${val.toFixed(1)}${rangeRule.unit})`
           );
-        }
-        if (rangeRule.max !== undefined && val > rangeRule.max) {
+        } else if (rangeRule.max !== undefined && val > rangeRule.max) {
           reasons.push(
             `Melampaui batas fisis ${rangeRule.label} > ${rangeRule.max}${rangeRule.unit} (nilai: ${val.toFixed(1)}${rangeRule.unit})`
+          );
+        } else if (val < tropicalMin || val > tropicalMax) {
+          reasons.push(
+            `Di luar rentang kewajaran iklim tropis [${tropicalMin}..${tropicalMax}${rangeRule.unit}] (nilai: ${val.toFixed(1)}${rangeRule.unit})`
           );
         }
       }

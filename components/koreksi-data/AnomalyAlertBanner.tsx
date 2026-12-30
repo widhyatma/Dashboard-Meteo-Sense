@@ -4,16 +4,19 @@ import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  AnomalyFlag,
   WeatherVarMeta,
   CorrectionMethod,
   InterpolationSubMethod,
 } from "./types";
+import { getVariableShortLabel } from "./nodeVariables";
 import { useToast } from "@/hooks/use-toast";
 
 export interface AnomalyAlertBannerProps {
-  anomalies: AnomalyFlag[];
-  selectedVar: WeatherVarMeta;
+  totalAnomaliesCount: number;
+  selectedVariables: WeatherVarMeta[];
+  anomalyCountByVar: Record<string, number>;
+  hasTemperatureSelected: boolean;
+  onSelectPreviewVar: (varKey: string) => void;
   setCorrectionMethod: (method: CorrectionMethod) => void;
   setOnlyAnomalies: (val: boolean) => void;
   setInterpolationSubMethod: (method: InterpolationSubMethod) => void;
@@ -21,8 +24,11 @@ export interface AnomalyAlertBannerProps {
 }
 
 export function AnomalyAlertBanner({
-  anomalies,
-  selectedVar,
+  totalAnomaliesCount,
+  selectedVariables,
+  anomalyCountByVar,
+  hasTemperatureSelected,
+  onSelectPreviewVar,
   setCorrectionMethod,
   setOnlyAnomalies,
   setInterpolationSubMethod,
@@ -30,21 +36,39 @@ export function AnomalyAlertBanner({
 }: AnomalyAlertBannerProps) {
   const { toast } = useToast();
 
-  if (anomalies.length === 0) return null;
+  if (totalAnomaliesCount === 0) return null;
+
+  const affectedVars = selectedVariables.filter(
+    (v) => (anomalyCountByVar[v.key] || 0) > 0
+  );
 
   return (
-    <Alert className="border-amber-500/50 bg-amber-500/10 text-amber-900 dark:text-amber-200">
+    <Alert className="border-amber-500/50 bg-amber-500/10 text-amber-900 dark:text-amber-200 py-2.5">
       <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-      <AlertTitle className="text-sm font-semibold flex flex-wrap items-center justify-between gap-2">
+      <AlertTitle className="text-xs sm:text-sm font-semibold flex flex-wrap items-center justify-between gap-2">
         <span>
-          Terdeteksi {anomalies.length} Titik Anomali Meteorologi pada Parameter {selectedVar.label}
+          Terdeteksi {totalAnomaliesCount} Titik Anomali pada {affectedVars.length} Variabel Aktif
         </span>
-        <Badge variant="outline" className="border-amber-500/40 text-amber-600 dark:text-amber-400 text-[11px]">
-          QC Flag Aktif
-        </Badge>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {affectedVars.map((v) => (
+            <button
+              key={v.key}
+              type="button"
+              onClick={() => onSelectPreviewVar(v.key)}
+              className="cursor-pointer"
+            >
+              <Badge
+                variant="outline"
+                className="border-amber-500/50 bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 text-[10px] font-mono"
+              >
+                {getVariableShortLabel(v.key)}: {anomalyCountByVar[v.key]}
+              </Badge>
+            </button>
+          ))}
+        </div>
       </AlertTitle>
       <AlertDescription className="text-xs mt-1.5">
-        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Button
             size="sm"
             variant="outline"
@@ -60,7 +84,7 @@ export function AnomalyAlertBanner({
           >
             Jepit Batas Fisik
           </Button>
-          {selectedVar.key === "temperature" && (
+          {hasTemperatureSelected && (
             <Button
               size="sm"
               variant="outline"

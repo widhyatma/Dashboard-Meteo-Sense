@@ -24,23 +24,25 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const SENSOR_ID_REGEX = /^[a-zA-Z0-9_-]{2,40}$/;
-const STATUS_VALUE_REGEX = /^(imputed_[a-z0-9_-]{1,32}|IMPUTED|CORRECTED|VALID)$/i;
+const STATUS_VALUE_REGEX =
+  /^(imputed_[a-z0-9_-]{1,32}|corrected_[a-z0-9_-]{1,32}|IMPUTED|CORRECTED|VALID|SUSPECT)$/i;
 
 const MIN_VALID_EPOCH_SEC = 1577836800; // 2020-01-01T00:00:00Z
-const MAX_FUTURE_SKEW_SEC = 86400; // +24h tolerance
+const MAX_FUTURE_SKEW_SEC = 300; // +5m clock skew tolerance
 const MAX_FIELD_UPDATES_PER_REQUEST = 500;
 const MAX_GAP_NODES_PER_REQUEST = 250;
 const MAX_RTDB_PATHS_PER_REQUEST = 1500;
+const FULL_DIFF_CHUNK_SIZE = 500;
 
 /**
- * Daftar putih (allowlist) field meteorologi & batas rentang fisika yang diizinkan
- * untuk penulisan koreksi / imputasi ke Firebase RTDB.
+ * Daftar putih (allowlist) field meteorologi & batas fisik atmosfer absolut yang diizinkan
+ * untuk penulisan koreksi / imputasi ke Firebase RTDB (mendukung stasiun dataran rendah s/d pegunungan).
  * Field metadata mentah/sistem (mis. rx_ts, ingestedAt, raw_*) otomatis ditolak.
  */
 const NUMERIC_FIELD_BOUNDS: Record<string, { min: number; max: number }> = {
   temperature: { min: -20, max: 70 },
   humidity: { min: 0, max: 100 },
-  pressure: { min: 800, max: 1100 },
+  pressure: { min: 450, max: 1100 },
   dew: { min: -30, max: 50 },
   dewpoint: { min: -30, max: 50 },
   rainfall: { min: 0, max: 2000 },
@@ -75,6 +77,18 @@ function validateFieldAndValue(
       return { ok: false, error: `Nilai status tidak valid: ${String(value)}` };
     }
     return { ok: true, sanitized: value.trim() };
+  }
+
+  if (field === "qc_flag") {
+    if (
+      typeof value !== "number" ||
+      !Number.isInteger(value) ||
+      value < 0 ||
+      value > 3
+    ) {
+      return { ok: false, error: `Nilai qc_flag harus bilangan bulat 0..3 (${String(value)}).` };
+    }
+    return { ok: true, sanitized: value };
   }
 
   if (field === "timestamp") {
@@ -133,6 +147,17 @@ const auditLogInputSchema = z
     totalCheckedCount: z.number().int().nonnegative().optional(),
     statsSummary: z.record(z.string(), z.unknown()).optional(),
     sampleDiffs: z.array(z.record(z.string(), z.unknown())).max(25).optional(),
+    fullDiffs: z
+      .array(
+        z.object({
+          ts: z.number().finite(),
+          f: z.string().trim().min(1).max(40),
+          raw: z.number().finite().nullable(),
+          clean: z.number().finite().nullable(),
+        })
+      )
+      .max(15000)
+      .optional(),
     notes: z.string().max(2000).optional(),
   })
   .optional();
@@ -157,6 +182,16 @@ const batchRequestSchema = z.discriminatedUnion("mode", [
       )
       .min(1)
       .max(MAX_FIELD_UPDATES_PER_REQUEST),
+    recordFlags: z
+      .array(
+        z.object({
+          timestampInSeconds: z.number().int(),
+          status: z.string().trim().min(1).max(64),
+          qc_flag: z.number().int().min(0).max(3),
+        })
+      )
+      .max(MAX_FIELD_UPDATES_PER_REQUEST)
+      .optional(),
   }),
   z.object({
     ...baseRequestFields,
@@ -256,6 +291,7 @@ async function writeServerAuditLog(
 
   // Identitas pelaku diambil mutlak dari token Admin terverifikasi di server (tidak percaya body client)
   const verifiedActor = admin.email || admin.uid;
+  const fullDiffs = Array.isArray(auditInput.fullDiffs) ? auditInput.fullDiffs : [];
 
   const payload = sanitizeForFirestore({
     auditCode,
@@ -272,6 +308,8 @@ async function writeServerAuditLog(
     totalCheckedCount: auditInput.totalCheckedCount,
     statsSummary: auditInput.statsSummary,
     sampleDiffs: Array.isArray(auditInput.sampleDiffs) ? auditInput.sampleDiffs.slice(0, 25) : undefined,
+    hasFullDiffBackup: fullDiffs.length > 0 ? true : undefined,
+    fullDiffCount: fullDiffs.length > 0 ? fullDiffs.length : undefined,
     notes: auditInput.notes?.trim() || undefined,
     appliedBy: verifiedActor,
     appliedByUid: admin.uid,
@@ -280,6 +318,27 @@ async function writeServerAuditLog(
 
   const adminDb = getAdminFirestore();
   const docRef = await adminDb.collection(CORRECTION_AUDIT_COLLECTION).add(payload);
+
+  // Simpan cadangan penuh nilai asli pra-koreksi ke subkoleksi terpartisi (non-destruktif & aman < 1 MiB)
+  if (fullDiffs.length > 0) {
+    const batch = adminDb.batch();
+    let chunkIndex = 0;
+    for (let i = 0; i < fullDiffs.length; i += FULL_DIFF_CHUNK_SIZE) {
+      const slice = fullDiffs.slice(i, i + FULL_DIFF_CHUNK_SIZE);
+      const chunkDoc = docRef.collection("diff_chunks").doc(String(chunkIndex));
+      batch.set(
+        chunkDoc,
+        sanitizeForFirestore({
+          chunkIndex,
+          count: slice.length,
+          createdAt: ts,
+          items: slice,
+        })
+      );
+      chunkIndex++;
+    }
+    await batch.commit();
+  }
 
   return {
     id: docRef.id,
@@ -366,6 +425,9 @@ export async function POST(request: Request) {
 
     if (body.mode === "field_updates") {
       const multiUpdates: Record<string, number | string> = {};
+      const touchedTimestamps = new Set<number>();
+      const explicitStatusTimestamps = new Set<number>();
+
       for (const item of body.updates) {
         const tsErr = validateEpochSeconds(item.timestampInSeconds);
         if (tsErr) {
@@ -378,6 +440,42 @@ export async function POST(request: Request) {
         multiUpdates[
           `auto_weather_stat/${sensorId}/data/${item.timestampInSeconds}/${item.field}`
         ] = fieldCheck.sanitized;
+        touchedTimestamps.add(item.timestampInSeconds);
+        if (item.field === "status") {
+          explicitStatusTimestamps.add(item.timestampInSeconds);
+        }
+      }
+
+      if (Array.isArray(body.recordFlags)) {
+        for (const rf of body.recordFlags) {
+          const tsErr = validateEpochSeconds(rf.timestampInSeconds);
+          if (tsErr) {
+            return NextResponse.json({ ok: false, error: tsErr }, { status: 400 });
+          }
+          const stCheck = validateFieldAndValue("status", rf.status);
+          if (!stCheck.ok) {
+            return NextResponse.json({ ok: false, error: stCheck.error }, { status: 400 });
+          }
+          const qfCheck = validateFieldAndValue("qc_flag", rf.qc_flag);
+          if (!qfCheck.ok) {
+            return NextResponse.json({ ok: false, error: qfCheck.error }, { status: 400 });
+          }
+          multiUpdates[
+            `auto_weather_stat/${sensorId}/data/${rf.timestampInSeconds}/status`
+          ] = stCheck.sanitized;
+          multiUpdates[
+            `auto_weather_stat/${sensorId}/data/${rf.timestampInSeconds}/qc_flag`
+          ] = qfCheck.sanitized;
+          explicitStatusTimestamps.add(rf.timestampInSeconds);
+        }
+      }
+
+      // Jaminan pelabelan mutu non-destruktif: setiap record yang dikoreksi wajib bertanda status
+      for (const tsSec of touchedTimestamps) {
+        if (!explicitStatusTimestamps.has(tsSec)) {
+          multiUpdates[`auto_weather_stat/${sensorId}/data/${tsSec}/status`] =
+            "corrected_point";
+        }
       }
 
       const pathCount = Object.keys(multiUpdates).length;

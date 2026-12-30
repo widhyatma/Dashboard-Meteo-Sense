@@ -2,6 +2,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useRouter } from "next/navigation";
 import {
   Card,
   CardContent,
@@ -36,9 +37,11 @@ import { id as idLocale } from "date-fns/locale";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
-import { fetchAllDevices } from "@/lib/FetchingDevice";
+import { Device, fetchAllDevices } from "@/lib/FetchingDevice";
 import { filterPhysicalDevices } from "@/lib/nodeRole";
 import { PageHeaderBanner } from "@/components/ui/PageHeaderBanner";
+import { DataCompletenessHeatmap } from "@/components/shared/DataCompletenessHeatmap";
+import { detectActiveNodeVariables } from "@/components/koreksi-data/nodeVariables";
 import {
   getStoredActiveSensorId,
   setStoredActiveSensorId,
@@ -51,7 +54,7 @@ import {
   deleteSensorDataByTimestamp,
 } from "@/lib/FetchingSensorData";
 import {
-  fetchSensorDataByDateRange,
+  fetchSensorDataByDateRangeWithMeta,
   fetchSensorDataByValue,
   fetchSensorDataDelta,
 } from "@/lib/apiClient";
@@ -409,6 +412,7 @@ function SensorInput({
 
 export default function DataPage() {
   const { user } = useAuth();
+  const router = useRouter();
 
   // State untuk data grafik (array terpisah untuk Plotly)
   const [timestamps, setTimestamps] = useState<string[]>([]);
@@ -437,10 +441,20 @@ export default function DataPage() {
   const [itemsPerPage, setItemsPerPage] = useState(15);
 
   // State untuk sensor dan periode
+  const [devices, setDevices] = useState<Device[]>([]);
   const [sensorOptions, setSensorOptions] = useState<SensorOption[]>([]);
   const [sensorId, setSensorId] = useState<string>("");
   const [selectedPeriod, setSelectedPeriod] = useState<Period>(periods[1]);
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
+
+  // State ringan untuk Heatmap Kelengkapan Data (menggunakan data yang sama, 0 extra fetch)
+  const [rangeRecords, setRangeRecords] = useState<SensorDate[]>([]);
+  const [presentFields, setPresentFields] = useState<string[]>([]);
+  const [activeWindow, setActiveWindow] = useState<{
+    startMs: number;
+    endMs: number;
+    resolution: "raw" | "hourly";
+  } | null>(null);
 
   const liveRecordsRef = useRef<SensorDate[]>([]);
   const hasLoadedOnceRef = useRef(false);
@@ -473,9 +487,10 @@ export default function DataPage() {
     if (!user?.uid) return;
     const loadUserDevices = async () => {
       try {
-        const devices = filterPhysicalDevices(await fetchAllDevices(user.uid));
-        if (devices.length > 0) {
-          const options = devices
+        const fetchedDevices = filterPhysicalDevices(await fetchAllDevices(user.uid));
+        setDevices(fetchedDevices);
+        if (fetchedDevices.length > 0) {
+          const options = fetchedDevices
             .filter((device) => device.authToken)
             .map((device) => ({
               label: device.name,
@@ -561,6 +576,7 @@ export default function DataPage() {
     (data: SensorDate[], options: { resetPage?: boolean } = {}) => {
       const { resetPage = true } = options;
       liveRecordsRef.current = data;
+      setRangeRecords(data);
 
       if (data.length > 0) {
         setTimestamps(data.map((d) => getPlotlyTimeJakarta(d.timestamp)));
@@ -593,8 +609,12 @@ export default function DataPage() {
     const existing = liveRecordsRef.current;
 
     if (existing.length === 0) {
-      const rawData = await fetchSensorDataByDateRange(sensorId, now - rangeMs, now, false, true);
+      const startMs = now - rangeMs;
+      const { data: rawData, presentFields: fetchedFields } =
+        await fetchSensorDataByDateRangeWithMeta(sensorId, startMs, now, false, true);
       const data = filterByTimeRange(rawData, rangeMs);
+      setPresentFields(fetchedFields);
+      setActiveWindow({ startMs, endMs: now, resolution: "raw" });
       processAndSetData(data, { resetPage: false });
       return;
     }
@@ -602,6 +622,7 @@ export default function DataPage() {
     const lastTs = existing[existing.length - 1].timestamp;
     const delta = await fetchSensorDataDelta(sensorId, lastTs, false);
     const merged = mergeDeltaReadings(existing, delta, now - rangeMs);
+    setActiveWindow({ startMs: now - rangeMs, endMs: now, resolution: "raw" });
     if (delta.length > 0 || merged.length !== existing.length) {
       processAndSetData(merged, { resetPage: false });
     }
@@ -625,33 +646,48 @@ export default function DataPage() {
 
       try {
         let data: SensorDate[];
+        let fetchedFields: string[] = [];
+        let windowStartMs: number;
+        let windowEndMs: number;
+        let effectiveResolution: "raw" | "hourly" = "raw";
+
         if (dateRange?.from) {
           const fromDate = startOfDay(dateRange.from);
           const toDate = dateRange.to ? endOfDay(dateRange.to) : endOfDay(dateRange.from);
-          const startTimestamp = fromDate.getTime();
-          const endTimestamp = toDate.getTime();
-          const durationHours = (endTimestamp - startTimestamp) / (1000 * 3600);
-          const resolution = durationHours > 72 ? "hourly" : "raw";
-          data = await fetchSensorDataByDateRange(
+          windowStartMs = fromDate.getTime();
+          windowEndMs = toDate.getTime();
+          const durationHours = (windowEndMs - windowStartMs) / (1000 * 3600);
+          effectiveResolution = durationHours > 72 ? "hourly" : "raw";
+          const res = await fetchSensorDataByDateRangeWithMeta(
             sensorId,
-            startTimestamp,
-            endTimestamp,
+            windowStartMs,
+            windowEndMs,
             false,
             forceRefresh,
-            resolution
+            effectiveResolution
           );
+          data = res.data;
+          fetchedFields = res.presentFields;
         } else {
           const rangeMs = selectedPeriod.valueInMinutes * 60000;
-          const now = Date.now();
-          const rawData = await fetchSensorDataByDateRange(
+          windowEndMs = Date.now();
+          windowStartMs = windowEndMs - rangeMs;
+          const res = await fetchSensorDataByDateRangeWithMeta(
             sensorId,
-            now - rangeMs,
-            now,
+            windowStartMs,
+            windowEndMs,
             false,
             forceRefresh
           );
-          data = filterByTimeRange(rawData, rangeMs);
+          data = filterByTimeRange(res.data, rangeMs);
+          fetchedFields = res.presentFields;
         }
+        setPresentFields(fetchedFields);
+        setActiveWindow({
+          startMs: windowStartMs,
+          endMs: windowEndMs,
+          resolution: effectiveResolution,
+        });
         processAndSetData(data, { resetPage: !isManualRefresh });
         hasLoadedOnceRef.current = true;
       } catch (err: any) {
@@ -661,6 +697,7 @@ export default function DataPage() {
           (err.message || "Terjadi kesalahan tidak diketahui.")
         );
         resetChartStates();
+        setRangeRecords([]);
         setWeatherData([]);
       } finally {
         setLoading(false);
@@ -774,6 +811,7 @@ export default function DataPage() {
       try {
         await deleteSensorData(sensorId);
         liveRecordsRef.current = [];
+        setRangeRecords([]);
         resetChartStates();
         setWeatherData([]);
         setCurrentPage(1);
@@ -1082,6 +1120,39 @@ export default function DataPage() {
     link.click();
     URL.revokeObjectURL(url);
   };
+
+  const currentDevice = useMemo<Device | null>(() => {
+    if (!sensorId) return null;
+    return devices.find((d) => (d.authToken || d.id) === sensorId) || null;
+  }, [devices, sensorId]);
+
+  const activeSensorLabel = useMemo(() => {
+    return sensorOptions.find((o) => o.value === sensorId)?.label || currentDevice?.name || sensorId;
+  }, [sensorOptions, sensorId, currentDevice]);
+
+  const activeVariables = useMemo(
+    () =>
+      detectActiveNodeVariables({
+        device: currentDevice,
+        rawRecords: rangeRecords,
+        presentFields,
+      }),
+    [currentDevice, rangeRecords, presentFields]
+  );
+
+  const handleOpenInCorrection = useCallback(
+    (dateStr: string) => {
+      if (!sensorId) return;
+      setStoredActiveSensorId(sensorId, { label: activeSensorLabel });
+      const params = new URLSearchParams({
+        sensorId,
+        date: dateStr,
+        mode: "gap_imputation",
+      });
+      router.push(`/dashboard/koreksi-data?${params.toString()}`);
+    },
+    [sensorId, activeSensorLabel, router]
+  );
 
   return (
     <div className="space-y-6">
@@ -1392,6 +1463,21 @@ export default function DataPage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Heatmap Kelengkapan Data (Collapsible, menggunakan dataset yang sudah dimuat tanpa fetch tambahan) */}
+      <DataCompletenessHeatmap
+        records={rangeRecords}
+        activeVariables={activeVariables}
+        sensorId={sensorId}
+        sensorLabel={activeSensorLabel}
+        windowStartMs={activeWindow?.startMs ?? 0}
+        windowEndMs={activeWindow?.endMs ?? 0}
+        resolution={activeWindow?.resolution ?? "raw"}
+        loading={loading}
+        isDarkMode={isDarkMode}
+        isSearchActive={isSearchActive}
+        onOpenCorrection={handleOpenInCorrection}
+      />
 
       {/* Tab Navigation */}
       <Tabs value={activeTab} onValueChange={(val) => setActiveTab(val as "table" | "grafik")} className="mb-6">

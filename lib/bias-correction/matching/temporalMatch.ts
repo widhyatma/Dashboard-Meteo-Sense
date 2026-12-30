@@ -26,7 +26,7 @@ export function extractVariableValue(
   era5?: ERA5RawObservation
 ): { awsValue: number | null; awsRaw: number | null; awsFlag: QCFlag; era5Value: number | null } {
   let awsValue: number | null = null;
-  let awsRaw: number | null = null;
+  const awsRaw: number | null = null;
   let awsFlag: QCFlag = "MISSING";
   let era5Value: number | null = null;
 

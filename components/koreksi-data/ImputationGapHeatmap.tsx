@@ -33,10 +33,17 @@ import {
   formatWibMediumDisplayDate,
   getTodayWibDateStr,
   parseWibEpochMs,
-  shiftWibDateStr,
   readFiniteField,
 } from "./types";
 import { ImputationQcEvaluation } from "./imputationQc";
+import {
+  HEATMAP_STATUS_COLORS,
+  HOURS_24,
+  MINUTES_60,
+  MINUTE_MS,
+  snapMinute,
+  listWibDatesInRange,
+} from "@/components/shared/completenessHeatmapPalette";
 
 const ReactECharts = dynamic(() => import("echarts-for-react"), {
   ssr: false,
@@ -76,13 +83,6 @@ const STATUS_LABELS: Record<StatusCode, string> = {
 };
 
 const CORE_MULTI_VAR_KEYS = ["temperature", "humidity", "pressure", "dew"] as const;
-const HOURS_24 = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"));
-const MINUTES_60 = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0"));
-const MINUTE_MS = 60 * 1000;
-
-function snapMinute(tsMs: number): number {
-  return Math.round(tsMs / MINUTE_MS) * MINUTE_MS;
-}
 
 function getContinuousPalette(varKey: string): string[] {
   if (varKey === "humidity") {
@@ -104,19 +104,6 @@ function getContinuousPalette(varKey: string): string[] {
     "#313695", "#4575b4", "#74add1", "#abd9e9", "#e0f3f8",
     "#ffffbf", "#fee090", "#fdae61", "#f46d43", "#d73027", "#a50026",
   ];
-}
-
-function listDatesInRange(startDateStr: string, endDateStr: string): string[] {
-  if (!startDateStr || !endDateStr) return [];
-  const dates: string[] = [];
-  let cursor = startDateStr;
-  let guard = 0;
-  while (cursor <= endDateStr && guard < 62) {
-    dates.push(cursor);
-    cursor = shiftWibDateStr(cursor, 1);
-    guard++;
-  }
-  return dates;
 }
 
 interface CellMeta {
@@ -156,7 +143,7 @@ export function ImputationGapHeatmap({
   // Daftar tanggal WIB dalam rentang aktif
   const availableDates = useMemo(() => {
     if (loadedContext?.startDateStr && loadedContext?.endDateStr) {
-      return listDatesInRange(loadedContext.startDateStr, loadedContext.endDateStr);
+      return listWibDatesInRange(loadedContext.startDateStr, loadedContext.endDateStr);
     }
     const set = new Set<string>();
     for (let i = 0; i < grid.length; i++) {
@@ -371,12 +358,12 @@ export function ImputationGapHeatmap({
       if (!meta) return "";
 
       const statusBadgeColors: Record<StatusCode, string> = {
-        [STATUS_CODE.ORIGINAL]: "#10b981",
-        [STATUS_CODE.PARTIAL]: "#f59e0b",
-        [STATUS_CODE.MISSING]: "#f43f5e",
-        [STATUS_CODE.IMPUTED_VALID]: "#3b82f6",
-        [STATUS_CODE.IMPUTED_SUSPECT]: "#d946ef",
-        [STATUS_CODE.FUTURE]: "#94a3b8",
+        [STATUS_CODE.ORIGINAL]: HEATMAP_STATUS_COLORS.complete,
+        [STATUS_CODE.PARTIAL]: HEATMAP_STATUS_COLORS.partial,
+        [STATUS_CODE.MISSING]: HEATMAP_STATUS_COLORS.missing,
+        [STATUS_CODE.IMPUTED_VALID]: HEATMAP_STATUS_COLORS.imputedValid,
+        [STATUS_CODE.IMPUTED_SUSPECT]: HEATMAP_STATUS_COLORS.imputedSuspect,
+        [STATUS_CODE.FUTURE]: HEATMAP_STATUS_COLORS.futureBadge,
       };
 
       const dotColor = statusBadgeColors[meta.status];
@@ -534,15 +521,15 @@ export function ImputationGapHeatmap({
           itemGap: 12,
           textStyle: { color: textColor, fontSize: 10 },
           pieces: [
-            { value: STATUS_CODE.ORIGINAL, label: "Data Asli", color: "#10b981" },
-            { value: STATUS_CODE.PARTIAL, label: "Parsial", color: "#f59e0b" },
-            { value: STATUS_CODE.MISSING, label: "Data Hilang", color: "#f43f5e" },
-            { value: STATUS_CODE.IMPUTED_VALID, label: "Imputasi Wajar", color: "#3b82f6" },
-            { value: STATUS_CODE.IMPUTED_SUSPECT, label: "Imputasi Suspect", color: "#d946ef" },
+            { value: STATUS_CODE.ORIGINAL, label: "Data Asli", color: HEATMAP_STATUS_COLORS.complete },
+            { value: STATUS_CODE.PARTIAL, label: "Parsial", color: HEATMAP_STATUS_COLORS.partial },
+            { value: STATUS_CODE.MISSING, label: "Data Hilang", color: HEATMAP_STATUS_COLORS.missing },
+            { value: STATUS_CODE.IMPUTED_VALID, label: "Imputasi Wajar", color: HEATMAP_STATUS_COLORS.imputedValid },
+            { value: STATUS_CODE.IMPUTED_SUSPECT, label: "Imputasi Suspect", color: HEATMAP_STATUS_COLORS.imputedSuspect },
             {
               value: STATUS_CODE.FUTURE,
               label: "Belum Terjadi",
-              color: isDarkMode ? "rgba(71, 85, 105, 0.32)" : "rgba(203, 213, 225, 0.45)",
+              color: isDarkMode ? HEATMAP_STATUS_COLORS.inactiveDark : HEATMAP_STATUS_COLORS.inactiveLight,
             },
           ],
         },

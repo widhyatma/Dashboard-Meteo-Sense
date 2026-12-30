@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import dynamic from "next/dynamic";
 import {
   Sparkles,
@@ -13,12 +13,25 @@ import {
   AlertTriangle,
   RotateCcw,
 } from "lucide-react";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
+} from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Device } from "@/lib/FetchingDevice";
@@ -36,16 +49,36 @@ import {
 } from "./types";
 import { ImputationQcResult } from "./imputationQc";
 import { ImputationGapHeatmap } from "./ImputationGapHeatmap";
+import { MultiVarSummaryStrip, MultiVarSummaryItem } from "./MultiVarSummaryStrip";
+import { getVariableShortLabel } from "./nodeVariables";
+import type { VariableImputationSummary } from "@/hooks/koreksi-data/useGapImputation";
 
 const ReactECharts = dynamic(() => import("echarts-for-react"), {
   ssr: false,
-  loading: () => <Skeleton className="h-[380px] w-full rounded-xl" />,
+  loading: () => <Skeleton className="h-[340px] w-full rounded-xl" />,
 });
 
 export interface GapImputationPanelProps {
   imputationResult: { summary: ImputationSummary; grid: ImputedGridPoint[] };
-  gapImputeMethod: "auto_hybrid" | "self_history" | "companion_ridge" | "model_guided" | "pchip_spline";
-  setGapImputeMethod: (method: "auto_hybrid" | "self_history" | "companion_ridge" | "model_guided" | "pchip_spline") => void;
+  variableSummaries: VariableImputationSummary[];
+  miniGapChartOptionsByVar: Record<string, any>;
+  totalUniqueMissingMinutes: number;
+  selectedVarsCount: number;
+  onSelectPreviewVar: (varKey: string) => void;
+  gapImputeMethod:
+    | "auto_hybrid"
+    | "self_history"
+    | "companion_ridge"
+    | "model_guided"
+    | "pchip_spline";
+  setGapImputeMethod: (
+    method:
+      | "auto_hybrid"
+      | "self_history"
+      | "companion_ridge"
+      | "model_guided"
+      | "pchip_spline"
+  ) => void;
   historyLookbackDays: 1 | 3 | 7;
   handleChangeHistoryLookback: (days: 1 | 3 | 7) => Promise<void> | void;
   loadingSelfHistory: boolean;
@@ -67,7 +100,7 @@ export interface GapImputationPanelProps {
   isApplyingImputation: boolean;
   isFilterDirty: boolean;
   setShowImputationConfirmModal: (show: boolean) => void;
-  selectedVar: WeatherVarMeta;
+  previewVar: WeatherVarMeta;
   effectiveEndMs?: number;
   isClampedToLastData?: boolean;
   rawRecords: SensorDate[];
@@ -81,6 +114,11 @@ export interface GapImputationPanelProps {
 
 export function GapImputationPanel({
   imputationResult,
+  variableSummaries,
+  miniGapChartOptionsByVar,
+  totalUniqueMissingMinutes,
+  selectedVarsCount,
+  onSelectPreviewVar,
   gapImputeMethod,
   setGapImputeMethod,
   historyLookbackDays,
@@ -104,7 +142,7 @@ export function GapImputationPanel({
   isApplyingImputation,
   isFilterDirty,
   setShowImputationConfirmModal,
-  selectedVar,
+  previewVar,
   effectiveEndMs,
   isClampedToLastData,
   rawRecords,
@@ -115,35 +153,48 @@ export function GapImputationPanel({
   onFocusTimestamp,
   onResetChartFocus,
 }: GapImputationPanelProps) {
+  const [viewMode, setViewMode] = useState<"focus" | "grid">("focus");
+
+  const summaryItems: MultiVarSummaryItem[] = variableSummaries.map((s) => ({
+    meta: s.meta,
+    isIncluded: s.isIncluded,
+    primaryBadgeCount: s.missingCount,
+    primaryBadgeLabel: "celah",
+    secondaryCount: s.suspectCount,
+    secondaryLabel: "suspect",
+    isRainProtected: s.isRainProtected,
+    isAutoDewDerived: s.isAutoDewDerived,
+  }));
+
   return (
-    <div className="space-y-6">
-      {/* 1. Summary KPI Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-        <Card className="rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs bg-white dark:bg-slate-900">
-          <CardContent className="p-4">
+    <div className="space-y-4">
+      {/* 1. Compact KPI Summary Grid */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <Card className="rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs bg-white dark:bg-slate-900">
+          <CardContent className="p-3.5">
             <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
               Grid Waktu Target
             </span>
-            <div className="text-xl font-bold font-mono text-slate-900 dark:text-slate-100 mt-1">
+            <div className="text-lg font-bold font-mono text-slate-900 dark:text-slate-100 mt-0.5">
               {imputationResult.summary.totalExpectedMinutes.toLocaleString("id-ID")} Menit
             </div>
-            <span className="text-[10px] text-slate-400 mt-0.5 block">
+            <span className="text-[10px] text-slate-400 block">
               {isClampedToLastData && effectiveEndMs
-                ? `s/d Data Terakhir (${getWibTimeComponents(effectiveEndMs).timeFormatted.slice(0, 5)} WIB)`
-                : "Resolusi Kontinu 1-Menit (1440/hari)"}
+                ? `s/d ${getWibTimeComponents(effectiveEndMs).timeFormatted.slice(0, 5)} WIB`
+                : "Kontinu 1-Menit (1440/hari)"}
             </span>
           </CardContent>
         </Card>
 
-        <Card className="rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs bg-white dark:bg-slate-900">
-          <CardContent className="p-4">
+        <Card className="rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs bg-white dark:bg-slate-900">
+          <CardContent className="p-3.5">
             <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
               Observasi Riil
             </span>
-            <div className="text-xl font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-1">
+            <div className="text-lg font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-0.5">
               {imputationResult.summary.originalAvailableCount.toLocaleString("id-ID")} Menit
             </div>
-            <span className="text-[10px] text-emerald-600/80 mt-0.5 block">
+            <span className="text-[10px] text-emerald-600/80 block">
               {(
                 (imputationResult.summary.originalAvailableCount /
                   Math.max(1, imputationResult.summary.totalExpectedMinutes)) *
@@ -154,57 +205,47 @@ export function GapImputationPanel({
           </CardContent>
         </Card>
 
-        <Card className="rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs bg-white dark:bg-slate-900">
-          <CardContent className="p-4">
+        <Card className="rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs bg-white dark:bg-slate-900">
+          <CardContent className="p-3.5">
             <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
               Celah Kosong (Gaps)
             </span>
-            <div className="text-xl font-bold font-mono text-purple-600 dark:text-purple-400 mt-1">
-              {imputationResult.summary.originalMissingCount.toLocaleString("id-ID")} Menit
+            <div className="text-lg font-bold font-mono text-purple-600 dark:text-purple-400 mt-0.5">
+              {totalUniqueMissingMinutes.toLocaleString("id-ID")} Menit
             </div>
-            <span className="text-[10px] text-slate-400 mt-0.5 block">
-              {imputationResult.summary.microGapsCount} Mikro (≤{gapMicroLimitMinutes}m) • {imputationResult.summary.macroGapsCount} Makro (&gt;{gapMicroLimitMinutes}m)
+            <span className="text-[10px] text-slate-400 block">
+              {imputationResult.summary.microGapsCount} Mikro (≤{gapMicroLimitMinutes}m) •{" "}
+              {imputationResult.summary.macroGapsCount} Makro (&gt;{gapMicroLimitMinutes}m)
             </span>
           </CardContent>
         </Card>
 
-        <Card className="rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs bg-white dark:bg-slate-900">
-          <CardContent className="p-4">
+        <Card className="rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs bg-white dark:bg-slate-900">
+          <CardContent className="p-3.5">
             <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
-              Kelengkapan Imputasi
+              Kelengkapan Target
             </span>
-            <div className="text-xl font-bold font-mono text-indigo-600 dark:text-indigo-400 mt-1">
+            <div className="text-lg font-bold font-mono text-indigo-600 dark:text-indigo-400 mt-0.5">
               {imputationResult.summary.completenessPercent}%
             </div>
-            <span className="text-[10px] text-indigo-600/80 mt-0.5 block">
-              {imputationResult.summary.totalExpectedMinutes === 0
-                ? "Belum ada data target"
-                : imputationResult.summary.originalMissingCount === 0
-                ? "Lengkap alami (tanpa celah)"
-                : imputationResult.summary.completenessPercent >= 100
-                ? "100% Kontinu setelah imputasi"
-                : "Sebagian celah belum terisi"}
+            <span className="text-[10px] text-indigo-600/80 block">
+              {selectedVarsCount} Variabel Aktif Terpilih
             </span>
           </CardContent>
         </Card>
       </div>
 
       {/* 2. Method Configuration Panel for Imputation */}
-      <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
-        <CardHeader className="py-4 px-5 border-b border-slate-200 dark:border-slate-800">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <CardTitle className="text-base font-semibold flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-purple-500" />
-                Algoritma Imputasi Celah
-              </CardTitle>
-            </div>
-          </div>
+      <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
+        <CardHeader className="py-3 px-4 border-b border-slate-200 dark:border-slate-800">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-purple-500" />
+            Algoritma Imputasi Celah
+          </CardTitle>
         </CardHeader>
 
-        <CardContent className="p-5 space-y-4">
-          {/* Grid 5 Methods */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+        <CardContent className="p-4 space-y-3.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
             {[
               {
                 id: "auto_hybrid",
@@ -226,7 +267,7 @@ export function GapImputationPanel({
               },
               {
                 id: "model_guided",
-                title: "Model Global / ERA5",
+                title: "Model Global / Reanalisis",
                 desc: "Penuntun atmosfer global",
                 icon: Sun,
               },
@@ -243,8 +284,9 @@ export function GapImputationPanel({
                 <button
                   key={m.id}
                   type="button"
+                  aria-pressed={isActive}
                   onClick={() => setGapImputeMethod(m.id as any)}
-                  className={`p-3 rounded-lg border text-left transition-all ${
+                  className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
                     isActive
                       ? "border-purple-500 bg-purple-50 dark:bg-purple-950/30 ring-1 ring-purple-500"
                       : "border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800/40"
@@ -254,7 +296,7 @@ export function GapImputationPanel({
                     <IconComp className="h-3.5 w-3.5 text-purple-500" />
                     {m.title}
                   </div>
-                  <div className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
                     {m.desc}
                   </div>
                 </button>
@@ -262,9 +304,7 @@ export function GapImputationPanel({
             })}
           </div>
 
-          {/* Imputation Settings Bar */}
-          <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-slate-900/40 border border-slate-200/80 dark:border-slate-800/80 grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
-            {/* Lookback window */}
+          <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-900/40 border border-slate-200/80 dark:border-slate-800/80 grid grid-cols-1 md:grid-cols-4 gap-3.5 text-xs">
             <div className="space-y-1.5">
               <Label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
                 Histori Pola Node (H-1..N):
@@ -283,7 +323,7 @@ export function GapImputationPanel({
                         : ""
                     }`}
                   >
-                    {d} Hari
+                    {d}H
                   </Button>
                 ))}
               </div>
@@ -296,7 +336,6 @@ export function GapImputationPanel({
               </span>
             </div>
 
-            {/* Companion station selector */}
             <div className="space-y-1.5">
               <Label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
                 Stasiun Pendamping:
@@ -333,9 +372,7 @@ export function GapImputationPanel({
                   disabled={loadingRefStation}
                   className="h-8 text-xs px-2.5"
                 >
-                  <RefreshCw
-                    className={`h-3 w-3 ${loadingRefStation ? "animate-spin" : ""}`}
-                  />
+                  <RefreshCw className={`h-3 w-3 ${loadingRefStation ? "animate-spin" : ""}`} />
                 </Button>
               </div>
               <span className="text-[10px] text-slate-500 block">
@@ -345,7 +382,6 @@ export function GapImputationPanel({
               </span>
             </div>
 
-            {/* Micro-gap threshold slider */}
             <div className="space-y-1.5">
               <div className="flex justify-between items-center">
                 <Label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
@@ -379,7 +415,6 @@ export function GapImputationPanel({
               </div>
             </div>
 
-            {/* Toggles */}
             <div className="space-y-2 flex flex-col justify-center">
               <div className="flex items-center space-x-2">
                 <Switch
@@ -412,20 +447,32 @@ export function GapImputationPanel({
         </CardContent>
       </Card>
 
+      {/* 2B. Multi-Variable Imputation Summary & Instant Switcher */}
+      <MultiVarSummaryStrip
+        mode="imputation"
+        items={summaryItems}
+        previewVarKey={previewVar.key}
+        onSelectPreviewVar={onSelectPreviewVar}
+        viewMode={viewMode}
+        onChangeViewMode={setViewMode}
+      />
+
       {/* 3. ECharts Gap Imputation Visualizer */}
-      <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
-        <CardHeader className="py-4 px-5 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs overflow-hidden">
+        <CardHeader className="py-3 px-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
           <div>
-            <CardTitle className="text-base font-semibold flex items-center gap-2">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
               <Activity className="h-4 w-4 text-purple-500" />
-              Pratinjau Grid 1-Menit
+              {viewMode === "grid"
+                ? `Pratinjau Grid 1-Menit (${variableSummaries.length} Variabel Aktif)`
+                : `Pratinjau Grid 1-Menit · ${previewVar.label} (${previewVar.unit})`}
             </CardTitle>
             <CardDescription className="text-xs">
               Biru Muda: Observasi | Biru: Imputasi Wajar | Segitiga Magenta: Suspect QC
             </CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {chartFocusWindow && onResetChartFocus && (
+            {chartFocusWindow && onResetChartFocus && viewMode === "focus" && (
               <Button
                 type="button"
                 size="sm"
@@ -437,7 +484,7 @@ export function GapImputationPanel({
                 Reset Zoom ({formatWibShortDateTime(chartFocusWindow.centerTs)} ±30m)
               </Button>
             )}
-            {imputationQc.summary.suspectCount > 0 && (
+            {imputationQc.summary.suspectCount > 0 && viewMode === "focus" && (
               <Badge
                 variant="outline"
                 className="border-fuchsia-500/60 text-fuchsia-700 dark:text-fuchsia-300 bg-fuchsia-50 dark:bg-fuchsia-950/40 text-xs flex items-center gap-1"
@@ -456,28 +503,66 @@ export function GapImputationPanel({
         </CardHeader>
         <CardContent className="p-4">
           {imputationResult.grid.length === 0 ? (
-            <div className="h-[360px] flex flex-col items-center justify-center text-slate-400 space-y-2">
-              <Database className="h-10 w-10 text-slate-300 dark:text-slate-700" />
+            <div className="h-[320px] flex flex-col items-center justify-center text-slate-400 space-y-2">
+              <Database className="h-9 w-9 text-slate-300 dark:text-slate-700" />
               <p className="text-sm">
-                Silakan pilih stasiun dan rentang waktu lalu klik &quot;Ambil Data Target&quot;
+                Pilih stasiun dan rentang waktu lalu klik &quot;Muat Data&quot;
               </p>
+            </div>
+          ) : viewMode === "grid" ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {variableSummaries.map((s) => (
+                <div
+                  key={s.meta.key}
+                  className={`rounded-xl border p-2.5 ${
+                    s.isIncluded
+                      ? "border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30"
+                      : "border-dashed border-slate-200 dark:border-slate-800 opacity-60"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 mb-1.5 px-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelectPreviewVar(s.meta.key);
+                        setViewMode("focus");
+                      }}
+                      className="text-xs font-semibold text-slate-800 dark:text-slate-100 hover:text-purple-600 dark:hover:text-purple-400 cursor-pointer"
+                    >
+                      {getVariableShortLabel(s.meta.key)} ({s.meta.unit})
+                    </button>
+                    <Badge
+                      variant="outline"
+                      className="text-[10px] font-mono py-0 h-4 border-purple-400/50 text-purple-700 dark:text-purple-300"
+                    >
+                      {s.missingCount} celah
+                    </Badge>
+                  </div>
+                  <ReactECharts
+                    option={miniGapChartOptionsByVar[s.meta.key] || {}}
+                    notMerge={true}
+                    style={{ height: "190px", width: "100%" }}
+                    opts={{ renderer: "canvas" }}
+                  />
+                </div>
+              ))}
             </div>
           ) : (
             <ReactECharts
               option={gapChartOptions}
               notMerge={true}
-              style={{ height: "380px", width: "100%" }}
+              style={{ height: "350px", width: "100%" }}
               opts={{ renderer: "canvas" }}
             />
           )}
         </CardContent>
 
-        <CardFooter className="py-3 px-5 border-t bg-slate-50/70 dark:bg-slate-900/40 flex flex-wrap items-center justify-between gap-4 text-xs">
+        <CardFooter className="py-3 px-4 border-t bg-slate-50/70 dark:bg-slate-900/40 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap items-center gap-4 text-slate-600 dark:text-slate-400">
             <div>
               <span>Total Celah Diisi: </span>
               <strong className="text-purple-600 dark:text-purple-400 font-mono">
-                {imputationResult.summary.originalMissingCount} Menit
+                {totalUniqueMissingMinutes} Menit
               </strong>
             </div>
             <div>
@@ -497,25 +582,26 @@ export function GapImputationPanel({
           <Button
             onClick={() => setShowImputationConfirmModal(true)}
             disabled={
-              imputationResult.summary.originalMissingCount === 0 ||
+              totalUniqueMissingMinutes === 0 ||
+              selectedVarsCount === 0 ||
               isApplyingImputation ||
               isFilterDirty
             }
             className="bg-purple-600 hover:bg-purple-700 text-white font-semibold text-xs shadow-sm h-9 px-4 ml-auto"
           >
             <Check className="h-4 w-4 mr-1.5" />
-            Tuliskan Data Imputasi ke Firebase ({imputationResult.summary.originalMissingCount} Menit)
+            Tuliskan Imputasi ({totalUniqueMissingMinutes} Menit · {selectedVarsCount} Var)
           </Button>
         </CardFooter>
       </Card>
 
       {/* 3B. Companion Daily Completeness & Imputation QC Heatmap */}
-      {imputationResult.grid.length > 0 && (
+      {imputationResult.grid.length > 0 && viewMode === "focus" && (
         <ImputationGapHeatmap
           grid={imputationResult.grid}
           rawRecords={rawRecords}
           qcByTimestamp={imputationQc.byTimestamp}
-          selectedVar={selectedVar}
+          selectedVar={previewVar}
           loadedContext={loadedContext}
           isDarkMode={isDarkMode}
           onFocusTimestamp={onFocusTimestamp}
@@ -523,89 +609,88 @@ export function GapImputationPanel({
       )}
 
       {/* 4. Table of Gap Segments */}
-      <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
-        <CardHeader className="py-3 px-5 border-b border-slate-200 dark:border-slate-800">
+      <Card className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs overflow-hidden">
+        <CardHeader className="py-3 px-4 border-b border-slate-200 dark:border-slate-800">
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
             <History className="h-4 w-4 text-slate-500" />
-            Daftar Segmen Celah Data yang Terdeteksi &amp; Terisi (
-            {imputationResult.summary.segments.length} Segmen)
+            Segmen Celah · {previewVar.label} ({imputationResult.summary.segments.length} Segmen)
           </CardTitle>
         </CardHeader>
         <CardContent className="p-0">
-          <ScrollArea className="h-60">
+          <ScrollArea className="h-56">
             <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-xs text-left border-collapse">
-              <thead className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 sticky top-0 z-10">
-                <tr>
-                  <th className="p-2.5 pl-5 font-semibold">Segmen ID</th>
-                  <th className="p-2.5 font-semibold">Waktu Mulai (WIB)</th>
-                  <th className="p-2.5 font-semibold">Waktu Selesai (WIB)</th>
-                  <th className="p-2.5 font-semibold">Durasi</th>
-                  <th className="p-2.5 font-semibold">Kategori</th>
-                  <th className="p-2.5 font-semibold">Nilai Batas (Start → End)</th>
-                  <th className="p-2.5 pr-5 font-semibold">Metode Rekonstruksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                {imputationResult.summary.segments.map((seg, idx) => (
-                  <tr
-                    key={seg.id || idx}
-                    className="hover:bg-slate-50 dark:hover:bg-slate-900/40"
-                  >
-                    <td className="p-2.5 pl-5 font-mono text-slate-500">#{idx + 1}</td>
-                    <td className="p-2.5 font-mono">
-                      {getWibTimeComponents(seg.startTs).dateFormatted}
-                    </td>
-                    <td className="p-2.5 font-mono">
-                      {getWibTimeComponents(seg.endTs).dateFormatted}
-                    </td>
-                    <td className="p-2.5 font-mono font-bold text-slate-700 dark:text-slate-200">
-                      {seg.durationMinutes} Menit
-                    </td>
-                    <td className="p-2.5">
-                      {seg.type === "micro" ? (
-                        <Badge
-                          variant="outline"
-                          className="border-amber-400 text-amber-600 dark:text-amber-400 text-[10px] py-0 px-1.5"
-                        >
-                          Mikro (≤{gapMicroLimitMinutes}m)
-                        </Badge>
-                      ) : (
-                        <Badge
-                          variant="outline"
-                          className="border-purple-400 text-purple-600 dark:text-purple-400 text-[10px] py-0 px-1.5"
-                        >
-                          Makro (&gt;{gapMicroLimitMinutes}m)
-                        </Badge>
-                      )}
-                    </td>
-                    <td className="p-2.5 font-mono text-slate-500">
-                      {seg.valBefore !== null
-                        ? `${seg.valBefore} ${selectedVar.unit}`
-                        : "Awal Rentang"}{" "}
-                      ➔{" "}
-                      {seg.valAfter !== null
-                        ? `${seg.valAfter} ${selectedVar.unit}`
-                        : "Akhir Rentang"}
-                    </td>
-                    <td className="p-2.5 pr-5">
-                      <span className="font-semibold text-purple-600 dark:text-purple-400">
-                        {seg.type === "micro"
-                          ? "Fase 1 (Spline Hermite)"
-                          : `Fase 2 (${gapImputeMethod.toUpperCase()})`}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-                {imputationResult.summary.segments.length === 0 && (
+              <table className="w-full min-w-[760px] text-xs text-left border-collapse">
+                <thead className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 sticky top-0 z-10">
                   <tr>
-                    <td colSpan={7} className="text-center p-6 text-slate-400">
-                      Tidak ditemukan celah data kosong pada rentang waktu ini. Observasi 100% lengkap!
-                    </td>
+                    <th className="p-2.5 pl-4 font-semibold">Segmen</th>
+                    <th className="p-2.5 font-semibold">Waktu Mulai (WIB)</th>
+                    <th className="p-2.5 font-semibold">Waktu Selesai (WIB)</th>
+                    <th className="p-2.5 font-semibold">Durasi</th>
+                    <th className="p-2.5 font-semibold">Kategori</th>
+                    <th className="p-2.5 font-semibold">Nilai Batas (Start → End)</th>
+                    <th className="p-2.5 pr-4 font-semibold">Metode</th>
                   </tr>
-                )}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                  {imputationResult.summary.segments.map((seg, idx) => (
+                    <tr
+                      key={seg.id || idx}
+                      className="hover:bg-slate-50 dark:hover:bg-slate-900/40"
+                    >
+                      <td className="p-2.5 pl-4 font-mono text-slate-500">#{idx + 1}</td>
+                      <td className="p-2.5 font-mono">
+                        {getWibTimeComponents(seg.startTs).dateFormatted}
+                      </td>
+                      <td className="p-2.5 font-mono">
+                        {getWibTimeComponents(seg.endTs).dateFormatted}
+                      </td>
+                      <td className="p-2.5 font-mono font-bold text-slate-700 dark:text-slate-200">
+                        {seg.durationMinutes} Menit
+                      </td>
+                      <td className="p-2.5">
+                        {seg.type === "micro" ? (
+                          <Badge
+                            variant="outline"
+                            className="border-amber-400 text-amber-600 dark:text-amber-400 text-[10px] py-0 px-1.5"
+                          >
+                            Mikro (≤{gapMicroLimitMinutes}m)
+                          </Badge>
+                        ) : (
+                          <Badge
+                            variant="outline"
+                            className="border-purple-400 text-purple-600 dark:text-purple-400 text-[10px] py-0 px-1.5"
+                          >
+                            Makro (&gt;{gapMicroLimitMinutes}m)
+                          </Badge>
+                        )}
+                      </td>
+                      <td className="p-2.5 font-mono text-slate-500">
+                        {seg.valBefore !== null
+                          ? `${seg.valBefore} ${previewVar.unit}`
+                          : "Awal Rentang"}{" "}
+                        ➔{" "}
+                        {seg.valAfter !== null
+                          ? `${seg.valAfter} ${previewVar.unit}`
+                          : "Akhir Rentang"}
+                      </td>
+                      <td className="p-2.5 pr-4">
+                        <span className="font-semibold text-purple-600 dark:text-purple-400">
+                          {seg.type === "micro"
+                            ? "Fase 1 (Spline)"
+                            : `Fase 2 (${gapImputeMethod.toUpperCase()})`}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                  {imputationResult.summary.segments.length === 0 && (
+                    <tr>
+                      <td colSpan={7} className="p-6 text-center text-slate-400">
+                        Tidak ada celah data terdeteksi pada rentang waktu ini.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
             </div>
           </ScrollArea>
         </CardContent>

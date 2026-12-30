@@ -553,6 +553,19 @@ export interface ServerBatchCorrectResult {
   auditError?: string | null;
 }
 
+export interface FullAuditDiffEntry {
+  ts: number;
+  f: string;
+  raw: number | null;
+  clean: number | null;
+}
+
+export interface BatchRecordQualityFlag {
+  timestampInSeconds: number;
+  status: string;
+  qc_flag: 0 | 1 | 2 | 3;
+}
+
 export interface ServerBatchAuditInput {
   timestamp?: number;
   actionCategory?: SensorCorrectionAuditLog["actionCategory"];
@@ -566,6 +579,7 @@ export interface ServerBatchAuditInput {
   totalCheckedCount?: number;
   statsSummary?: SensorCorrectionAuditLog["statsSummary"];
   sampleDiffs?: SensorCorrectionAuditLog["sampleDiffs"];
+  fullDiffs?: FullAuditDiffEntry[];
   notes?: string;
 }
 
@@ -741,7 +755,10 @@ export async function batchUpdateSensorFields(
   sensorId: string,
   updates: BatchSensorFieldUpdate[],
   chunkSize: number = 250,
-  options?: { auditLog?: ServerBatchAuditInput }
+  options?: {
+    auditLog?: ServerBatchAuditInput;
+    recordFlags?: BatchRecordQualityFlag[];
+  }
 ): Promise<ServerBatchCorrectResult> {
   if (!updates || updates.length === 0) {
     return { updatedCount: 0, auditResult: null, auditError: null };
@@ -763,7 +780,21 @@ export async function batchUpdateSensorFields(
     return { updatedCount: 0, auditResult: null, auditError: null };
   }
 
-  const safeChunkSize = Math.min(450, Math.max(1, Math.floor(chunkSize)));
+  const flagByTs = new Map<number, BatchRecordQualityFlag>();
+  if (Array.isArray(options?.recordFlags)) {
+    for (const rf of options!.recordFlags!) {
+      if (Number.isFinite(rf.timestampInSeconds)) {
+        flagByTs.set(Math.floor(rf.timestampInSeconds), {
+          timestampInSeconds: Math.floor(rf.timestampInSeconds),
+          status: rf.status,
+          qc_flag: rf.qc_flag,
+        });
+      }
+    }
+  }
+  const sentFlagTs = new Set<number>();
+
+  const safeChunkSize = Math.min(350, Math.max(1, Math.floor(chunkSize)));
   let updatedCount = 0;
   let finalAuditResult: LogCorrectionResult | null = null;
   let finalAuditError: string | null = null;
@@ -772,10 +803,22 @@ export async function batchUpdateSensorFields(
     const chunk = sanitizedUpdates.slice(i, i + safeChunkSize);
     const isLastChunk = i + safeChunkSize >= sanitizedUpdates.length;
 
+    const chunkFlags: BatchRecordQualityFlag[] = [];
+    for (const u of chunk) {
+      if (!sentFlagTs.has(u.timestampInSeconds)) {
+        const rf = flagByTs.get(u.timestampInSeconds);
+        if (rf) {
+          chunkFlags.push(rf);
+          sentFlagTs.add(u.timestampInSeconds);
+        }
+      }
+    }
+
     const resp = await postSensorBatchCorrect({
       mode: "field_updates",
       sensorId,
       updates: chunk,
+      ...(chunkFlags.length > 0 ? { recordFlags: chunkFlags } : {}),
       invalidateCache: isLastChunk,
       ...(isLastChunk && options?.auditLog
         ? {

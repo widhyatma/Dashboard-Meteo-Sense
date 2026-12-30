@@ -13,14 +13,16 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 import { WeatherVarMeta, formatWibYmd } from "./types";
+import { getVariableShortLabel } from "./nodeVariables";
 import { getWibTimeComponents } from "@/lib/meteorologicalImputationEngine";
 
 export interface ImputationConfirmModalProps {
   showImputationConfirmModal: boolean;
   setShowImputationConfirmModal: (val: boolean) => void;
   selectedStationName: string;
-  selectedVar: WeatherVarMeta;
+  selectedVariables: WeatherVarMeta[];
   gapImputeMethod: string;
   missingCount: number;
   segmentsCount: number;
@@ -46,7 +48,7 @@ export function ImputationConfirmModal({
   showImputationConfirmModal,
   setShowImputationConfirmModal,
   selectedStationName,
-  selectedVar,
+  selectedVariables,
   gapImputeMethod,
   missingCount,
   segmentsCount,
@@ -70,10 +72,10 @@ export function ImputationConfirmModal({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-base font-semibold flex items-center gap-2 text-slate-900 dark:text-slate-100">
-            <Sparkles className="h-5 w-5 text-purple-500" /> Konfirmasi Penulisan Imputasi Celah ke Database
+            <Sparkles className="h-5 w-5 text-purple-500" /> Konfirmasi Imputasi Celah Multi-Variabel
           </DialogTitle>
           <DialogDescription className="text-xs text-slate-500">
-            Menulis titik grid baru dengan status IMPUTED ke Firebase RTDB.
+            Menulis titik grid 1-menit baru hanya untuk variabel aktif terpilih pada node ini.
           </DialogDescription>
         </DialogHeader>
 
@@ -84,19 +86,13 @@ export function ImputationConfirmModal({
               <span className="font-semibold text-right">{selectedStationName}</span>
             </div>
             <div className="flex justify-between gap-3">
-              <span className="text-slate-500 shrink-0">Parameter:</span>
-              <span className="font-semibold text-right text-purple-600 dark:text-purple-400">
-                {selectedVar.label} ({selectedVar.key})
-              </span>
-            </div>
-            <div className="flex justify-between gap-3">
               <span className="text-slate-500 shrink-0">Metode Imputasi:</span>
               <span className="font-semibold text-right">{gapImputeMethod.toUpperCase()}</span>
             </div>
             <div className="flex justify-between gap-3">
-              <span className="text-slate-500 shrink-0">Total Menit Kosong Diisi:</span>
+              <span className="text-slate-500 shrink-0">Celah Diisi:</span>
               <span className="font-bold text-right text-purple-600 dark:text-purple-400">
-                {missingCount} Menit ({segmentsCount} Segmen)
+                {missingCount} Menit ({segmentsCount} Segmen · {selectedVariables.length} Var)
               </span>
             </div>
             <div className="flex justify-between gap-3">
@@ -114,9 +110,22 @@ export function ImputationConfirmModal({
             </div>
           </div>
 
-          <div className="p-2.5 rounded-lg bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 text-purple-800 dark:text-purple-300 text-xs flex items-center gap-2">
-            <Check className="h-4 w-4 text-purple-600 shrink-0" />
-            <span>Grid 1-menit kontinu tervalidasi batas fisik meteorologi.</span>
+          <div className="p-2.5 rounded-lg bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 text-purple-800 dark:text-purple-300 text-xs space-y-1.5">
+            <div className="flex items-center gap-1.5 font-semibold">
+              <Check className="h-3.5 w-3.5 text-purple-600 shrink-0" />
+              <span>Variabel Aktif yang Ditulis ({selectedVariables.length}):</span>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {selectedVariables.map((v) => (
+                <Badge
+                  key={v.key}
+                  variant="outline"
+                  className="text-[10px] font-mono border-purple-300 dark:border-purple-700 bg-white/80 dark:bg-slate-900/60 text-purple-800 dark:text-purple-200"
+                >
+                  {getVariableShortLabel(v.key)} ({v.key})
+                </Badge>
+              ))}
+            </div>
           </div>
 
           <div className="space-y-1">
@@ -125,7 +134,7 @@ export function ImputationConfirmModal({
             </Label>
             <Input
               id="imputeAuditNotes"
-              placeholder="Contoh: Imputasi celah data pasca pemadaman listrik menggunakan model spatial transfer"
+              placeholder="Contoh: Imputasi celah data pasca pemadaman listrik"
               value={auditNotes}
               onChange={(e) => setAuditNotes(e.target.value)}
               className="text-xs h-9"
@@ -146,7 +155,7 @@ export function ImputationConfirmModal({
           <Button
             size="sm"
             onClick={handleApplyGapImputation}
-            disabled={isApplyingImputation}
+            disabled={isApplyingImputation || missingCount === 0}
             className="bg-purple-600 hover:bg-purple-700 text-white font-medium text-xs"
           >
             {isApplyingImputation ? (

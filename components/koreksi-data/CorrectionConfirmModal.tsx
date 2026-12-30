@@ -13,16 +13,20 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 import { WeatherVarMeta } from "./types";
+import { getVariableShortLabel } from "./nodeVariables";
 
 export interface CorrectionConfirmModalProps {
   showConfirmModal: boolean;
   setShowConfirmModal: (val: boolean) => void;
   selectedStationName: string;
-  selectedVar: WeatherVarMeta;
+  selectedVariables: WeatherVarMeta[];
+  fieldUpdateCounts: Record<string, number>;
   correctionMethod: string;
   interpolationSubMethod: string;
-  modifiedCount: number;
+  totalModifiedPoints: number;
+  autoDewCount?: number;
   loadedContext: {
     startDateStr: string;
     startTimeStr: string;
@@ -33,12 +37,6 @@ export interface CorrectionConfirmModalProps {
   startTimeStr: string;
   endDateStr: string;
   endTimeStr: string;
-  syncRhRecovery: boolean;
-  rhModifiedCount: number;
-  syncDewRecovery?: boolean;
-  dewModifiedCount?: number;
-  syncPressureRecovery?: boolean;
-  pressureModifiedCount?: number;
   auditNotes: string;
   setAuditNotes: (notes: string) => void;
   handleApplyBatchCorrection: () => Promise<void>;
@@ -49,35 +47,35 @@ export function CorrectionConfirmModal({
   showConfirmModal,
   setShowConfirmModal,
   selectedStationName,
-  selectedVar,
+  selectedVariables,
+  fieldUpdateCounts,
   correctionMethod,
   interpolationSubMethod,
-  modifiedCount,
+  totalModifiedPoints,
+  autoDewCount = 0,
   loadedContext,
   startDateStr,
   startTimeStr,
   endDateStr,
   endTimeStr,
-  syncRhRecovery,
-  rhModifiedCount,
-  syncDewRecovery = false,
-  dewModifiedCount = 0,
-  syncPressureRecovery = false,
-  pressureModifiedCount = 0,
   auditNotes,
   setAuditNotes,
   handleApplyBatchCorrection,
   isApplying,
 }: CorrectionConfirmModalProps) {
+  const modifiedVars = selectedVariables.filter(
+    (v) => (fieldUpdateCounts[v.key] || 0) > 0
+  );
+
   return (
     <Dialog open={showConfirmModal} onOpenChange={setShowConfirmModal}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-base font-semibold flex items-center gap-2 text-slate-900 dark:text-slate-100">
-            <ShieldAlert className="h-5 w-5 text-amber-500" /> Konfirmasi Penulisan Koreksi ke Database
+            <ShieldAlert className="h-5 w-5 text-amber-500" /> Konfirmasi Koreksi Multi-Variabel
           </DialogTitle>
           <DialogDescription className="text-xs text-slate-500">
-            Menulis pembaruan nilai RAW ke Firebase RTDB.
+            Menulis pembaruan nilai RAW ke Firebase RTDB melalui jalur server aman.
           </DialogDescription>
         </DialogHeader>
 
@@ -88,12 +86,6 @@ export function CorrectionConfirmModal({
               <span className="font-semibold text-right">{selectedStationName}</span>
             </div>
             <div className="flex justify-between gap-3">
-              <span className="text-slate-500 shrink-0">Parameter:</span>
-              <span className="font-semibold text-right text-indigo-600 dark:text-indigo-400">
-                {selectedVar.label} ({selectedVar.key})
-              </span>
-            </div>
-            <div className="flex justify-between gap-3">
               <span className="text-slate-500 shrink-0">Metode:</span>
               <span className="font-semibold text-right">
                 {correctionMethod === "interpolate"
@@ -102,9 +94,9 @@ export function CorrectionConfirmModal({
               </span>
             </div>
             <div className="flex justify-between gap-3">
-              <span className="text-slate-500 shrink-0">Jumlah Titik Terkoreksi:</span>
+              <span className="text-slate-500 shrink-0">Total Pembaruan:</span>
               <span className="font-bold text-right text-emerald-600 dark:text-emerald-400">
-                {modifiedCount} Titik
+                {totalModifiedPoints} Titik ({modifiedVars.length} Variabel)
               </span>
             </div>
             <div className="flex justify-between gap-3">
@@ -118,15 +110,27 @@ export function CorrectionConfirmModal({
             </div>
           </div>
 
-          {(syncRhRecovery || syncDewRecovery || syncPressureRecovery) && selectedVar.key === "temperature" && (
-            <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs flex items-center gap-2">
-              <Check className="h-4 w-4 text-emerald-600 shrink-0" />
-              <span>
-                Simultan: suhu ({modifiedCount} titik)
-                {syncDewRecovery ? ` + titik embun (${dewModifiedCount} titik)` : ""}
-                {syncRhRecovery ? ` + RH (${rhModifiedCount} titik)` : ""}
-                {syncPressureRecovery ? ` + tekanan (${pressureModifiedCount} titik)` : ""}.
-              </span>
+          {modifiedVars.length > 0 && (
+            <div className="p-2.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-1.5">
+              <div className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
+                Rincian per Variabel Aktif:
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {modifiedVars.map((v) => (
+                  <Badge
+                    key={v.key}
+                    variant="outline"
+                    className="text-[11px] font-mono border-emerald-300 dark:border-emerald-700 bg-white/80 dark:bg-slate-900/60 text-emerald-800 dark:text-emerald-200"
+                  >
+                    {getVariableShortLabel(v.key)}: {fieldUpdateCounts[v.key]} titik
+                  </Badge>
+                ))}
+              </div>
+              {autoDewCount > 0 && (
+                <div className="text-[11px] text-indigo-700 dark:text-indigo-300">
+                  ✓ {autoDewCount} titik embun dihitung ulang otomatis (August-Roche-Magnus).
+                </div>
+              )}
             </div>
           )}
 
@@ -136,7 +140,7 @@ export function CorrectionConfirmModal({
             </Label>
             <Input
               id="auditNotes"
-              placeholder="Contoh: Koreksi lonjakan radiasi matahari menggunakan penuntun model global / AWS tetangga"
+              placeholder="Contoh: Koreksi anomali radiasi surya serentak seluruh variabel aktif"
               value={auditNotes}
               onChange={(e) => setAuditNotes(e.target.value)}
               className="text-xs h-9"
@@ -157,7 +161,7 @@ export function CorrectionConfirmModal({
           <Button
             size="sm"
             onClick={handleApplyBatchCorrection}
-            disabled={isApplying}
+            disabled={isApplying || totalModifiedPoints === 0}
             className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs"
           >
             {isApplying ? (

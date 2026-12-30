@@ -30,6 +30,22 @@ import {
 import { PageHeaderBanner } from "@/components/ui/PageHeaderBanner";
 import "leaflet/dist/leaflet.css";
 
+// Dynamic import for SeasonalPredictionMap component (SSR disabled)
+const SeasonalPredictionMap = dynamic(
+  () => import("@/components/prediksi-musim/SeasonalPredictionMap"),
+  {
+    loading: () => (
+      <div className="h-full w-full flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-900">
+        <Loader2 className="h-8 w-8 animate-spin text-indigo-600 mb-3" />
+        <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+          Memuat Peta Geospasial &amp; Prakiraan Musim...
+        </p>
+      </div>
+    ),
+    ssr: false,
+  }
+);
+
 function PetaPageContent() {
   const { user } = useAuth();
   const searchParams = useSearchParams();
@@ -209,23 +225,6 @@ function PetaPageContent() {
       activeCount,
     };
   }, [deviceData]);
-
-  // Dynamic import for SeasonalPredictionMap component (SSR disabled)
-  const SeasonalPredictionMap = useMemo(
-    () =>
-      dynamic(() => import("@/components/prediksi-musim/SeasonalPredictionMap"), {
-        loading: () => (
-          <div className="h-full w-full flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-900">
-            <Loader2 className="h-8 w-8 animate-spin text-indigo-600 mb-3" />
-            <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-              Memuat Peta Geospasial &amp; Prakiraan Musim...
-            </p>
-          </div>
-        ),
-        ssr: false,
-      }),
-    []
-  );
 
   return (
     <div className="h-full w-full space-y-4">

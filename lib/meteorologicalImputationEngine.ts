@@ -6,17 +6,22 @@
  * 2. Phase 1: Micro-Gap Spline / Time-Weighted Interpolation (<= 15 minutes)
  * 3. Phase 2: Macro-Gap Reconstruction:
  *    - Phase 2A: Companion Cross-Node Spatial Ridge Transfer (with diurnal harmonic encodings)
- *    - Phase 2B: Atmospheric Model Guided Transfer (ECMWF IFS 9km / ERA5)
- *    - Phase 2C: Monotonic Cubic PCHIP Spline (WMO No. 8 Standard)
+ *    - Phase 2B: Atmospheric Model Guided Transfer (Global NWP / Reanalysis with elevation adjustment)
+ *    - Phase 2C: Monotonic Cubic PCHIP Spline (capped at <= 120 minutes for unguided diurnal gaps)
  * 4. Phase 2.5: Boundary-Conditioned Residual Bridging (Dirichlet-Neumann Cosine S-Curve, zero step-jump)
- * 5. Phase 3: Physics-Informed Post-Processing (August-Roche-Magnus consistency, WMO limits, Savitzky-Golay de-jittering)
+ * 5. Phase 3: Physics-Informed Post-Processing (August-Roche-Magnus consistency, physical atmospheric bounds, boundary-pinned Savitzky-Golay de-jittering)
  */
 
 import {
   computePchipSlopes,
   interpolateCubicHermite,
   recalculateRHMagnus,
+  calculateDewPointMagnus,
 } from "./meteorologicalInterpolation";
+import {
+  adjustReferenceForElevation,
+  resolveVariableBounds,
+} from "./meteorologicalQcBounds";
 
 const WIB_OFFSET_MS = 7 * 3600 * 1000;
 const DAY_MS = 86400 * 1000;
@@ -165,7 +170,8 @@ export interface ImputedGridPoint {
     | "self_history"
     | "companion_ridge"
     | "model_guided"
-    | "pchip_spline";
+    | "pchip_spline"
+    | "unfilled_long_gap";
   gapType: "micro" | "macro" | null;
   // Multi-variable support
   temperature?: number;
@@ -183,6 +189,7 @@ export interface ImputedGridPoint {
 
 export interface ImputationConfig {
   microGapLimitMinutes?: number; // default: 15
+  maxPureSplineGapMinutes?: number; // default: 120 (mencegah perataan siklus diurnal pada celah panjang tanpa acuan)
   companionStationId?: string;
   enableSpatialTransfer?: boolean;
   enableModelGuided?: boolean;
@@ -190,6 +197,9 @@ export interface ImputationConfig {
   preferSelfHistory?: boolean; // default: false
   enableBoundaryBridging?: boolean; // default: true
   enablePhysicsPostProcessing?: boolean; // default: true
+  targetElevationM?: number;
+  companionElevationM?: number;
+  modelElevationM?: number;
   savgolWindow?: number; // default: 15
   savgolPoly?: number; // default: 2
   ridgeAlpha?: number; // default: 1.0
@@ -218,22 +228,27 @@ const NON_NEGATIVE_VARS = new Set([
 const HISTORY_SANITY_BOUNDS: Record<string, [number, number]> = {
   temperature: [-10, 55],
   humidity: [0, 100],
-  pressure: [850, 1080],
-  dew: [-10, 45],
-  dewpoint: [-10, 45],
+  pressure: [450, 1085],
+  dew: [-15, 45],
+  dewpoint: [-15, 45],
   windSpeed: [0, 75],
   wind_speed: [0, 75],
   lux: [0, 200000],
-  soil_temp: [-10, 65],
-  volt: [0, 30],
+  soil_temp: [-5, 65],
+  volt: [2.4, 30],
 };
 
-export function clampPhysicsBounds(varKey: string, val: number): number {
+export function clampPhysicsBounds(
+  varKey: string,
+  val: number,
+  elevationM?: number
+): number {
   if (!Number.isFinite(val)) return val;
   if (varKey === "humidity") return Math.min(100.0, Math.max(0.0, val));
-  if (varKey === "pressure") return Math.min(1080.0, Math.max(850.0, val));
-  if (NON_NEGATIVE_VARS.has(varKey)) return Math.max(0.0, val);
-  return val;
+  const bounds = resolveVariableBounds(varKey, { elevationM });
+  let clamped = Math.min(bounds.physicalMax, Math.max(bounds.physicalMin, val));
+  if (NON_NEGATIVE_VARS.has(varKey)) clamped = Math.max(0.0, clamped);
+  return clamped;
 }
 
 /**
@@ -358,6 +373,7 @@ export interface ImputationSummary {
   macroGapsMinutes: number;
   filledMicroCount: number;
   filledMacroCount: number;
+  skippedMacroCount?: number;
   completenessPercent: number;
   segments: GapSegment[];
 }
@@ -720,33 +736,33 @@ function interpolateRainfallGapPoint(
   tAfter: number | null,
   yBefore: number | null,
   yAfter: number | null,
-  k: number,
-  segLen: number
+  _k: number,
+  _segLen: number
 ): number {
-  if (yBefore !== null && yAfter !== null && tBefore !== null && tAfter !== null) {
-    const dayBefore = Math.floor(tBefore / DAY_MS);
-    const dayAfter = Math.floor(tAfter / DAY_MS);
+  if (yBefore !== null && tBefore !== null) {
+    if (tAfter !== null && yAfter !== null) {
+      const dayBefore = Math.floor(tBefore / DAY_MS);
+      const dayAfter = Math.floor(tAfter / DAY_MS);
 
-    if (dayBefore === dayAfter) {
-      // Hari UTC sama: counter kumulatif non-menurun jika yAfter >= yBefore
-      if (yAfter >= yBefore) {
-        return Math.max(0, interpolateGapLinear(yBefore, yAfter, k, segLen));
+      if (dayBefore === dayAfter) {
+        // Hari UTC sama: step-hold konservatif di yBefore agar tidak menciptakan hujan palsu di menit kosong
+        return Math.max(0, yBefore);
       }
-      // Jika reset terjadi di tengah hari (logger restart), tahan nilai sebelum reset hingga akhir celah
-      return Math.max(0, yBefore);
+
+      // Celah melintasi 00:00 UTC (07:00 WIB): pertahankan nilai kemarin sebelum 00:00 UTC, reset ke 0 sesudahnya
+      const utcResetTs = (dayBefore + 1) * DAY_MS;
+      if (ts < utcResetTs) {
+        return Math.max(0, yBefore);
+      }
+      return 0;
     }
 
-    // Celah melintasi 00:00 UTC (07:00 WIB): pertahankan nilai kemarin sebelum 00:00 UTC, reset ke 0 sesudahnya
-    const utcResetTs = (dayBefore + 1) * DAY_MS;
-    if (ts < utcResetTs) {
-      return Math.max(0, yBefore);
-    }
-    const postResetSpan = Math.max(60000, tAfter - utcResetTs);
-    const alpha = Math.min(1, Math.max(0, (ts - utcResetTs) / postResetSpan));
-    return Math.max(0, alpha * yAfter);
+    const dayBefore = Math.floor(tBefore / DAY_MS);
+    const dayCurrent = Math.floor(ts / DAY_MS);
+    return dayCurrent > dayBefore ? 0 : Math.max(0, yBefore);
   }
 
-  return Math.max(0, yBefore ?? yAfter ?? 0);
+  return 0;
 }
 
 /**
@@ -881,12 +897,16 @@ export function runUniversalGapImputation(
   summary: ImputationSummary;
 } {
   const microLimitMinutes = config.microGapLimitMinutes ?? 15;
+  const maxPureSplineMinutes = config.maxPureSplineGapMinutes ?? 120;
   const enableSpatial = config.enableSpatialTransfer ?? true;
   const enableModel = config.enableModelGuided ?? true;
   const enableSelfHistory = config.enableSelfHistory ?? true;
   const preferSelfHistory = config.preferSelfHistory ?? false;
   const enableBridge = config.enableBoundaryBridging ?? true;
   const enablePhysics = config.enablePhysicsPostProcessing ?? true;
+  const targetElevationM = config.targetElevationM;
+  const companionElevationM = config.companionElevationM;
+  const modelElevationM = config.modelElevationM;
   const isRainfallVar = targetVarKey === "rainfall";
   const isRainrateVar = targetVarKey === "rainrate";
 
@@ -1110,6 +1130,7 @@ export function runUniversalGapImputation(
   // 5. Eksekusi 2-Fase Imputasi per Segmen Celah
   let filledMicro = 0;
   let filledMacro = 0;
+  let skippedMacro = 0;
 
   for (let sIdx = 0; sIdx < segments.length; sIdx++) {
     const seg = segments[sIdx];
@@ -1147,10 +1168,10 @@ export function runUniversalGapImputation(
             segLen
           );
         }
-      } else if (isRainrateVar && seg.valBefore !== null && seg.valAfter !== null) {
-        // Micro-gap rainrate: interpolasi linear non-negatif agar hujan aktif tidak overshoot/drop ke 0
+      } else if (isRainrateVar) {
+        // Proteksi fisika curah hujan: jangan menginterpolasi laju hujan pada menit celah (mencegah hujan palsu)
         for (let k = 0; k < segLen; k++) {
-          rawPredicted[k] = Math.max(0, interpolateGapLinear(seg.valBefore, seg.valAfter, k, segLen));
+          rawPredicted[k] = 0;
         }
       } else if (
         seg.valBefore !== null &&
@@ -1181,10 +1202,10 @@ export function runUniversalGapImputation(
       }
     } else {
       // Fase 2: Macro-Gap Reconstruction
-      filledMacro += segLen;
 
       if (isRainfallVar) {
-        // Akumulasi rainfall harian UTC dijaga agar tidak menciptakan sawtooth atau reset palsu
+        // Akumulasi rainfall harian UTC dijaga step-hold agar tidak menciptakan hujan palsu atau reset hantu
+        filledMacro += segLen;
         chosenPhase = "pchip_spline";
         for (let k = 0; k < segLen; k++) {
           rawPredicted[k] = interpolateRainfallGapPoint(
@@ -1196,6 +1217,13 @@ export function runUniversalGapImputation(
             k,
             segLen
           );
+        }
+      } else if (isRainrateVar) {
+        // Celah makro laju hujan diisi konservatif 0 mm/jam agar tidak memfabrikasi hujan dari histori/spline
+        filledMacro += segLen;
+        chosenPhase = "pchip_spline";
+        for (let k = 0; k < segLen; k++) {
+          rawPredicted[k] = 0;
         }
       } else {
         type MacroCandidateResult = {
@@ -1229,14 +1257,30 @@ export function runUniversalGapImputation(
         };
 
         const tryCompanion = (): MacroCandidateResult | null => {
-          if (!enableSpatial || !spatialPredictor || companionSamples.length === 0) return null;
+          if (!enableSpatial || companionSamples.length === 0) return null;
+          const evalComp = (rawC: number, ts: number) =>
+            spatialPredictor
+              ? spatialPredictor(rawC, ts)
+              : clampPhysicsBounds(
+                  targetVarKey,
+                  adjustReferenceForElevation(
+                    rawC,
+                    targetVarKey,
+                    targetElevationM,
+                    companionElevationM
+                  ),
+                  targetElevationM
+                );
+          if (!spatialPredictor && (targetElevationM == null || companionElevationM == null)) {
+            return null;
+          }
           const compSeries: Array<number | null> = new Array(segLen);
           let validCompCount = 0;
           for (let k = 0; k < segLen; k++) {
             const ts = grid[seg.startIndex + k].timestamp;
             const cVal = interpolateSortedAt(companionSamples, ts, COMPANION_MAX_GAP_MS);
             if (cVal !== null && Number.isFinite(cVal)) {
-              compSeries[k] = spatialPredictor(cVal, ts);
+              compSeries[k] = evalComp(cVal, ts);
               validCompCount++;
             } else {
               compSeries[k] = null;
@@ -1248,15 +1292,26 @@ export function runUniversalGapImputation(
           return {
             phase: "companion_ridge",
             predicted: fillSubGapsInPredicted(compSeries, seg.valBefore, seg.valAfter, targetFallback),
-            edgeBefore: cb !== null && Number.isFinite(cb) ? spatialPredictor(cb, tBefore!) : null,
-            edgeAfter: ca !== null && Number.isFinite(ca) ? spatialPredictor(ca, tAfter!) : null,
+            edgeBefore: cb !== null && Number.isFinite(cb) ? evalComp(cb, tBefore!) : null,
+            edgeAfter: ca !== null && Number.isFinite(ca) ? evalComp(ca, tAfter!) : null,
           };
         };
 
         const tryModel = (): MacroCandidateResult | null => {
           if (!enableModel || modelSamples.length === 0) return null;
           const evalModel = (rawM: number, ts: number) =>
-            modelTransferPredictor ? modelTransferPredictor(rawM, ts) : rawM;
+            modelTransferPredictor
+              ? modelTransferPredictor(rawM, ts)
+              : clampPhysicsBounds(
+                  targetVarKey,
+                  adjustReferenceForElevation(
+                    rawM,
+                    targetVarKey,
+                    targetElevationM,
+                    modelElevationM
+                  ),
+                  targetElevationM
+                );
           const modelSeries: Array<number | null> = new Array(segLen);
           let validModelCount = 0;
           for (let k = 0; k < segLen; k++) {
@@ -1285,12 +1340,26 @@ export function runUniversalGapImputation(
           : tryCompanion() || tryModel() || trySelfHistory();
 
         if (macroResult) {
+          filledMacro += segLen;
           chosenPhase = macroResult.phase;
           rawPredicted = macroResult.predicted;
           predAtBefore = macroResult.edgeBefore;
           predAtAfter = macroResult.edgeAfter;
+        } else if (seg.durationMinutes > maxPureSplineMinutes) {
+          // Celah panjang > maxPureSplineMinutes tanpa sumber acuan fisik: jangan memfabrikasi garis PCHIP datar
+          // yang menghapus siklus diurnal puncak siang / minimum fajar.
+          skippedMacro += segLen;
+          for (let k = 0; k < segLen; k++) {
+            const idx = seg.startIndex + k;
+            grid[idx].imputedVal = NaN;
+            grid[idx].isImputed = false;
+            grid[idx].imputationPhase = "unfilled_long_gap";
+            grid[idx].gapType = seg.type;
+          }
+          continue;
         } else {
-          // Fallback Fritsch-Carlson Monotone PCHIP Spline sejati
+          // Fallback Fritsch-Carlson Monotone PCHIP Spline sejati (dibatasi <= maxPureSplineMinutes)
+          filledMacro += segLen;
           chosenPhase = "pchip_spline";
           if (
             seg.valBefore !== null &&
@@ -1344,22 +1413,52 @@ export function runUniversalGapImputation(
 
   // 6. Fase 3: Physics-Informed Post-Processing
   if (enablePhysics) {
-    // Jangan jalankan Savitzky-Golay pada rainfall kumulatif atau rainrate impulsif (mencegah ringing negatif & reset hantu)
+    // Jangan jalankan Savitzky-Golay pada rainfall kumulatif atau rainrate impulsif.
+    // Jalankan hanya pada interior segmen terimputasi dengan bobot tepi terpin (boundary-pinned)
+    // agar titik batas hasil applyBoundaryBridging tetap utuh 100% (zero step-jump) dan bebas undershoot fajar lux.
+    const sgWin = Math.max(5, (config.savgolWindow ?? 15) | 1);
+    const halfWin = Math.floor(sgWin / 2);
     const applySavgol = !isRainfallVar && !isRainrateVar;
-    const allVals = grid.map((pt) => (pt.isOriginal ? pt.rawVal! : pt.imputedVal));
-    const smoothedVals = applySavgol
-      ? applySavitzkyGolayFilter(allVals, config.savgolWindow ?? 15)
-      : allVals;
+
+    if (applySavgol) {
+      const allVals = grid.map((pt) => (pt.isOriginal ? pt.rawVal! : pt.imputedVal));
+      const smoothedVals = applySavitzkyGolayFilter(allVals, sgWin);
+
+      for (let sIdx = 0; sIdx < segments.length; sIdx++) {
+        const seg = segments[sIdx];
+        const segLen = seg.endIndex - seg.startIndex + 1;
+        if (segLen < 7) continue;
+        if (grid[seg.startIndex]?.imputationPhase === "unfilled_long_gap") continue;
+
+        for (let k = 0; k < segLen; k++) {
+          const idx = seg.startIndex + k;
+          if (!grid[idx].isImputed || !Number.isFinite(smoothedVals[idx])) continue;
+          const distFromEdge = Math.min(k, segLen - 1 - k);
+          // Pin k=0 dan k=segLen-1 tepat pada nilai bridged (w=0), transisi mulus ke interior (w=1)
+          const w = Math.min(1.0, distFromEdge / Math.max(1, halfWin));
+          grid[idx].imputedVal = (1.0 - w) * grid[idx].imputedVal + w * smoothedVals[idx];
+        }
+      }
+    }
 
     for (let i = 0; i < grid.length; i++) {
-      let finalVal = grid[i].isOriginal ? grid[i].rawVal! : smoothedVals[i];
+      if (grid[i].imputationPhase === "unfilled_long_gap") continue;
+      let finalVal = grid[i].isOriginal ? grid[i].rawVal! : grid[i].imputedVal;
 
-      // Batasan Fisik WMO-No. 8 & Batas Mutlak RH [0%, 100%]
-      finalVal = clampPhysicsBounds(targetVarKey, finalVal);
+      // Masker radiasi malam hari pada nilai terimputasi lux (19:00–04:59 WIB = 0 lux)
+      if (!grid[i].isOriginal && targetVarKey === "lux") {
+        const { hourFrac } = getWibTimeComponents(grid[i].timestamp);
+        if (hourFrac >= 19.0 || hourFrac < 5.0) {
+          finalVal = 0;
+        }
+      }
+
+      // Batasan Fisik Atmosfer & Batas Mutlak RH [0%, 100%]
+      finalVal = clampPhysicsBounds(targetVarKey, finalVal, targetElevationM);
 
       grid[i].imputedVal = Number(finalVal.toFixed(2));
 
-      // Penegakan Konsistensi Magnus-Tetens: T_dew <= T_ambient
+      // Penegakan Konsistensi August-Roche-Magnus: T_dew <= T_ambient
       if (
         (targetVarKey === "dew" || targetVarKey === "dewpoint") &&
         grid[i].temperature !== undefined &&
@@ -1386,6 +1485,7 @@ export function runUniversalGapImputation(
     macroGapsMinutes: macroMinutes,
     filledMicroCount: filledMicro,
     filledMacroCount: filledMacro,
+    skippedMacroCount: skippedMacro,
     completenessPercent: Number(((availableCount + filledMicro + filledMacro) / totalMinutes * 100).toFixed(2)),
     segments,
   };
@@ -1425,7 +1525,9 @@ export function buildCompleteGapNodePayloads(
   config: ImputationConfig = {},
   companionRecords: Array<{ timestamp: number; [key: string]: any }> = [],
   modelReferencePoints: Array<{ timestamp: number; [key: string]: any }> = [],
-  selfHistoryRecords: Array<{ timestamp: number; [key: string]: any }> = []
+  selfHistoryRecords: Array<{ timestamp: number; [key: string]: any }> = [],
+  targetVarKeys?: string[],
+  precomputedGrids?: Map<string, ImputedGridPoint[]>
 ): CompleteGapNodePayload[] {
   const existingByMinute = new Map<number, Record<string, any>>();
   let hasWindSpeed = primaryVarKey === "windSpeed";
@@ -1440,12 +1542,16 @@ export function buildCompleteGapNodePayloads(
     }
   }
 
-  const auxVars: string[] = [...CORE_RTDB_VARS];
-  if (hasWindSpeed) auxVars.push("windSpeed");
+  const auxVars: string[] =
+    Array.isArray(targetVarKeys) && targetVarKeys.length > 0
+      ? Array.from(new Set(targetVarKeys))
+      : [...CORE_RTDB_VARS, ...(hasWindSpeed ? ["windSpeed"] : [])];
 
   const auxGrids = new Map<string, ImputedGridPoint[]>();
   for (const vKey of auxVars) {
-    if (vKey === primaryVarKey) {
+    if (precomputedGrids?.has(vKey)) {
+      auxGrids.set(vKey, precomputedGrids.get(vKey)!);
+    } else if (vKey === primaryVarKey && primaryGrid.length > 0) {
       auxGrids.set(vKey, primaryGrid);
     } else {
       const { grid } = runUniversalGapImputation(
@@ -1462,64 +1568,113 @@ export function buildCompleteGapNodePayloads(
     }
   }
 
-  const payloads: CompleteGapNodePayload[] = [];
-  for (let i = 0; i < primaryGrid.length; i++) {
-    const pt = primaryGrid[i];
-    if (!pt.isImputed) continue;
+  // Referensi grid waktu 1-menit: gunakan primaryGrid atau grid pertama dari auxVars
+  const referenceGrid =
+    primaryGrid.length > 0 ? primaryGrid : auxGrids.get(auxVars[0]) || [];
 
-    const existing = existingByMinute.get(pt.timestamp);
+  const payloads: CompleteGapNodePayload[] = [];
+  for (let i = 0; i < referenceGrid.length; i++) {
+    const basePt = referenceGrid[i];
+    let anyImputedAtMinute = false;
+    let chosenPhase = basePt.imputationPhase;
+    for (const vKey of auxVars) {
+      const g = auxGrids.get(vKey);
+      const pt = g?.[i];
+      if (pt?.isImputed) {
+        anyImputedAtMinute = true;
+        if (pt.imputationPhase && pt.imputationPhase !== "original") {
+          chosenPhase = pt.imputationPhase;
+        }
+      }
+    }
+    if (!anyImputedAtMinute) continue;
+
+    const existing = existingByMinute.get(basePt.timestamp);
+    // Jaga keutuhan timestamp sub-menit (mis. :08 detik) pada record parsial eksisting agar tidak menduplikasi key :00 di menit yang sama
+    const existingTsSec = existing
+      ? typeof existing.timestampInSeconds === "number" &&
+        Number.isFinite(existing.timestampInSeconds) &&
+        existing.timestampInSeconds > 0
+        ? Math.floor(existing.timestampInSeconds)
+        : typeof existing.timestamp === "number" && Number.isFinite(existing.timestamp)
+          ? existing.timestamp < 1e11
+            ? Math.floor(existing.timestamp)
+            : Math.floor(existing.timestamp / 1000)
+          : null
+      : null;
+    const targetTimestampInSeconds =
+      existingTsSec !== null && existingTsSec > 0 ? existingTsSec : basePt.timestampInSeconds;
+
+    const safePhase =
+      chosenPhase === "original" || chosenPhase === "unfilled_long_gap"
+        ? "pchip_spline"
+        : chosenPhase;
     const fields: Record<string, number | string | undefined> = {
-      status: `imputed_${pt.imputationPhase}`,
-      timestamp: pt.timestampInSeconds,
+      status: `imputed_${safePhase}`,
+      timestamp: targetTimestampInSeconds,
     };
+    let imputedFieldCount = 0;
 
     for (const vKey of auxVars) {
-      const existingVal = existing ? toOptionalFinite(existing[vKey] ?? (vKey === "windSpeed" ? existing.wind_speed : undefined)) : undefined;
-      if (vKey === primaryVarKey) {
-        fields[vKey] = Number(pt.imputedVal.toFixed(2));
-      } else if (existingVal !== undefined) {
+      const existingVal = existing
+        ? toOptionalFinite(
+            existing[vKey] ?? (vKey === "windSpeed" ? existing.wind_speed : undefined)
+          )
+        : undefined;
+      if (existingVal !== undefined) {
         // Biarkan nilai field saudara yang sudah valid apa adanya di node eksisting
         continue;
-      } else {
-        const auxGrid = auxGrids.get(vKey);
-        const val = auxGrid?.[i]?.imputedVal;
-        if (val !== undefined && Number.isFinite(val)) {
-          fields[vKey] = Number(val.toFixed(2));
+      }
+      const auxGrid = auxGrids.get(vKey);
+      const pt = auxGrid?.[i];
+      if (!pt || !pt.isImputed || pt.imputationPhase === "unfilled_long_gap") continue;
+      const val = pt.imputedVal;
+      if (val !== undefined && Number.isFinite(val)) {
+        const dec = vKey === "humidity" ? 1 : vKey === "lux" ? 0 : 2;
+        fields[vKey] = Number(val.toFixed(dec));
+        imputedFieldCount++;
+      }
+    }
+
+    if (imputedFieldCount === 0) continue;
+
+    // Penegakan konsistensi termodinamika lintas-variabel (August-Roche-Magnus)
+    const hasDewTarget = auxVars.includes("dew");
+    const tEff = toOptionalFinite(
+      fields.temperature ?? (existing ? existing.temperature : undefined)
+    );
+    const rhEff = toOptionalFinite(
+      fields.humidity ?? (existing ? existing.humidity : undefined)
+    );
+
+    if (hasDewTarget && tEff !== undefined && rhEff !== undefined && fields.dew !== undefined) {
+      // Bila T dan/atau RH diimputasi pada node yang memiliki field dew, hitung dew konsisten via Magnus (Td <= T)
+      const calcDew = calculateDewPointMagnus(tEff, rhEff);
+      if (Number.isFinite(calcDew)) {
+        fields.dew = Number(Math.min(tEff, calcDew).toFixed(2));
+      }
+    } else {
+      const dEff = toOptionalFinite(
+        fields.dew ?? (existing ? existing.dew ?? existing.dewpoint : undefined)
+      );
+      if (tEff !== undefined && dEff !== undefined && dEff > tEff && fields.dew !== undefined) {
+        fields.dew = Number(tEff.toFixed(2));
+      }
+      if (
+        tEff !== undefined &&
+        dEff !== undefined &&
+        fields.humidity !== undefined &&
+        !auxVars.includes("dew")
+      ) {
+        const rhMagnus = recalculateRHMagnus(tEff, Math.min(dEff, tEff));
+        if (Number.isFinite(rhMagnus)) {
+          fields.humidity = Number(Math.min(100, Math.max(0, rhMagnus)).toFixed(1));
         }
       }
     }
 
-    // Penegakan konsistensi termodinamika lintas-variabel pada field baru node celah
-    const tEff = toOptionalFinite(
-      fields.temperature ?? (existing ? existing.temperature : undefined)
-    );
-    const dEff = toOptionalFinite(
-      fields.dew ?? (existing ? existing.dew ?? existing.dewpoint : undefined)
-    );
-
-    if (tEff !== undefined && dEff !== undefined && dEff > tEff) {
-      if (primaryVarKey !== "dew" && fields.dew !== undefined) {
-        fields.dew = Number(tEff.toFixed(2));
-      }
-    }
-
-    const dClamped = toOptionalFinite(
-      fields.dew ?? (existing ? existing.dew ?? existing.dewpoint : undefined)
-    );
-    if (
-      tEff !== undefined &&
-      dClamped !== undefined &&
-      fields.humidity !== undefined &&
-      primaryVarKey !== "humidity"
-    ) {
-      const rhMagnus = recalculateRHMagnus(tEff, Math.min(dClamped, tEff));
-      if (Number.isFinite(rhMagnus)) {
-        fields.humidity = Number(Math.min(100, Math.max(0, rhMagnus)).toFixed(1));
-      }
-    }
-
     payloads.push({
-      timestampInSeconds: pt.timestampInSeconds,
+      timestampInSeconds: targetTimestampInSeconds,
       fields,
     });
   }

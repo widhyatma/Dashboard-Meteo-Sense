@@ -479,8 +479,8 @@ export function useClimatologyWorkspace() {
       const monthlyPress = era5BaselineData?.monthly?.pressure?.mean || Array(12).fill(1012);
 
       let normalTemp = wmo.annual.tempMean;
-      let normalHum = era5BaselineData?.stats?.humidity?.mean ?? 80;
-      let normalPress = era5BaselineData?.stats?.pressure?.mean ?? 1012;
+      const normalHum = era5BaselineData?.stats?.humidity?.mean ?? 80;
+      const normalPress = era5BaselineData?.stats?.pressure?.mean ?? 1012;
       let normalRain = wmo.annual.precipMean / 12;
 
       if (preset === "monthly") {
@@ -564,7 +564,7 @@ export function useClimatologyWorkspace() {
   const era5QueryDates = useMemo(() => {
     const today = new Date();
     const end = new Date(today.getTime() - 5 * 24 * 60 * 60 * 1000);
-    let start = new Date(end);
+    const start = new Date(end);
 
     if (timePreset === "1y") start.setFullYear(end.getFullYear() - 1);
     else if (timePreset === "6m") start.setMonth(end.getMonth() - 6);

@@ -19,7 +19,7 @@ interface ResponsiveEChartProps {
   className?: string;
   theme?: string;
   chartKey?: string;
-  onEvents?: Record<string, Function>;
+  onEvents?: Record<string, (...args: any[]) => void>;
   lazyUpdate?: boolean;
 }
 

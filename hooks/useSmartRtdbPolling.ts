@@ -47,7 +47,9 @@ export function useSmartRtdbPolling({
   const [consecutiveErrors, setConsecutiveErrors] = useState<number>(0);
 
   const onPollRef = useRef(onPoll);
-  onPollRef.current = onPoll;
+  useEffect(() => {
+    onPollRef.current = onPoll;
+  }, [onPoll]);
 
   const inFlightRef = useRef<boolean>(false);
   const lastActivityRef = useRef<number>(Date.now());

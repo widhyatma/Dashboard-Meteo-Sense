@@ -19,19 +19,11 @@ export const DasarianChart: React.FC<DasarianChartProps> = ({
   isDesa = false,
   kecamatanName,
 }) => {
-  if (!chartData || !chartData.labels || chartData.labels.length === 0) {
-    return (
-      <div className="p-6 text-center text-sm text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-800/40 rounded-xl border border-dashed border-gray-200 dark:border-gray-700">
-        Data profil 36 dasarian tidak tersedia untuk wilayah ini.
-      </div>
-    );
-  }
-
   const option = useMemo(() => {
-    const labels = chartData.labels || [];
-    const normal = chartData.normal || [];
-    const aktual = chartData.aktual || [];
-    const proyeksi = chartData.proyeksi || [];
+    const labels = chartData?.labels || [];
+    const normal = chartData?.normal || [];
+    const aktual = chartData?.aktual || [];
+    const proyeksi = chartData?.proyeksi || [];
 
     return {
       tooltip: {
@@ -180,6 +172,14 @@ export const DasarianChart: React.FC<DasarianChartProps> = ({
       ],
     };
   }, [chartData]);
+
+  if (!chartData || !chartData.labels || chartData.labels.length === 0) {
+    return (
+      <div className="p-6 text-center text-sm text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-800/40 rounded-xl border border-dashed border-gray-200 dark:border-gray-700">
+        Data profil 36 dasarian tidak tersedia untuk wilayah ini.
+      </div>
+    );
+  }
 
   const subtitle = isDesa && kecamatanName
     ? `Desa ${wilayahName}, Kec. ${kecamatanName}`

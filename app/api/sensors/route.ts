@@ -6,7 +6,7 @@ import {
   fetchRtdbLatestRest,
   fetchRtdbLatestSnapshotRest,
   fetchRtdbMetadataRest,
-  fetchRtdbRangeRest,
+  fetchRtdbRangeWithMetaRest,
 } from "@/lib/server/rtdbRestReader";
 import {
   buildCacheHeaders,
@@ -167,7 +167,7 @@ export async function GET(request: Request) {
         const sMaxAge = historical ? 3600 : 120;
         const swr = historical ? 86400 : 300;
         const runtimeTtl = historical ? 21600 : 120;
-        const cacheKey = `sensors:range:${sensorId}:${startTimestamp}:${endTimestamp}:${applyCalibration}:${resolution}:${isCompact ? `compact:${maxPoints}` : "raw"}`;
+        const cacheKey = `sensors:range:v2:${sensorId}:${startTimestamp}:${endTimestamp}:${applyCalibration}:${resolution}:${isCompact ? `compact:${maxPoints}` : "raw"}`;
 
         const { value, hit, layer } = await getRuntimeCached(
           cacheKey,
@@ -178,27 +178,36 @@ export async function GET(request: Request) {
             name: "sensors-range",
           },
           async () => {
-            const data = await fetchRtdbRangeRest(
+            const { data, presentFields } = await fetchRtdbRangeWithMetaRest(
               sensorId!,
               startTimestamp,
               endTimestamp,
               applyCalibration,
               resolution === "hourly" ? "hourly" : "raw"
             );
-            return isCompact && Array.isArray(data) && data.length > 0
-              ? compressTimeSeries(data, maxPoints)
-              : data;
+            const payload =
+              isCompact && Array.isArray(data) && data.length > 0
+                ? compressTimeSeries(data, maxPoints)
+                : data;
+            return { payload, presentFields };
           }
         );
 
-        return NextResponse.json(value, {
-          headers: buildCacheHeaders({
-            sMaxAge,
-            swr,
-            tags: ["sensors-range", `sensor:${sensorId}`],
-            isRefresh,
-            xCache: hit ? `HIT-${layer}` : "MISS",
-          }),
+        const baseHeaders = buildCacheHeaders({
+          sMaxAge,
+          swr,
+          tags: ["sensors-range", `sensor:${sensorId}`],
+          isRefresh,
+          xCache: hit ? `HIT-${layer}` : "MISS",
+        });
+
+        return NextResponse.json(value.payload, {
+          headers: {
+            ...baseHeaders,
+            ...(value.presentFields.length > 0
+              ? { "X-Sensor-Present-Fields": value.presentFields.join(",") }
+              : {}),
+          },
         });
       }
 

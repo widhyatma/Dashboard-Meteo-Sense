@@ -88,7 +88,7 @@ export function uvToWindSpeedAndDirection(u: number, v: number): {
   const speedMs = Math.hypot(u, v);
   const speedKmh = speedMs * 3.6;
 
-  let directionRad = Math.atan2(-u, -v);
+  const directionRad = Math.atan2(-u, -v);
   let directionDeg = (directionRad * 180) / Math.PI;
   if (directionDeg < 0) {
     directionDeg += 360;

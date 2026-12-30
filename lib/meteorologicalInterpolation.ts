@@ -5,7 +5,7 @@
  * 1. Time-Weighted Linear Interpolation (Berdasarkan Waktu Nyata)
  * 2. Monotone Cubic Hermite / PCHIP (Kubik Halus Bebas Overshoot)
  * 3. Akima Sub-Spline Interpolation (Stabil terhadap Perubahan Gradien Tajam)
- * 4. Model-Guided Diurnal Interpolation (Penuntun Model ECMWF IFS / ERA5)
+ * 4. Model-Guided Diurnal Interpolation (Penuntun Model Prakiraan & Reanalisis Atmosfer Global)
  */
 
 export interface InterpolationAnchor {
@@ -264,7 +264,7 @@ export function interpolateAkima(
 }
 
 /**
- * 4. Model-Guided Diurnal Interpolation (Penuntun Model ECMWF IFS / ERA5)
+ * 4. Model-Guided Diurnal Interpolation (Penuntun Model Prakiraan & Reanalisis Atmosfer Global)
  * Rekonstruksi anomali paparan panas matahari (solar radiation overheating)
  * dengan mentransformasikan gradien model cuaca atmosfer ke jangkar sensor valid.
  *
@@ -317,7 +317,7 @@ export function interpolateModelGuided(
 
 /**
  * 5. Perhitungan Tekanan Uap Air Jenuh (Saturation Vapor Pressure)
- * Menggunakan Formula August-Roche-Magnus (WMO-No. 8, CIMO Guide).
+ * Menggunakan Formula August-Roche-Magnus (17.625 / 243.04) untuk permukaan atmosfer.
  *
  * @param tempC Suhu udara (°C)
  * @returns Tekanan uap jenuh (hPa / mbar)
@@ -348,9 +348,22 @@ export function recalculateRHMagnus(
 }
 
 /**
+ * 6b. Perhitungan Titik Embun (Dew Point) via Invers August-Roche-Magnus (17.625 / 243.04).
+ * Menjamin invarian fisika Td <= T dengan batas aman RH in [1%, 100%].
+ */
+export function calculateDewPointMagnus(tempC: number, rhPercent: number): number {
+  if (!Number.isFinite(tempC) || !Number.isFinite(rhPercent)) return NaN;
+  const rh = Math.min(100, Math.max(1, rhPercent));
+  const gamma = Math.log(rh / 100) + (17.625 * tempC) / (243.04 + tempC);
+  const td = (243.04 * gamma) / (17.625 - gamma);
+  if (!Number.isFinite(td)) return NaN;
+  return Math.min(tempC, td);
+}
+
+/**
  * 7. Rekonstruksi Suhu Radiasi Surya dengan Cosine-Hermite Residual Blending
  * Menerapkan transisi kurva-S berbobot cosinus (C0, C1 continuity, zero step-jump)
- * terhadap kurva acuan nominal (Stasiun AWS terdekat atau Model ECMWF IFS/ERA5).
+ * terhadap kurva acuan nominal (Stasiun AWS terdekat atau Model Atmosfer Global / Reanalisis).
  *
  * @param t Timestamp target observasi (ms)
  * @param tA Timestamp batas awal jendela anomali (ms)

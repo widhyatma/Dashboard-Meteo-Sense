@@ -85,8 +85,10 @@ export default function SeasonalLeafletCanvas({
   const onSelectRef = useRef(onSelectCode);
   const onSelectStationRef = useRef(onSelectStation);
 
-  onSelectRef.current = onSelectCode;
-  onSelectStationRef.current = onSelectStation;
+  useEffect(() => {
+    onSelectRef.current = onSelectCode;
+    onSelectStationRef.current = onSelectStation;
+  }, [onSelectCode, onSelectStation]);
 
   const activeField =
     adminLevel === "desa" && activeLayer?.desaField ? activeLayer.desaField : activeLayer?.field;

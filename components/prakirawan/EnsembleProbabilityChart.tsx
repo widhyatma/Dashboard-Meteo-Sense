@@ -671,7 +671,7 @@ export const EnsembleProbabilityChart: React.FC<EnsembleProbabilityChartProps> =
                   Data Probabilitas Ensemble Belum Dimuat
                 </h4>
                 <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                  Silakan klik tombol <strong>"Ambil Otomatis"</strong> di atas form tabel prakiraan untuk mengambil prediksi {totalModelsCount} model global dan menghitung bar chart probabilitas ensemble secara real-time.
+                  Silakan klik tombol <strong>&quot;Ambil Otomatis&quot;</strong> di atas form tabel prakiraan untuk mengambil prediksi {totalModelsCount} model global dan menghitung bar chart probabilitas ensemble secara real-time.
                 </p>
               </div>
               {onRefresh && (

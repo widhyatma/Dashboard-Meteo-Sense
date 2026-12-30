@@ -151,7 +151,7 @@ export default function PerangkatBenchmarkPage() {
     else { setSortKey(key); setSortDir("asc") }
   }
 
-  const SortIcon = ({ k }: { k: SortKey }) => {
+  const renderSortIcon = (k: SortKey) => {
     if (sortKey !== k) return <ArrowUpDown className="h-3 w-3 opacity-40" />
     return sortDir === "asc" ? <ArrowUp className="h-3 w-3 text-indigo-500" /> : <ArrowDown className="h-3 w-3 text-indigo-500" />
   }
@@ -473,7 +473,7 @@ export default function PerangkatBenchmarkPage() {
                   }`}
                 >
                   {key === "name" ? "Nama" : key === "location" ? "Lokasi" : key === "status" ? "Status" : "ID"}
-                  <SortIcon k={key} />
+                  {renderSortIcon(key)}
                 </button>
               ))}
             </div>
@@ -632,13 +632,13 @@ export default function PerangkatBenchmarkPage() {
           {/* List Header */}
           <div className="grid grid-cols-[1fr_1fr_auto_auto_auto] items-center gap-3 px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
             <button onClick={() => handleSort("name")} className="flex items-center gap-1 hover:text-slate-600 dark:hover:text-slate-200 transition-colors text-left">
-              Nama Stasiun <SortIcon k="name" />
+              Nama Stasiun {renderSortIcon("name")}
             </button>
             <button onClick={() => handleSort("location")} className="flex items-center gap-1 hover:text-slate-600 dark:hover:text-slate-200 transition-colors text-left">
-              Lokasi <SortIcon k="location" />
+              Lokasi {renderSortIcon("location")}
             </button>
             <button onClick={() => handleSort("status")} className="flex items-center gap-1 hover:text-slate-600 dark:hover:text-slate-200 transition-colors">
-              Status <SortIcon k="status" />
+              Status {renderSortIcon("status")}
             </button>
             <span className="font-mono">Koordinat</span>
             <span>Aksi</span>
@@ -1006,7 +1006,7 @@ export default function PerangkatBenchmarkPage() {
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-500">
               Apakah Anda yakin ingin menghapus stasiun{" "}
-              <strong className="text-slate-800 dark:text-slate-200">"{selectedDevice?.name}"</strong>{" "}
+              <strong className="text-slate-800 dark:text-slate-200">&quot;{selectedDevice?.name}&quot;</strong>{" "}
               (ID: <code>{selectedDevice?.id}</code>)? Tindakan ini akan menghapusnya dari Firestore secara permanen.
             </DialogDescription>
           </DialogHeader>
