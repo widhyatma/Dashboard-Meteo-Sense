@@ -1,4 +1,4 @@
-﻿// app/dashboard/pengendali-iklim/enso/page.tsx
+// app/dashboard/pengendali-iklim/enso/page.tsx
 "use client";
 
 import React, { useEffect, useState } from "react";
@@ -11,7 +11,7 @@ import { ENSOCharts } from "@/components/climate-drivers/ENSOCharts";
 import { ENSOForecastSection } from "@/components/climate-drivers/ENSOForecastSection";
 import { EducationalPanel } from "@/components/climate-drivers/EducationalPanel";
 import { HistoryTable } from "@/components/climate-drivers/HistoryTable";
-import { getEnsoData } from "@/lib/climate-drivers/climateData";
+import { createUnavailableEnsoData } from "@/lib/climate-drivers/climateData";
 
 const fetcher = (url: string) => fetch(url).then((res) => res.json());
 
@@ -62,7 +62,7 @@ export default function EnsoSubpage() {
     return () => observer.disconnect();
   }, []);
 
-  const data = ensoApiData && !ensoApiData.error ? ensoApiData : getEnsoData();
+  const data = ensoApiData && !ensoApiData.error ? ensoApiData : createUnavailableEnsoData();
 
   return (
     <div className="space-y-6 pb-12">
@@ -84,22 +84,31 @@ export default function EnsoSubpage() {
       ) : (
         <>
 
-          {/* Official Data Source Banner */}
-          <div className="flex items-center justify-between p-3 bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 rounded-xl text-xs text-blue-900 dark:text-blue-200">
-            <div className="flex items-center gap-2">
-              <span className="font-bold">Sumber Data Resmi:</span>
+          {/* Data Status & Provenance Banner */}
+          <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 rounded-xl text-xs text-blue-900 dark:text-blue-200">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-bold">Produk Analisis:</span>
               <span>{data.dataSource}</span>
               <span className="text-slate-400">|</span>
-              <span className="text-slate-500 dark:text-slate-400">Produk: Oceanic Niño Index (ONI) &amp; Niño 3.4 SST</span>
+              <span className="text-slate-600 dark:text-slate-300">Periode: {data.dataPeriod || "—"}</span>
             </div>
-            <a
-              href={data.sourceUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-semibold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
+            <span
+              className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                data.sourceStatus === "live"
+                  ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                  : data.sourceStatus === "stale-cache"
+                  ? "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
+                  : "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+              }`}
             >
-              <span>Situs NOAA CPC</span> &rarr;
-            </a>
+              {data.sourceStatus === "live"
+                ? data.isFallback
+                  ? "Live (Cadangan)"
+                  : "Live Observasi"
+                : data.sourceStatus === "stale-cache"
+                ? "Cache Cadangan"
+                : "Tidak Tersedia"}
+            </span>
           </div>
 
           {/* Current Status Overview Cards */}
@@ -126,7 +135,9 @@ export default function EnsoSubpage() {
                   <ThermometerSun className="h-4 w-4 text-amber-500 shrink-0" />
                 </div>
                 <div className="text-2xl font-extrabold font-mono tracking-tight tabular-nums text-slate-900 dark:text-slate-100">
-                  {data.oni >= 0 ? `+${data.oni.toFixed(1)}` : data.oni.toFixed(1)}°C
+                  {data.oni !== null && data.oni !== undefined
+                    ? `${data.oni >= 0 ? "+" : ""}${data.oni.toFixed(2)}°C`
+                    : "—"}
                 </div>
                 <span className="text-[11px] text-slate-400 font-medium">Oceanic Niño Index</span>
               </CardContent>
@@ -172,7 +183,9 @@ export default function EnsoSubpage() {
                   <Activity className="h-4 w-4 text-indigo-500 shrink-0" />
                 </div>
                 <div className="text-2xl font-extrabold font-mono tracking-tight tabular-nums text-indigo-600 dark:text-indigo-400">
-                  {data.nino34 >= 0 ? `+${data.nino34.toFixed(2)}` : data.nino34.toFixed(2)}°C
+                  {data.nino34 !== null && data.nino34 !== undefined
+                    ? `${data.nino34 >= 0 ? "+" : ""}${data.nino34.toFixed(2)}°C`
+                    : "—"}
                 </div>
                 <span className="text-[11px] text-slate-400 font-medium">Indikator Standar ENSO</span>
               </CardContent>
@@ -205,7 +218,7 @@ export default function EnsoSubpage() {
           <HistoryTable
             type="enso"
             title="Riwayat Historis ENSO (El Niño / La Niña)"
-            description="Data histori mingguan Anomali SST Niño 3.4 dan klasifikasi status resmi NOAA/BOM"
+            description="Data histori bulanan ONI (3-bulanan), SOI, serta Anomali SST 4 wilayah Niño (1+2, 3, 3.4, 4)"
             data={ensoHistoryData?.data || []}
             yearsLoaded={ensoHistoryData?.yearsLoaded || ensoYears}
             hasMore={ensoHistoryData?.hasMore ?? true}

@@ -1,4 +1,4 @@
-﻿// app/dashboard/pengendali-iklim/page.tsx
+// app/dashboard/pengendali-iklim/page.tsx
 "use client";
 
 import React, { useEffect, useState } from "react";
@@ -7,7 +7,7 @@ import { Loader2, Globe, Sparkles, AlertCircle, Compass, Waves, CloudRain, Wind 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { SubpageHeader } from "@/components/climate-drivers/SubpageHeader";
 import { SummaryCards } from "@/components/climate-drivers/SummaryCards";
-import { getClimateDriversSummary, getEnsoData, getMjoData, getIodData, getMonsoonData } from "@/lib/climate-drivers/climateData";
+import { createUnavailableSummary, createUnavailableEnsoData, createUnavailableMjoData, createUnavailableIodData, getMonsoonData } from "@/lib/climate-drivers/climateData";
 import { ENSOCharts } from "@/components/climate-drivers/ENSOCharts";
 import { MJOCharts } from "@/components/climate-drivers/MJOCharts";
 import { IODCharts } from "@/components/climate-drivers/IODCharts";
@@ -63,11 +63,11 @@ export default function ClimateDriversPage() {
     { revalidateOnFocus: false, dedupingInterval: 60000 }
   );
 
-  // Use API summary or fallback
-  const summary = summaryData && !summaryData.error ? summaryData : getClimateDriversSummary();
-  const ensoData = ensoApiData && !ensoApiData.error ? ensoApiData : getEnsoData();
-  const mjoData = mjoApiData && !mjoApiData.error ? mjoApiData : getMjoData();
-  const iodData = iodApiData && !iodApiData.error ? iodApiData : getIodData();
+  // Use API response or explicit unavailable state (no fabricated fallback numbers)
+  const summary = summaryData && !summaryData.error ? summaryData : createUnavailableSummary();
+  const ensoData = ensoApiData && !ensoApiData.error ? ensoApiData : createUnavailableEnsoData();
+  const mjoData = mjoApiData && !mjoApiData.error ? mjoApiData : createUnavailableMjoData();
+  const iodData = iodApiData && !iodApiData.error ? iodApiData : createUnavailableIodData();
 
   return (
     <div className="space-y-6 pb-12">

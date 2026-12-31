@@ -293,11 +293,11 @@ export const IODForecastSection: React.FC<IODForecastSectionProps> = ({
                 <TrendingUp className="h-5 w-5 text-amber-500" /> Prakiraan &amp; Proyeksi Musiman IOD (DMI)
               </CardTitle>
               <Badge className="bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 text-[10px] font-bold">
-                ECMWF SEAS5 Ensemble (51 Members)
+                Ensemble Musiman Coupled (51 Anggota)
               </Badge>
             </div>
             <CardDescription className="text-xs text-slate-500 dark:text-slate-400">
-              Proyeksi evolusi Dipole Mode Index (DMI) Samudra Hindia Barat (WTIO) vs Timur (SETIO) 6-7 bulan ke depan
+              Proyeksi evolusi Dipole Mode Index (DMI) berbasis rata-rata multi-titik laut WTIO vs SETIO dan klimatologi 1991–2020
             </CardDescription>
           </div>
 
@@ -345,7 +345,7 @@ export const IODForecastSection: React.FC<IODForecastSectionProps> = ({
           <div className="flex flex-col items-center justify-center min-h-[300px] gap-3">
             <Loader2 className="h-7 w-7 animate-spin text-amber-500" />
             <p className="text-xs text-slate-500 font-medium animate-pulse">
-              Menghitung selisih anomali WTIO vs SETIO dari 51 ensemble members SEAS5...
+              Menghitung selisih anomali WTIO vs SETIO dari 51 anggota ensemble musiman...
             </p>
           </div>
         ) : error ? (
@@ -357,15 +357,15 @@ export const IODForecastSection: React.FC<IODForecastSectionProps> = ({
             {/* Metric Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 flex items-center gap-3">
-                <div className={`p-2.5 rounded-xl ${data.summary.peakDmi >= 0.40 ? "bg-amber-100 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400" : data.summary.peakDmi <= -0.40 ? "bg-blue-100 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400" : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"}`}>
-                  {data.summary.peakDmi >= 0.40 ? <Flame className="h-5 w-5" /> : data.summary.peakDmi <= -0.40 ? <Droplets className="h-5 w-5" /> : <Compass className="h-5 w-5" />}
+                <div className={`p-2.5 rounded-xl ${(data.summary.peakDmi ?? 0) >= 0.40 ? "bg-amber-100 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400" : (data.summary.peakDmi ?? 0) <= -0.40 ? "bg-blue-100 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400" : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"}`}>
+                  {(data.summary.peakDmi ?? 0) >= 0.40 ? <Flame className="h-5 w-5" /> : (data.summary.peakDmi ?? 0) <= -0.40 ? <Droplets className="h-5 w-5" /> : <Compass className="h-5 w-5" />}
                 </div>
                 <div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Proyeksi Fase IOD Dominan</div>
                   <div className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                     {data.summary.dominantPhase}
                     <span className="text-[11px] font-mono text-amber-500 font-normal">
-                      ({data.summary.peakDmi > 0 ? "+" : ""}{data.summary.peakDmi}°C)
+                      ({data.summary.peakDmi !== null ? `${data.summary.peakDmi > 0 ? "+" : ""}${data.summary.peakDmi.toFixed(2)}°C` : "—"})
                     </span>
                   </div>
                 </div>
@@ -388,9 +388,9 @@ export const IODForecastSection: React.FC<IODForecastSectionProps> = ({
                   <Layers className="h-5 w-5" />
                 </div>
                 <div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Kotak Pemantauan</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Kotak Pemantauan Laut</div>
                   <div className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate max-w-[180px]">
-                    WTIO (60°E) vs SETIO (100°E)
+                    WTIO (6 titik) vs SETIO (6 titik)
                   </div>
                 </div>
               </div>
@@ -402,7 +402,7 @@ export const IODForecastSection: React.FC<IODForecastSectionProps> = ({
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-2">
                   {viewMode === "plume" ? (
                     <>
-                      <Activity className="h-4 w-4 text-amber-500" /> Proyeksi DMI Ensemble Plume 51 Anggota (ECMWF SEAS5)
+                      <Activity className="h-4 w-4 text-amber-500" /> Proyeksi DMI Ensemble Plume 51 Anggota
                     </>
                   ) : (
                     <>
@@ -432,25 +432,25 @@ export const IODForecastSection: React.FC<IODForecastSectionProps> = ({
               </div>
             </div>
 
-            {/* Official BOM ACCESS-S Consensus Outlook Card */}
+            {/* Dynamic Ensemble Consensus Outlook Card */}
             <div className="p-5 rounded-2xl border border-amber-200 dark:border-amber-900/60 bg-gradient-to-r from-amber-50/50 via-white to-slate-50/60 dark:from-amber-950/30 dark:via-slate-900/40 dark:to-slate-950/50 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-amber-100 dark:border-amber-900/40 pb-3">
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2">
                     <Sparkles className="h-4 w-4 text-amber-500" />
                     <span className="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wider">
-                      Konsensus Resmi BOM Australia ACCESS-S IOD Outlook
+                      Ringkasan Probabilitas Ensemble Dinamis IOD
                     </span>
                     <Badge variant="outline" className="text-[9px] font-semibold bg-amber-100/50 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 border-amber-300">
-                      Rilis: {data.officialConsensus.issuedDate}
+                      Pembaruan: {data.officialConsensus.issuedDate}
                     </Badge>
                   </div>
                   <div className="text-xs text-amber-900 dark:text-amber-300 font-semibold">
-                    Status: {data.officialConsensus.status}
+                    {data.officialConsensus.status}
                   </div>
                 </div>
                 <div className="text-[10px] text-slate-400">
-                  Sumber: Bureau of Meteorology (BOM) Australia
+                  {data.officialConsensus.source}
                 </div>
               </div>
 
@@ -461,7 +461,7 @@ export const IODForecastSection: React.FC<IODForecastSectionProps> = ({
               {/* Multi-Season Probability Grid */}
               <div className="space-y-2">
                 <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                  Distribusi Probabilitas Fase IOD Musiman Konsensus Model:
+                  Distribusi Probabilitas Fase IOD Musiman (51 Anggota Ensemble):
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
                   {data.officialConsensus.seasons.map((s, idx) => (

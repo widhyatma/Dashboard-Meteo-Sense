@@ -100,7 +100,7 @@ export const ENSOForecastSection: React.FC<ENSOForecastSectionProps> = ({
 
           let html = `<div class="font-bold text-sm mb-1 text-slate-900 dark:text-slate-100">${monthObj.label} (${monthObj.season})</div>`;
           html += `<div class="text-xs space-y-1">`;
-          html += `<div class="flex justify-between gap-4"><span class="text-slate-400">Model:</span> <b>🇪🇺 ECMWF SEAS5 (51 Anggota)</b></div>`;
+          html += `<div class="flex justify-between gap-4"><span class="text-slate-400">Model:</span> <b>Ensemble Musiman Global (51 Anggota)</b></div>`;
           html += `<div class="flex justify-between gap-4"><span class="text-slate-400">Ensemble Mean:</span> <b class="${monthObj.meanAnomaly >= 0.5 ? "text-rose-500" : monthObj.meanAnomaly <= -0.5 ? "text-blue-500" : "text-emerald-500"}">${monthObj.meanAnomaly > 0 ? "+" : ""}${monthObj.meanAnomaly}°C</b></div>`;
           html += `<div class="flex justify-between gap-4"><span class="text-slate-400">Rentang IQR (50%):</span> <b>${monthObj.p25Anomaly > 0 ? "+" : ""}${monthObj.p25Anomaly}°C s/d ${monthObj.p75Anomaly > 0 ? "+" : ""}${monthObj.p75Anomaly}°C</b></div>`;
           html += `<div class="flex justify-between gap-4"><span class="text-slate-400">Suhu Rata-rata SST:</span> <b>${monthObj.meanSst}°C</b></div>`;
@@ -299,14 +299,14 @@ export const ENSOForecastSection: React.FC<ENSOForecastSectionProps> = ({
           <div className="space-y-1">
             <div className="flex items-center gap-2 flex-wrap">
               <CardTitle className="text-lg font-extrabold flex items-center gap-2 text-slate-900 dark:text-slate-100">
-                <TrendingUp className="h-5 w-5 text-indigo-500" /> Prakiraan Musiman ENSO (ECMWF SEAS5 Ensemble)
+                <TrendingUp className="h-5 w-5 text-indigo-500" /> Prakiraan Musiman ENSO (Ensemble 51 Anggota)
               </CardTitle>
               <Badge className="bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border-indigo-300 dark:border-indigo-800 text-[10px] font-bold">
-                🇪🇺 ECMWF SEAS5 · 51 Anggota Fisik
+                Ensemble Musiman Coupled · 51 Anggota Fisik
               </Badge>
             </div>
             <CardDescription className="text-xs text-slate-500 dark:text-slate-400">
-              Proyeksi anomali suhu muka laut (SST) 7 bulan ke depan dari model sirkulasi atmosfer-laut global coupled ECMWF SEAS5 (Copernicus C3S)
+              Proyeksi anomali suhu muka laut (SST) 6–7 bulan ke depan berbasis rata-rata multi-titik grid laut dan klimatologi 1991–2020
             </CardDescription>
           </div>
 
@@ -385,7 +385,7 @@ export const ENSOForecastSection: React.FC<ENSOForecastSectionProps> = ({
           <div className="flex flex-col items-center justify-center min-h-[300px] gap-3">
             <Loader2 className="h-7 w-7 animate-spin text-indigo-500" />
             <p className="text-xs text-slate-500 font-medium animate-pulse">
-              Memproses data 51 anggota ensemble fisik ECMWF SEAS5...
+              Memproses data 51 anggota ensemble fisik prakiraan musiman...
             </p>
           </div>
         ) : error ? (
@@ -400,12 +400,12 @@ export const ENSOForecastSection: React.FC<ENSOForecastSectionProps> = ({
                 <ShieldCheck className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
                 <div className="space-y-0.5">
                   <span className="font-bold text-slate-900 dark:text-slate-100">
-                    Sistem Operasional: European Centre for Medium-Range Weather Forecasts (SEAS5)
+                    Model Sirkulasi Laut-Atmosfer Global (Multi-Titik Grid Laut)
                   </span>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                    Data memuat 51 trayektori ensemble fisik coupled IFS-NEMO. Ambang batas fase ENSO: 
-                    <span className="text-rose-600 font-semibold ml-1">≥ +0.5°C (El Niño)</span>, 
-                    <span className="text-blue-600 font-semibold ml-1">≤ -0.5°C (La Niña)</span>, dan 
+                    Data memuat 51 trayektori ensemble fisik terkalibrasi terhadap normal klimatologi 1991–2020. Ambang batas fase ENSO:
+                    <span className="text-rose-600 font-semibold ml-1">≥ +0.5°C (El Niño)</span>,
+                    <span className="text-blue-600 font-semibold ml-1">≤ -0.5°C (La Niña)</span>, dan
                     <span className="text-slate-600 dark:text-slate-400 font-semibold ml-1">antara -0.5 s/d +0.5°C (Netral)</span>.
                   </p>
                 </div>
@@ -418,15 +418,15 @@ export const ENSOForecastSection: React.FC<ENSOForecastSectionProps> = ({
             {/* Summary Highlights Metric Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 flex items-center gap-3">
-                <div className={`p-2.5 rounded-xl ${data.summary.peakAnomaly >= 0.5 ? "bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400" : data.summary.peakAnomaly <= -0.5 ? "bg-blue-100 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400" : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"}`}>
-                  {data.summary.peakAnomaly >= 0.5 ? <Flame className="h-5 w-5" /> : data.summary.peakAnomaly <= -0.5 ? <Snowflake className="h-5 w-5" /> : <Activity className="h-5 w-5" />}
+                <div className={`p-2.5 rounded-xl ${(data.summary.peakAnomaly ?? 0) >= 0.5 ? "bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400" : (data.summary.peakAnomaly ?? 0) <= -0.5 ? "bg-blue-100 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400" : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"}`}>
+                  {(data.summary.peakAnomaly ?? 0) >= 0.5 ? <Flame className="h-5 w-5" /> : (data.summary.peakAnomaly ?? 0) <= -0.5 ? <Snowflake className="h-5 w-5" /> : <Activity className="h-5 w-5" />}
                 </div>
                 <div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Proyeksi Fase Dominan</div>
                   <div className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                     {data.summary.dominantPhase}
                     <span className="text-[11px] font-mono text-indigo-500 font-normal">
-                      ({data.summary.peakAnomaly > 0 ? "+" : ""}{data.summary.peakAnomaly}°C)
+                      ({data.summary.peakAnomaly !== null ? `${data.summary.peakAnomaly > 0 ? "+" : ""}${data.summary.peakAnomaly.toFixed(2)}°C` : "—"})
                     </span>
                   </div>
                 </div>
@@ -463,7 +463,7 @@ export const ENSOForecastSection: React.FC<ENSOForecastSectionProps> = ({
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
                   {viewMode === "plume" ? (
                     <>
-                      <Activity className="h-4 w-4 text-indigo-500" /> Ensemble Plume ECMWF SEAS5 (51 Anggota Fisik + IQR 50%)
+                      <Activity className="h-4 w-4 text-indigo-500" /> Ensemble Plume Musiman (51 Anggota Fisik + IQR 50%)
                     </>
                   ) : viewMode === "prob" ? (
                     <>
@@ -471,7 +471,7 @@ export const ENSOForecastSection: React.FC<ENSOForecastSectionProps> = ({
                     </>
                   ) : (
                     <>
-                      <TableIcon className="h-4 w-4 text-indigo-500" /> Tabel Proyeksi Anomali &amp; Probabilitas 7 Bulan ke Depan
+                      <TableIcon className="h-4 w-4 text-indigo-500" /> Tabel Proyeksi Anomali &amp; Probabilitas 6–7 Bulan ke Depan
                     </>
                   )}
                 </h4>
@@ -480,7 +480,7 @@ export const ENSOForecastSection: React.FC<ENSOForecastSectionProps> = ({
                     ? "Garis biru tua: Rata-rata ensemble | 51 garis tipis: Anggota fisik | Area ungu: Rentang 50% keyakinan"
                     : viewMode === "prob"
                     ? "Persentase anggota ensemble yang melampaui ambang batas fase"
-                    : "Data proyeksi agregat bulanan ECMWF SEAS5"}
+                    : "Data proyeksi agregat bulanan ensemble musiman"}
                 </div>
               </div>
 
@@ -559,23 +559,23 @@ export const ENSOForecastSection: React.FC<ENSOForecastSectionProps> = ({
                   <div className="flex items-center gap-2">
                     <Sparkles className="h-4 w-4 text-indigo-500" />
                     <span className="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wider">
-                      Referensi Konsensus Iklim Global
+                      Ringkasan Probabilitas Ensemble Dinamis
                     </span>
                     <Badge variant="outline" className="text-[9px] font-semibold bg-indigo-100/50 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 border-indigo-300">
-                      Rilis: {data.officialConsensus.issuedDate}
+                      Pembaruan: {data.officialConsensus.issuedDate}
                     </Badge>
                   </div>
                   <div className="text-xs text-indigo-900 dark:text-indigo-300 font-semibold">
-                    Status: {data.officialConsensus.status}
+                    {data.officialConsensus.status}
                   </div>
                 </div>
                 <div className="text-[10px] text-slate-400">
-                  Sumber: ECMWF Copernicus Climate Change Service
+                  {data.officialConsensus.source}
                 </div>
               </div>
 
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                {data.summary.outlookDiscussion}
+                {data.officialConsensus.discussion || data.summary.outlookDiscussion}
               </p>
 
               {/* Multi-Season Probability Grid */}

@@ -1,4 +1,4 @@
-﻿// components/climate-drivers/SummaryCards.tsx
+// components/climate-drivers/SummaryCards.tsx
 "use client";
 
 import React from "react";
@@ -47,7 +47,9 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ summary }) => {
             <div>
               <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">Indeks ONI (Oceanic Niño)</span>
               <span className="text-2xl sm:text-3xl font-extrabold font-mono tracking-tight tabular-nums text-slate-900 dark:text-slate-100">
-                {summary.enso.oni >= 0 ? `+${summary.enso.oni.toFixed(1)}` : summary.enso.oni.toFixed(1)}°C
+                {summary.enso.oni !== null
+                  ? `${summary.enso.oni >= 0 ? "+" : ""}${summary.enso.oni.toFixed(2)}°C`
+                  : "—"}
               </span>
             </div>
             <div className="text-right">
@@ -60,9 +62,9 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ summary }) => {
             {summary.enso.description}
           </p>
 
-          <div className="pt-2 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between font-medium">
-            <span>Sumber Data Resmi:</span>
-            <span className="font-semibold text-blue-600 dark:text-blue-400">{summary.enso.dataSource}</span>
+          <div className="pt-2 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between font-medium gap-2">
+            <span>Periode Data:</span>
+            <span className="font-semibold text-blue-600 dark:text-blue-400 truncate">{summary.enso.dataPeriod || "—"}</span>
           </div>
         </CardContent>
 
@@ -106,13 +108,13 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ summary }) => {
             <div>
               <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">Fase MJO</span>
               <span className="text-2xl sm:text-3xl font-extrabold font-mono tracking-tight tabular-nums text-slate-900 dark:text-slate-100">
-                Fase {summary.mjo.phase}
+                {summary.mjo.phase !== null ? `Fase ${summary.mjo.phase}` : "—"}
               </span>
             </div>
             <div>
               <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">Amplitudo</span>
               <span className="text-2xl sm:text-3xl font-extrabold font-mono tracking-tight tabular-nums text-emerald-600 dark:text-emerald-400">
-                {summary.mjo.amplitude.toFixed(1)}
+                {summary.mjo.amplitude !== null ? summary.mjo.amplitude.toFixed(2) : "—"}
               </span>
             </div>
           </div>
@@ -128,9 +130,9 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ summary }) => {
             {summary.mjo.description}
           </p>
 
-          <div className="pt-2 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between font-medium">
-            <span>Sumber Data Resmi:</span>
-            <span className="font-semibold text-emerald-600 dark:text-emerald-400">{summary.mjo.dataSource}</span>
+          <div className="pt-2 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between font-medium gap-2">
+            <span>Periode Data:</span>
+            <span className="font-semibold text-emerald-600 dark:text-emerald-400 truncate">{summary.mjo.dataPeriod || "—"}</span>
           </div>
         </CardContent>
 
@@ -174,7 +176,9 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ summary }) => {
             <div>
               <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">Indeks DMI</span>
               <span className="text-2xl sm:text-3xl font-extrabold font-mono tracking-tight tabular-nums text-slate-900 dark:text-slate-100">
-                {summary.iod.dmi >= 0 ? `+${summary.iod.dmi.toFixed(2)}` : summary.iod.dmi.toFixed(2)}°C
+                {summary.iod.dmi !== null
+                  ? `${summary.iod.dmi >= 0 ? "+" : ""}${summary.iod.dmi.toFixed(2)}°C`
+                  : "—"}
               </span>
             </div>
             <div className="text-right">
@@ -187,9 +191,9 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ summary }) => {
             {summary.iod.description}
           </p>
 
-          <div className="pt-2 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between font-medium">
-            <span>Sumber Data Resmi:</span>
-            <span className="font-semibold text-amber-600 dark:text-amber-400">{summary.iod.dataSource}</span>
+          <div className="pt-2 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between font-medium gap-2">
+            <span>Periode Data:</span>
+            <span className="font-semibold text-amber-600 dark:text-amber-400 truncate">{summary.iod.dataPeriod || "—"}</span>
           </div>
         </CardContent>
 

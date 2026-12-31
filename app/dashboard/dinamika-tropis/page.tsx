@@ -31,7 +31,7 @@ import { TropicalWavesExportModal } from "@/components/climate-drivers/TropicalW
 import { NcicsMapViewer } from "@/components/climate-drivers/NcicsMapViewer";
 import { HistoryTable } from "@/components/climate-drivers/HistoryTable";
 import { EducationalPanel } from "@/components/climate-drivers/EducationalPanel";
-import { getMjoData } from "@/lib/climate-drivers/climateData";
+import { createUnavailableMjoData } from "@/lib/climate-drivers/climateData";
 
 const fetcher = (url: string) => fetch(url).then((res) => res.json());
 
@@ -65,7 +65,7 @@ export default function TropicalDynamicsPage() {
   const [loadingMoreMjo, setLoadingMoreMjo] = useState(false);
 
   const { data: mjoHistoryData, mutate: mutateHistory } = useSWR(
-    `/api/climate-drivers/mjo/history?years=${mjoYears}${refreshKey ? `?_t=${refreshKey}&refresh=true` : ""}`,
+    `/api/climate-drivers/mjo/history?years=${mjoYears}${refreshKey ? `&_t=${refreshKey}&refresh=true` : ""}`,
     fetcher,
     { revalidateOnFocus: false, dedupingInterval: 0 }
   );
@@ -99,7 +99,7 @@ export default function TropicalDynamicsPage() {
     return () => observer.disconnect();
   }, []);
 
-  const data = mjoApiData && !mjoApiData.error ? mjoApiData : getMjoData();
+  const data = mjoApiData && !mjoApiData.error ? mjoApiData : createUnavailableMjoData();
 
   return (
     <div className="space-y-6 pb-12">
@@ -108,7 +108,7 @@ export default function TropicalDynamicsPage() {
         icon={Waves}
         gradient="sky"
         title="Dinamika Atmosfer Tropis"
-        subtitle="Analisis terpadu gelombang khatulistiwa ekuatorial: MJO (Madden-Julian Oscillation), Gelombang Kelvin, Rossby Ekuatorial (ER), Mixed Rossby-Gravity (MRG), serta peta diagnostik satelit NCICS."
+        subtitle="Analisis terpadu gelombang khatulistiwa ekuatorial: MJO (Madden-Julian Oscillation), Gelombang Kelvin, Rossby Ekuatorial (ER), Mixed Rossby-Gravity (MRG), serta peta diagnostik gelombang tropis."
         onRefresh={handleRefresh}
         isRefreshing={isLoading}
         actions={
@@ -139,16 +139,25 @@ export default function TropicalDynamicsPage() {
               <span className="font-bold">Domain Observasi:</span>
               <span>Tropis &amp; Benua Maritim Indonesia (20° LU – 20° LS)</span>
               <span className="text-slate-400">|</span>
-              <span className="text-slate-600 dark:text-slate-300">Sumber: BoM Australia, NOAA CPC, NCICS &amp; ECMWF</span>
+              <span className="text-slate-600 dark:text-slate-300">Periode MJO: {data.dataPeriod || "—"}</span>
             </div>
-            <a
-              href="https://www.bom.gov.au/climate/mjo/#tabs=Outlooks"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-semibold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1"
+            <span
+              className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                data.sourceStatus === "live"
+                  ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                  : data.sourceStatus === "stale-cache"
+                  ? "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
+                  : "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+              }`}
             >
-              <span>Portal Resmi BOM</span> &rarr;
-            </a>
+              {data.sourceStatus === "live"
+                ? data.isFallback
+                  ? "Live (Indeks OMI Cadangan)"
+                  : "Live Observasi RMM"
+                : data.sourceStatus === "stale-cache"
+                ? "Cache Cadangan"
+                : "Tidak Tersedia"}
+            </span>
           </div>
 
           {/* Quick Metric Cards (Overview) */}
@@ -179,10 +188,14 @@ export default function TropicalDynamicsPage() {
                   <Compass className="h-4 w-4 text-indigo-500 shrink-0" />
                 </div>
                 <div className="text-2xl font-extrabold font-mono tracking-tight tabular-nums text-slate-900 dark:text-slate-100">
-                  Fase {data.phase}
+                  {data.phase !== null ? `Fase ${data.phase}` : "—"}
                 </div>
                 <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
-                  {data.phase === 4 || data.phase === 5 ? "Aktif di Wilayah Indonesia" : "Luar Wilayah Indonesia"}
+                  {data.phase === 4 || data.phase === 5
+                    ? "Aktif di Wilayah Indonesia"
+                    : data.phase !== null
+                    ? "Luar Wilayah Indonesia"
+                    : "Data belum tersedia"}
                 </span>
               </CardContent>
             </Card>
@@ -197,7 +210,7 @@ export default function TropicalDynamicsPage() {
                   <Activity className="h-4 w-4 text-teal-500 shrink-0" />
                 </div>
                 <div className="text-2xl font-extrabold font-mono tracking-tight tabular-nums text-teal-600 dark:text-teal-400">
-                  {data.amplitude.toFixed(2)}
+                  {data.amplitude !== null ? data.amplitude.toFixed(2) : "—"}
                 </div>
                 <span className="text-[11px] text-slate-400 font-medium">Ambang Aktif: &ge; 1.0</span>
               </CardContent>
@@ -228,21 +241,21 @@ export default function TropicalDynamicsPage() {
                 className="py-2.5 font-bold text-xs sm:text-sm flex items-center gap-1.5 tracking-tight"
               >
                 <Waves className="h-4 w-4 text-emerald-500" />
-                <span>Gelombang Tropis (BOM)</span>
+                <span>Gelombang Tropis</span>
               </TabsTrigger>
               <TabsTrigger
                 value="phase_ecmwf"
                 className="py-2.5 font-bold text-xs sm:text-sm flex items-center gap-1.5 tracking-tight"
               >
                 <Compass className="h-4 w-4 text-indigo-500" />
-                <span>Fase RMM &amp; ECMWF</span>
+                <span>Fase RMM &amp; Ensemble 46-Hari</span>
               </TabsTrigger>
               <TabsTrigger
                 value="ncics"
                 className="py-2.5 font-bold text-xs sm:text-sm flex items-center gap-1.5 tracking-tight"
               >
                 <Layers className="h-4 w-4 text-blue-500" />
-                <span>Satelit NCICS &amp; Hovmöller</span>
+                <span>Diagnostik OLR &amp; Hovmöller</span>
               </TabsTrigger>
               <TabsTrigger
                 value="history"
@@ -257,9 +270,9 @@ export default function TropicalDynamicsPage() {
             <TabsContent value="waves" className="mt-0">
               <TropicalWavesViewer
                 mjoStatus={{
-                  status: data.status,
-                  phase: data.phase,
-                  amplitude: data.amplitude,
+                  status: data.status === "Active" ? "Active" : "Inactive",
+                  phase: data.phase ?? 0,
+                  amplitude: data.amplitude ?? 0,
                   convectionOverMC: data.convectionOverMC,
                   lastUpdated: data.lastUpdated,
                 }}
@@ -309,9 +322,9 @@ export default function TropicalDynamicsPage() {
             currentDate={todayStr}
             todayStr={todayStr}
             mjoStatus={{
-              status: data.status,
-              phase: data.phase,
-              amplitude: data.amplitude,
+              status: data.status === "Active" ? "Active" : "Inactive",
+              phase: data.phase ?? 0,
+              amplitude: data.amplitude ?? 0,
               convectionOverMC: data.convectionOverMC,
               lastUpdated: data.lastUpdated,
             }}

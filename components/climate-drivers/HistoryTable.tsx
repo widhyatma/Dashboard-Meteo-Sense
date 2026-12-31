@@ -88,9 +88,9 @@ export const HistoryTable: React.FC<HistoryTableProps> = ({
     let rows: string[] = [];
 
     if (type === "enso") {
-      headers = ["Tanggal", "Tahun", "Bulan", "Niño 1+2 Anomali (°C)", "Niño 3 Anomali (°C)", "Niño 3.4 Anomali (°C)", "Niño 4 Anomali (°C)", "Status ENSO"];
+      headers = ["Tanggal", "Tahun", "Bulan", "ONI 3-Bln (°C)", "SOI", "Niño 1+2 Anomali (°C)", "Niño 3 Anomali (°C)", "Niño 3.4 Anomali (°C)", "Niño 4 Anomali (°C)", "Status ENSO"];
       rows = (data as EnsoHistoryPoint[]).map((d) =>
-        `"${d.dateStr}",${d.year},${d.month},${d.nino12 ?? ""},${d.nino3 ?? ""},${d.nino34 ?? d.anomaly ?? ""},${d.nino4 ?? ""},"${d.status}"`
+        `"${d.dateStr}",${d.year},${d.month},${d.oni ?? ""},${d.soi ?? ""},${d.nino12 ?? ""},${d.nino3 ?? ""},${d.nino34 ?? d.anomaly ?? ""},${d.nino4 ?? ""},"${d.status}"`
       );
     } else if (type === "iod") {
       headers = ["Tanggal", "Tahun", "Bulan", "DMI Index (°C)", "Status IOD"];
@@ -211,6 +211,8 @@ export const HistoryTable: React.FC<HistoryTableProps> = ({
                 <th className="p-3">Tanggal / Periode</th>
                 {type === "enso" && (
                   <>
+                    <th className="p-3 text-center font-bold text-amber-600 dark:text-amber-400">ONI 3-Bln (°C)</th>
+                    <th className="p-3 text-center">SOI</th>
                     <th className="p-3 text-center">Niño 1+2 (°C)</th>
                     <th className="p-3 text-center">Niño 3 (°C)</th>
                     <th className="p-3 text-center font-bold text-indigo-600 dark:text-indigo-400">Niño 3.4 (°C)</th>
@@ -238,7 +240,7 @@ export const HistoryTable: React.FC<HistoryTableProps> = ({
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-medium text-slate-700 dark:text-slate-200">
               {visibleData.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="p-8 text-center text-slate-400">
+                  <td colSpan={8} className="p-8 text-center text-slate-400">
                     Tidak ada data riwayat yang cocok dengan filter.
                   </td>
                 </tr>
@@ -268,6 +270,10 @@ export const HistoryTable: React.FC<HistoryTableProps> = ({
                         <td className="p-3 font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                           <Calendar className="h-3.5 w-3.5 text-slate-400" />
                           {r.dateStr}
+                        </td>
+                        <td className="p-3 text-center">{renderBadge(r.oni)}</td>
+                        <td className="p-3 text-center font-mono text-xs text-slate-600 dark:text-slate-300">
+                          {r.soi !== null && r.soi !== undefined ? `${r.soi >= 0 ? "+" : ""}${r.soi.toFixed(1)}` : "—"}
                         </td>
                         <td className="p-3 text-center">{renderBadge(r.nino12)}</td>
                         <td className="p-3 text-center">{renderBadge(r.nino3)}</td>

@@ -309,7 +309,7 @@ export const ENSOCharts: React.FC<ENSOChartsProps> = ({ data, isDarkMode = false
             <TrendingUp className="h-5 w-5 text-indigo-500 shrink-0" /> Perbandingan 4 Wilayah Pasifik Niño (Niño 1+2, 3, 3.4, 4)
           </CardTitle>
           <CardDescription className="text-xs text-slate-500 dark:text-slate-400 font-normal">
-            Dipantau dari pantai Amerika Selatan (Niño 1+2) hingga Pasifik Tengah-Barat (Niño 4) oleh NOAA CPC
+            Pemantauan anomali SST dari Pasifik Timur (Niño 1+2) hingga Pasifik Tengah-Barat (Niño 4)
           </CardDescription>
         </CardHeader>
         <CardContent className="h-[340px] p-2">

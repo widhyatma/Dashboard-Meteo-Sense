@@ -1,47 +1,43 @@
 // app/api/climate-drivers/summary/route.ts
 import { NextResponse } from "next/server";
-import { fetchLiveEnsoData, fetchLiveMjoData, fetchLiveIodData } from "@/lib/climate-drivers/liveClimateFetcher";
+import { fetchClimateDriversSummary } from "@/lib/climate-drivers/liveClimateFetcher";
+import { buildCacheHeaders } from "@/lib/server/vercelCache";
 
-export const revalidate = 3600; // Cache for 1 hour
+export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const [enso, mjo, iod] = await Promise.all([
-      fetchLiveEnsoData(),
-      fetchLiveMjoData(),
-      fetchLiveIodData(),
-    ]);
+    const { searchParams } = new URL(request.url);
+    const refresh =
+      searchParams.get("refresh") === "true" ||
+      searchParams.has("_t") ||
+      searchParams.has("force");
 
-    const summary = {
-      enso: {
-        status: enso.status,
-        oni: enso.oni,
-        description: enso.summary,
-        dataSource: enso.dataSource,
-      },
-      mjo: {
-        phase: mjo.phase,
-        amplitude: mjo.amplitude,
-        status: mjo.status,
-        convectionOverMC: mjo.convectionOverMC,
-        description: mjo.summary,
-        dataSource: mjo.dataSource,
-      },
-      iod: {
-        dmi: iod.dmi,
-        status: iod.status,
-        description: iod.summary,
-        dataSource: iod.dataSource,
-      },
-      lastUpdated: enso.lastUpdated || mjo.lastUpdated || iod.lastUpdated || "Agustus 2026",
-    };
+    const summary = await fetchClimateDriversSummary(refresh);
+    const isUnavailable = summary.sourceStatus === "unavailable";
 
-    return NextResponse.json(summary);
-  } catch (error: any) {
+    return NextResponse.json(summary, {
+      status: isUnavailable ? 503 : 200,
+      headers: buildCacheHeaders({
+        sMaxAge: isUnavailable ? 0 : 3600,
+        swr: isUnavailable ? 0 : 86400,
+        tags: ["climate", "climate-summary"],
+        isRefresh: refresh || isUnavailable,
+      }),
+    });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Gagal memuat ringkasan iklim";
     console.error("Error in GET /api/climate-drivers/summary:", error);
     return NextResponse.json(
-      { error: error.message || "Failed to fetch climate summary" },
-      { status: 500 }
+      {
+        error: "Gagal memuat ringkasan indeks iklim global",
+        details: message,
+        sourceStatus: "unavailable",
+        isFallback: true,
+        lastUpdated: "Tidak tersedia",
+        dataPeriod: "—",
+      },
+      { status: 503 }
     );
   }
 }

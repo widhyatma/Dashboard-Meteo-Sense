@@ -102,20 +102,24 @@ export const MJOCharts: React.FC<MJOChartsProps> = ({ data, isDarkMode = false }
           itemStyle: { color: "#10b981" },
         },
         // Current Active Position Marker
-        {
-          type: "scatter",
-          data: [latestPoint],
-          symbolSize: 14,
-          itemStyle: { color: "#ef4444", borderColor: "#ffffff", borderWidth: 2 },
-          label: {
-            show: true,
-            formatter: `Kini (Fase ${latestPoint[3]})`,
-            position: "top",
-            color: textColor,
-            fontWeight: "bold",
-            fontSize: 11,
-          },
-        },
+        ...(latestPoint
+          ? [
+              {
+                type: "scatter",
+                data: [latestPoint],
+                symbolSize: 14,
+                itemStyle: { color: "#ef4444", borderColor: "#ffffff", borderWidth: 2 },
+                label: {
+                  show: true,
+                  formatter: `Kini (Fase ${latestPoint[3]})`,
+                  position: "top",
+                  color: textColor,
+                  fontWeight: "bold",
+                  fontSize: 11,
+                },
+              },
+            ]
+          : []),
       ],
     };
   }, [data, textColor, gridColor, isDarkMode]);
@@ -225,7 +229,7 @@ export const MJOCharts: React.FC<MJOChartsProps> = ({ data, isDarkMode = false }
             <ReactECharts option={amplitudeOption} style={{ height: "100%", width: "100%" }} />
           </CardContent>
           <div className="px-4 pb-4 pt-2 flex items-center justify-between text-xs text-slate-500 border-t dark:border-slate-800 font-medium">
-            <span>Amplitudo Saat Ini: <strong className="font-bold font-mono text-slate-900 dark:text-slate-100 tabular-nums">{data.amplitude.toFixed(2)}</strong></span>
+            <span>Amplitudo Saat Ini: <strong className="font-bold font-mono text-slate-900 dark:text-slate-100 tabular-nums">{data.amplitude !== null ? data.amplitude.toFixed(2) : "—"}</strong></span>
             <span className="font-bold text-emerald-600 dark:text-emerald-400">Status: {data.status}</span>
           </div>
         </Card>

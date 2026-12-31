@@ -1,4 +1,4 @@
-﻿// app/dashboard/pengendali-iklim/iod/page.tsx
+// app/dashboard/pengendali-iklim/iod/page.tsx
 "use client";
 
 import React, { useEffect, useState } from "react";
@@ -11,7 +11,7 @@ import { IODCharts } from "@/components/climate-drivers/IODCharts";
 import { IODForecastSection } from "@/components/climate-drivers/IODForecastSection";
 import { EducationalPanel } from "@/components/climate-drivers/EducationalPanel";
 import { HistoryTable } from "@/components/climate-drivers/HistoryTable";
-import { getIodData } from "@/lib/climate-drivers/climateData";
+import { createUnavailableIodData } from "@/lib/climate-drivers/climateData";
 
 const fetcher = (url: string) => fetch(url).then((res) => res.json());
 
@@ -62,7 +62,7 @@ export default function IodSubpage() {
     return () => observer.disconnect();
   }, []);
 
-  const data = iodApiData && !iodApiData.error ? iodApiData : getIodData();
+  const data = iodApiData && !iodApiData.error ? iodApiData : createUnavailableIodData();
 
   return (
     <div className="space-y-6 pb-12">
@@ -84,22 +84,31 @@ export default function IodSubpage() {
       ) : (
         <>
 
-      {/* Official Data Source Banner */}
-      <div className="flex items-center justify-between p-3 bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 rounded-xl text-xs text-amber-900 dark:text-amber-200">
-        <div className="flex items-center gap-2">
-          <span className="font-bold">Sumber Data Resmi:</span>
+      {/* Data Status & Provenance Banner */}
+      <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 rounded-xl text-xs text-amber-900 dark:text-amber-200">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-bold">Produk Analisis:</span>
           <span>{data.dataSource}</span>
           <span className="text-slate-400">|</span>
-          <span className="text-slate-500 dark:text-slate-400">Produk: Dipole Mode Index (DMI)</span>
+          <span className="text-slate-600 dark:text-slate-300">Periode: {data.dataPeriod || "—"}</span>
         </div>
-        <a
-          href={data.sourceUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="font-semibold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1"
+        <span
+          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+            data.sourceStatus === "live"
+              ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+              : data.sourceStatus === "stale-cache"
+              ? "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
+              : "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+          }`}
         >
-          <span>Situs BOM Australia</span> &rarr;
-        </a>
+          {data.sourceStatus === "live"
+            ? data.isFallback
+              ? "Live (Bulanan)"
+              : "Live Observasi"
+            : data.sourceStatus === "stale-cache"
+            ? "Cache Cadangan"
+            : "Tidak Tersedia"}
+        </span>
       </div>
 
       {/* Current Status Overview Cards */}
@@ -126,7 +135,9 @@ export default function IodSubpage() {
               <ThermometerSun className="h-4 w-4 text-amber-600 shrink-0" />
             </div>
             <div className="text-2xl font-extrabold font-mono tracking-tight tabular-nums text-amber-600 dark:text-amber-400">
-              {data.dmi >= 0 ? `+${data.dmi.toFixed(2)}` : data.dmi.toFixed(2)}°C
+              {data.dmi !== null && data.dmi !== undefined
+                ? `${data.dmi >= 0 ? "+" : ""}${data.dmi.toFixed(2)}°C`
+                : "—"}
             </div>
             <span className="text-[11px] text-slate-400 font-medium">Ambang Positif: +0.40°C</span>
           </CardContent>
@@ -171,7 +182,7 @@ export default function IodSubpage() {
       <HistoryTable
         type="iod"
         title="Riwayat Historis IOD (Indian Ocean Dipole)"
-        description="Data histori mingguan Dipole Mode Index (DMI) dan klasifikasi status resmi BOM Australia"
+        description="Data histori Dipole Mode Index (DMI = WTIO − SETIO) dan klasifikasi fase Samudra Hindia"
         data={iodHistoryData?.data || []}
         yearsLoaded={iodHistoryData?.yearsLoaded || iodYears}
         hasMore={iodHistoryData?.hasMore ?? true}

@@ -1,11 +1,21 @@
 // lib/climate-drivers/types.ts
 
+export type ClimateSourceStatus = "live" | "stale-cache" | "unavailable";
+
+export interface ClimateSourceMetadata {
+  sourceStatus: ClimateSourceStatus;
+  isFallback: boolean;
+  lastUpdated: string;
+  dataPeriod: string;
+  cacheLayer?: "vercel-runtime" | "local-memory" | "origin" | "stale-cache" | "none";
+  sourceNote?: string;
+}
+
 export type EnsoStatusType =
   | "El Niño Sangat Kuat"
   | "El Niño Kuat"
   | "El Niño Sedang"
   | "El Niño Lemah"
-  | "Netral font-bold"
   | "Netral"
   | "La Niña Lemah"
   | "La Niña Sedang"
@@ -13,20 +23,21 @@ export type EnsoStatusType =
   | "La Niña Sangat Kuat"
   | "El Niño"
   | "La Niña"
-  | "Neutral";
-export type IodStatusType = "Positive" | "Negative" | "Neutral";
-export type MjoStatusType = "Active" | "Inactive";
+  | "Neutral"
+  | "Tidak Tersedia";
+
+export type IodStatusType = "Positive" | "Negative" | "Neutral" | "Unavailable";
+export type MjoStatusType = "Active" | "Inactive" | "Unavailable";
 export type ConvectionState = "Enhanced" | "Suppressed" | "Neutral";
 
-export interface EnsoData {
+export interface EnsoData extends ClimateSourceMetadata {
   status: EnsoStatusType;
-  oni: number; // Oceanic Niño Index (°C)
-  nino12: number; // SST Anomaly in Niño 1+2 region (°C)
-  nino3: number; // SST Anomaly in Niño 3 region (°C)
-  nino34: number; // SST Anomaly in Niño 3.4 region (°C)
-  nino4: number; // SST Anomaly in Niño 4 region (°C)
-  soi: number; // Southern Oscillation Index
-  lastUpdated: string;
+  oni: number | null; // Oceanic Niño Index 3-month running mean (°C)
+  nino12: number | null; // SST Anomaly in Niño 1+2 region (°C)
+  nino3: number | null; // SST Anomaly in Niño 3 region (°C)
+  nino34: number | null; // SST Anomaly in Niño 3.4 region (°C)
+  nino4: number | null; // SST Anomaly in Niño 4 region (°C)
+  soi: number | null; // Southern Oscillation Index
   dataSource: string;
   sourceUrl: string;
   summary: string;
@@ -44,18 +55,17 @@ export interface EnsoData {
   };
 }
 
-export interface MjoData {
-  phase: number; // 1 to 8
-  amplitude: number;
+export interface MjoData extends ClimateSourceMetadata {
+  phase: number | null; // 1 to 8
+  amplitude: number | null;
   status: MjoStatusType;
   convectionOverMC: ConvectionState; // Maritime Continent (Phase 4-5)
-  lastUpdated: string;
   dataSource: string;
   sourceUrl: string;
   summary: string;
-  rmm1: number;
-  rmm2: number;
-  phaseDiagram: Array<{ rmm1: number; rmm2: number; phase: number; date: string }>;
+  rmm1: number | null;
+  rmm2: number | null;
+  phaseDiagram: Array<{ rmm1: number; rmm2: number; phase: number; date: string; amplitude?: number }>;
   historicalAmplitude: Array<{ date: string; amplitude: number; phase: number }>;
   phaseTimeline: Array<{ date: string; phase: number; amplitude: number }>;
   interpretation: {
@@ -66,10 +76,11 @@ export interface MjoData {
   };
 }
 
-export interface IodData {
-  dmi: number; // Dipole Mode Index (°C)
+export interface IodData extends ClimateSourceMetadata {
+  dmi: number | null; // Dipole Mode Index (°C)
+  wtioAnomaly?: number | null;
+  setioAnomaly?: number | null;
   status: IodStatusType;
-  lastUpdated: string;
   dataSource: string;
   sourceUrl: string;
   summary: string;
@@ -84,28 +95,37 @@ export interface IodData {
   };
 }
 
-export interface ClimateDriversSummary {
+export interface ClimateDriversSummary extends ClimateSourceMetadata {
   enso: {
     status: EnsoStatusType;
-    oni: number;
+    oni: number | null;
+    nino34?: number | null;
     description: string;
     dataSource: string;
+    sourceStatus: ClimateSourceStatus;
+    isFallback: boolean;
+    dataPeriod: string;
   };
   mjo: {
-    phase: number;
-    amplitude: number;
+    phase: number | null;
+    amplitude: number | null;
     status: MjoStatusType;
     convectionOverMC: ConvectionState;
     description: string;
     dataSource: string;
+    sourceStatus: ClimateSourceStatus;
+    isFallback: boolean;
+    dataPeriod: string;
   };
   iod: {
-    dmi: number;
+    dmi: number | null;
     status: IodStatusType;
     description: string;
     dataSource: string;
+    sourceStatus: ClimateSourceStatus;
+    isFallback: boolean;
+    dataPeriod: string;
   };
-  lastUpdated: string;
 }
 
 export interface EnsoForecastMonth {
@@ -140,10 +160,12 @@ export interface GlobalModelTrajectory {
   trajectory: number[]; // monthly mean anomalies
 }
 
-export interface EnsoForecastData {
+export interface EnsoForecastData extends ClimateSourceMetadata {
   region: "nino34" | "nino3" | "nino4" | "nino12";
   regionName: string;
   coordinates: { lat: number; lon: number };
+  gridPoints?: Array<{ lat: number; lon: number }>;
+  anchorObservedAnomaly?: number | null;
   baseDate: string;
   source: string;
   model: string;
@@ -160,7 +182,7 @@ export interface EnsoForecastData {
   summary: {
     dominantPhase: string;
     peakMonth: string;
-    peakAnomaly: number;
+    peakAnomaly: number | null;
     outlookDiscussion: string;
   };
   officialConsensus: {
@@ -201,17 +223,20 @@ export interface IodForecastMonth {
   };
 }
 
-export interface IodForecastData {
+export interface IodForecastData extends ClimateSourceMetadata {
   baseDate: string;
   source: string;
   model: string;
   wtioCoords: { lat: number; lon: number };
   setioCoords: { lat: number; lon: number };
+  wtioGridPoints?: Array<{ lat: number; lon: number }>;
+  setioGridPoints?: Array<{ lat: number; lon: number }>;
+  anchorObservedDmi?: number | null;
   months: IodForecastMonth[];
   summary: {
     dominantPhase: string;
     peakMonth: string;
-    peakDmi: number;
+    peakDmi: number | null;
     outlookDiscussion: string;
   };
   officialConsensus: {
@@ -275,7 +300,7 @@ export interface MonsoonData {
 
 export interface EcmwfMjoTimeOption {
   value: string; // misal: "202609130000"
-  iso: string;   // misal: "2026-09-13T00:00:00Z"
+  iso: string; // misal: "2026-09-13T00:00:00Z"
   label: string; // misal: "Sun 13 Sep 2026"
 }
 
