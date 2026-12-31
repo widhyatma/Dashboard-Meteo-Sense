@@ -61,6 +61,7 @@ import {
 import { mergeDeltaReadings } from "@/lib/smartPollingUtils";
 import { useSmartRtdbPolling } from "@/hooks/useSmartRtdbPolling";
 import { filterByTimeRange, getPlotlyTimeJakarta } from "@/lib/timeUtils";
+import { alignLiveRangeWindow } from "@/lib/sensorRangeNormalization";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
@@ -609,12 +610,12 @@ export default function DataPage() {
     const existing = liveRecordsRef.current;
 
     if (existing.length === 0) {
-      const startMs = now - rangeMs;
+      const { startMs, endMs } = alignLiveRangeWindow(rangeMs, now);
       const { data: rawData, presentFields: fetchedFields } =
-        await fetchSensorDataByDateRangeWithMeta(sensorId, startMs, now, false, true);
+        await fetchSensorDataByDateRangeWithMeta(sensorId, startMs, endMs, false, false);
       const data = filterByTimeRange(rawData, rangeMs);
       setPresentFields(fetchedFields);
-      setActiveWindow({ startMs, endMs: now, resolution: "raw" });
+      setActiveWindow({ startMs: now - rangeMs, endMs: now, resolution: "raw" });
       processAndSetData(data, { resetPage: false });
       return;
     }
@@ -670,12 +671,14 @@ export default function DataPage() {
           fetchedFields = res.presentFields;
         } else {
           const rangeMs = selectedPeriod.valueInMinutes * 60000;
-          windowEndMs = Date.now();
-          windowStartMs = windowEndMs - rangeMs;
+          const now = Date.now();
+          const aligned = alignLiveRangeWindow(rangeMs, now);
+          windowEndMs = now;
+          windowStartMs = now - rangeMs;
           const res = await fetchSensorDataByDateRangeWithMeta(
             sensorId,
-            windowStartMs,
-            windowEndMs,
+            aligned.startMs,
+            aligned.endMs,
             false,
             forceRefresh
           );

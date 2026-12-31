@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { fetchSensorDataByDateRange } from "@/lib/apiClient";
+import { alignLiveRangeWindow } from "@/lib/sensorRangeNormalization";
 import { aggregateSensorToHourly } from "@/lib/bias-correction/preprocessing/hourlyAggregation";
 import { calculateHydrologicalMetrics } from "@/lib/bias-correction/statistics/hydrologicalMetrics";
 import {
@@ -124,9 +125,7 @@ export const MultiModelWeatherValidation: React.FC<MultiModelWeatherValidationPr
     setError(null);
 
     try {
-      const now = new Date();
-      const endMs = now.getTime();
-      const startMs = endMs - pastDays * 24 * 3600 * 1000;
+      const { startMs, endMs } = alignLiveRangeWindow(pastDays * 24 * 3600 * 1000);
 
       // 1. Fetch AWS Ground Observation from Firestore / Database
       const hourlyAws = new Map<string, number>();

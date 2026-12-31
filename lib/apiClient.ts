@@ -5,6 +5,7 @@ import {
   type CompactTimeSeries,
   type DownsampleOptions,
 } from "@/lib/compression/adaptiveTimeSeries";
+import { normalizeSensorRangeTimestamps } from "@/lib/sensorRangeNormalization";
 
 export { decompressTimeSeries, compressTimeSeries };
 export type { CompactTimeSeries, DownsampleOptions };
@@ -42,7 +43,9 @@ export async function fetchSensorDataByDateRangeWithMeta(
   compact: boolean = false,
   maxPoints: number = 300
 ): Promise<SensorDateRangeWithMeta> {
-  const url = `/api/sensors?action=range&sensorId=${sensorId}&start=${startTimestamp}&end=${endTimestamp}&calibration=${applyCalibration}${resolution ? `&resolution=${resolution}` : ""}${compact ? `&compact=true&maxPoints=${maxPoints}` : ""}${forceRefresh ? `&refresh=true&_t=${Date.now()}` : ""}`;
+  const { startMs: normalizedStart, endMs: normalizedEnd } =
+    normalizeSensorRangeTimestamps(startTimestamp, endTimestamp);
+  const url = `/api/sensors?action=range&sensorId=${sensorId}&start=${normalizedStart}&end=${normalizedEnd}&calibration=${applyCalibration}${resolution ? `&resolution=${resolution}` : ""}${compact ? `&compact=true&maxPoints=${maxPoints}` : ""}${forceRefresh ? `&refresh=true&_t=${Date.now()}` : ""}`;
   const res = await fetch(url, forceRefresh ? { cache: 'no-store' } : undefined);
   if (!res.ok) {
     const error = await res.json();

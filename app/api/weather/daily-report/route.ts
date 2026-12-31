@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { fetchSensorDataByDateRange } from "@/lib/FetchingSensorData";
+import { fetchRtdbRangeRest } from "@/lib/server/rtdbRestReader";
 import { aggregateDailyUTC } from "@/lib/weatherUtils";
 
 export const revalidate = 60; // Cache for 1 minute
@@ -29,7 +29,7 @@ export async function GET(request: Request) {
     const startTimestamp = Date.UTC(yyyy, mm, dd, 0, 0, 0, 0);
     const endTimestamp = Date.UTC(yyyy, mm, dd, 23, 59, 59, 999);
 
-    const rawPoints = await fetchSensorDataByDateRange(sensorId, startTimestamp, endTimestamp, useCalibration);
+    const rawPoints = await fetchRtdbRangeRest(sensorId, startTimestamp, endTimestamp, useCalibration);
 
     if (!rawPoints || rawPoints.length === 0) {
       return NextResponse.json({
@@ -52,13 +52,6 @@ export async function GET(request: Request) {
       if (!byHour.has(key)) byHour.set(key, []);
       byHour.get(key)!.push(r);
     }
-
-    const FMT_YMD_UTC = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "UTC",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    });
 
     const hourlyData = Array.from(byHour.entries())
       .sort(([a], [b]) => a.localeCompare(b))

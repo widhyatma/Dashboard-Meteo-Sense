@@ -12,9 +12,9 @@ import {
   buildCacheHeaders,
   getRuntimeCached,
   invalidateRuntimeCache,
-  isHistoricalEndMs,
 } from "@/lib/server/vercelCache";
 import { compressTimeSeries } from "@/lib/compression/adaptiveTimeSeries";
+import { normalizeSensorRangeTimestamps } from "@/lib/sensorRangeNormalization";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -160,14 +160,24 @@ export async function GET(request: Request) {
             { status: 400 }
           );
         }
-        const startTimestamp = parseInt(startStr, 10);
-        const endTimestamp = parseInt(endStr, 10);
+        const rawStartTimestamp = parseInt(startStr, 10);
+        const rawEndTimestamp = parseInt(endStr, 10);
+        if (!Number.isFinite(rawStartTimestamp) || !Number.isFinite(rawEndTimestamp)) {
+          return NextResponse.json(
+            { error: "Valid numeric start and end timestamps are required for range action" },
+            { status: 400 }
+          );
+        }
         const resolution = searchParams.get("resolution") || searchParams.get("aggregate");
-        const historical = isHistoricalEndMs(endTimestamp);
+        const {
+          startMs: normStartTimestamp,
+          endMs: normEndTimestamp,
+          historical,
+        } = normalizeSensorRangeTimestamps(rawStartTimestamp, rawEndTimestamp);
         const sMaxAge = historical ? 3600 : 120;
         const swr = historical ? 86400 : 300;
         const runtimeTtl = historical ? 21600 : 120;
-        const cacheKey = `sensors:range:v2:${sensorId}:${startTimestamp}:${endTimestamp}:${applyCalibration}:${resolution}:${isCompact ? `compact:${maxPoints}` : "raw"}`;
+        const cacheKey = `sensors:range:v2:${sensorId}:${normStartTimestamp}:${normEndTimestamp}:${applyCalibration}:${resolution}:${isCompact ? `compact:${maxPoints}` : "raw"}`;
 
         const { value, hit, layer } = await getRuntimeCached(
           cacheKey,
@@ -180,8 +190,8 @@ export async function GET(request: Request) {
           async () => {
             const { data, presentFields } = await fetchRtdbRangeWithMetaRest(
               sensorId!,
-              startTimestamp,
-              endTimestamp,
+              normStartTimestamp,
+              normEndTimestamp,
               applyCalibration,
               resolution === "hourly" ? "hourly" : "raw"
             );
@@ -221,17 +231,29 @@ export async function GET(request: Request) {
           );
         }
         const value = parseFloat(valueStr);
-        const data = await fetchRtdbByValueRest(sensorId!, field, value, applyCalibration);
-        const payload =
-          isCompact && Array.isArray(data) && data.length > 0
-            ? compressTimeSeries(data, maxPoints)
-            : data;
+        const cacheKey = `sensors:value:${sensorId}:${field}:${value}:${applyCalibration}:${isCompact ? `c:${maxPoints}` : "r"}`;
+        const { value: payload, hit, layer } = await getRuntimeCached(
+          cacheKey,
+          {
+            ttlSeconds: 60,
+            tags: ["sensors-range", `sensor:${sensorId}`],
+            bypass: isRefresh,
+            name: "sensors-value",
+          },
+          async () => {
+            const data = await fetchRtdbByValueRest(sensorId!, field, value, applyCalibration);
+            return isCompact && Array.isArray(data) && data.length > 0
+              ? compressTimeSeries(data, maxPoints)
+              : data;
+          }
+        );
         return NextResponse.json(payload, {
           headers: buildCacheHeaders({
             sMaxAge: 60,
             swr: 120,
             tags: ["sensors-range", `sensor:${sensorId}`],
             isRefresh,
+            xCache: hit ? `HIT-${layer}` : "MISS",
           }),
         });
       }
@@ -267,7 +289,7 @@ export async function POST(request: Request) {
       : ["sensors-latest", "sensors-range", "sensors-metadata", "climatology", "analysis-daily", "analysis-weekly"];
     const cleared = await invalidateRuntimeCache(
       tags,
-      body.sensorId ? `sensors:range:${body.sensorId}:` : "sensors:"
+      body.sensorId ? `sensors:range:v2:${body.sensorId}:` : "sensors:"
     );
 
     return NextResponse.json({ invalidated: true, cleared, sensorId: body.sensorId ?? "*" });
