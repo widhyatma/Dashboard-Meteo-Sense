@@ -30,6 +30,8 @@ import {
   WeatherVarMeta,
   CorrectionMethod,
   InterpolationSubMethod,
+  SolarRefSource,
+  ReferenceModelType,
   NumericInputField,
 } from "./types";
 
@@ -58,8 +60,8 @@ export interface MethodConfigPanelProps {
   totalAnomaliesCount: number;
   interpolationSubMethod: InterpolationSubMethod;
   setInterpolationSubMethod: (sub: InterpolationSubMethod) => void;
-  solarRefSource: "self_history" | "station_aws" | "model_ecmwf";
-  setSolarRefSource: (source: "self_history" | "station_aws" | "model_ecmwf") => void;
+  solarRefSource: SolarRefSource;
+  setSolarRefSource: (source: SolarRefSource) => void;
   historyLookbackDays: 1 | 3 | 7;
   handleChangeHistoryLookback: (days: 1 | 3 | 7) => void;
   selfHistoryRecords: any[];
@@ -73,8 +75,8 @@ export interface MethodConfigPanelProps {
   fetchRefStationData: (id?: string) => void;
   devices: Device[];
   sensorId: string;
-  referenceModelType: "ecmwf_ifs" | "era5" | "reanalysis_firestore";
-  setReferenceModelType: (type: "ecmwf_ifs" | "era5" | "reanalysis_firestore") => void;
+  referenceModelType: ReferenceModelType;
+  setReferenceModelType: (type: ReferenceModelType) => void;
   referenceModelName: string;
   referenceGuidePoints: any[];
   loadingReference: boolean;
@@ -82,7 +84,7 @@ export interface MethodConfigPanelProps {
     dev?: any,
     s?: string,
     e?: string,
-    m?: "ecmwf_ifs" | "era5" | "reanalysis_firestore"
+    m?: ReferenceModelType
   ) => void;
   solarThreshold: number;
   setSolarThreshold: (val: number) => void;
@@ -480,7 +482,7 @@ export function MethodConfigPanel({
                             fetchSelfHistoryData(sensorId);
                           } else if (solarRefSource === "station_aws" && refStationRecords.length === 0) {
                             fetchRefStationData(solarRefStationId);
-                          } else if (solarRefSource === "model_ecmwf" && referenceGuidePoints.length === 0) {
+                          } else if (solarRefSource === "model_global" && referenceGuidePoints.length === 0) {
                             fetchReferenceGuide();
                           }
                         }
@@ -536,10 +538,10 @@ export function MethodConfigPanel({
                       <Button
                         type="button"
                         size="sm"
-                        variant={solarRefSource === "model_ecmwf" ? "default" : "outline"}
-                        className={`h-7 text-xs ${solarRefSource === "model_ecmwf" ? "bg-cyan-600 hover:bg-cyan-700 text-white" : ""}`}
+                        variant={solarRefSource === "model_global" ? "default" : "outline"}
+                        className={`h-7 text-xs ${solarRefSource === "model_global" ? "bg-cyan-600 hover:bg-cyan-700 text-white" : ""}`}
                         onClick={() => {
-                          setSolarRefSource("model_ecmwf");
+                          setSolarRefSource("model_global");
                           if (referenceGuidePoints.length === 0) fetchReferenceGuide();
                         }}
                       >
@@ -655,7 +657,7 @@ export function MethodConfigPanel({
                     <div className="flex flex-wrap items-center gap-2">
                       <Select
                         value={referenceModelType}
-                        onValueChange={(val: "ecmwf_ifs" | "era5" | "reanalysis_firestore") => {
+                        onValueChange={(val: ReferenceModelType) => {
                           setReferenceModelType(val);
                           fetchReferenceGuide(undefined, undefined, undefined, val);
                         }}
@@ -665,10 +667,10 @@ export function MethodConfigPanel({
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="reanalysis_firestore">
-                            Reanalisis Firestore (30m)
+                            Reanalisis Terpadu (30m)
                           </SelectItem>
-                          <SelectItem value="ecmwf_ifs">Model Global IFS (9 km)</SelectItem>
-                          <SelectItem value="era5">Reanalisis Global ERA5 (31 km)</SelectItem>
+                          <SelectItem value="global_nwp">Model Prakiraan Global (9 km)</SelectItem>
+                          <SelectItem value="global_reanalysis">Arsip Reanalisis Permukaan</SelectItem>
                         </SelectContent>
                       </Select>
                       <Button

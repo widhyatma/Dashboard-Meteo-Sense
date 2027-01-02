@@ -23,7 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { WeatherVarMeta, LoadedDataContext } from "./types";
+import { WeatherVarMeta, LoadedDataContext, SolarRefSource, ReferenceModelType } from "./types";
 import { SensorDate } from "@/lib/FetchingSensorData";
 import { MultiVarSummaryStrip, MultiVarSummaryItem } from "./MultiVarSummaryStrip";
 import { getVariableShortLabel } from "./nodeVariables";
@@ -61,9 +61,9 @@ export interface CorrectionChartPanelProps {
   showReferenceGuide: boolean;
   setShowReferenceGuide: (val: boolean) => void;
   activeRefLabel: string;
-  solarRefSource: "self_history" | "station_aws" | "model_ecmwf";
-  referenceModelType: "ecmwf_ifs" | "era5" | "reanalysis_firestore";
-  setReferenceModelType: (val: "ecmwf_ifs" | "era5" | "reanalysis_firestore") => void;
+  solarRefSource: SolarRefSource;
+  referenceModelType: ReferenceModelType;
+  setReferenceModelType: (val: ReferenceModelType) => void;
   fetchReferenceGuide: (dev?: any, s?: string, e?: string, m?: any) => void;
   loadedContext: LoadedDataContext | null;
   startDateStr: string;
@@ -187,10 +187,10 @@ export function CorrectionChartPanel({
                 Garis Acuan
               </Label>
             </div>
-            {solarRefSource === "model_ecmwf" && (
+            {solarRefSource === "model_global" && (
               <Select
                 value={referenceModelType}
-                onValueChange={(val: "ecmwf_ifs" | "era5" | "reanalysis_firestore") => {
+                onValueChange={(val: ReferenceModelType) => {
                   setReferenceModelType(val);
                   fetchReferenceGuide(
                     undefined,
@@ -204,9 +204,9 @@ export function CorrectionChartPanel({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="reanalysis_firestore">Firestore Reanalisis (30m)</SelectItem>
-                  <SelectItem value="ecmwf_ifs">Model Global IFS</SelectItem>
-                  <SelectItem value="era5">Reanalisis Global ERA5</SelectItem>
+                  <SelectItem value="reanalysis_firestore">Reanalisis Terpadu (30m)</SelectItem>
+                  <SelectItem value="global_nwp">Model Prakiraan Global</SelectItem>
+                  <SelectItem value="global_reanalysis">Arsip Reanalisis Permukaan</SelectItem>
                 </SelectContent>
               </Select>
             )}

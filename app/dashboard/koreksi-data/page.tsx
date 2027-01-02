@@ -10,6 +10,7 @@ import {
   RefreshCw,
   Info,
   ShieldCheck,
+  CloudRain,
 } from "lucide-react";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,7 @@ import { CorrectionPreviewTable } from "@/components/koreksi-data/CorrectionPrev
 import { GapImputationPanel } from "@/components/koreksi-data/GapImputationPanel";
 import { CorrectionAuditTab } from "@/components/koreksi-data/CorrectionAuditTab";
 import { QcInspectionView } from "@/components/koreksi-data/QcInspectionView";
+import { RainfallReviewPanel } from "@/components/koreksi-data/RainfallReviewPanel";
 import { CorrectionConfirmModal } from "@/components/koreksi-data/CorrectionConfirmModal";
 import { ImputationConfirmModal } from "@/components/koreksi-data/ImputationConfirmModal";
 
@@ -52,18 +54,30 @@ export default function KoreksiDataPage() {
     profile?.displayName || user?.displayName || user?.email || "Admin Operator";
 
   // Top-Level Tab & Operation Mode State
-  const [activeTab, setActiveTab] = useState<"workspace" | "qc_inspection" | "audit">("workspace");
+  const [activeTab, setActiveTab] = useState<
+    "workspace" | "rainfall_review" | "qc_inspection" | "audit"
+  >("workspace");
   const [operationMode, setOperationMode] = useState<"point_correction" | "gap_imputation">(
     "point_correction"
   );
   const [highlightedAuditId, setHighlightedAuditId] = useState<string | null>(null);
 
-  // Dukungan deep-link opsional dari /dashboard/data (?mode=gap_imputation)
+  // Dukungan deep-link opsional (?mode=gap_imputation & ?tab=rainfall_review)
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const mode = new URLSearchParams(window.location.search).get("mode");
+    const params = new URLSearchParams(window.location.search);
+    const mode = params.get("mode");
     if (mode === "gap_imputation") {
       setOperationMode("gap_imputation");
+    }
+    const tab = params.get("tab");
+    if (
+      tab === "workspace" ||
+      tab === "rainfall_review" ||
+      tab === "qc_inspection" ||
+      tab === "audit"
+    ) {
+      setActiveTab(tab);
     }
   }, []);
 
@@ -400,7 +414,9 @@ export default function KoreksiDataPage() {
       {/* 3. Streamlined Single-Row Tab Bar + Operation Mode Segmented Switcher */}
       <Tabs
         value={activeTab}
-        onValueChange={(v) => setActiveTab(v as "workspace" | "qc_inspection" | "audit")}
+        onValueChange={(v) =>
+          setActiveTab(v as "workspace" | "rainfall_review" | "qc_inspection" | "audit")
+        }
         className="w-full"
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5 shadow-2xs">
@@ -411,6 +427,12 @@ export default function KoreksiDataPage() {
                 className="text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-slate-600 dark:text-slate-300 data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:text-indigo-600 dark:data-[state=active]:text-indigo-400 data-[state=active]:shadow-2xs transition-all"
               >
                 <Wrench className="h-3.5 w-3.5" /> Area Koreksi
+              </TabsTrigger>
+              <TabsTrigger
+                value="rainfall_review"
+                className="text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-slate-600 dark:text-slate-300 data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:text-sky-600 dark:data-[state=active]:text-sky-400 data-[state=active]:shadow-2xs transition-all"
+              >
+                <CloudRain className="h-3.5 w-3.5" /> Tinjauan Curah Hujan
               </TabsTrigger>
               <TabsTrigger
                 value="qc_inspection"
@@ -639,7 +661,41 @@ export default function KoreksiDataPage() {
           )}
         </TabsContent>
 
-        {/* ================= TAB 2: INSPEKSI QC DINAMIS ================= */}
+        {/* ================= TAB 2: TINJAUAN CURAH HUJAN ================= */}
+        <TabsContent value="rainfall_review" className="space-y-4 mt-3.5">
+          <RainfallReviewPanel
+            rawRecords={data.rawRecords}
+            refStationRecords={data.refStationRecords}
+            referenceGuidePoints={data.referenceGuidePoints}
+            referenceModelName={data.referenceModelName}
+            referenceModelType={data.referenceModelType}
+            setReferenceModelType={data.setReferenceModelType}
+            fetchReferenceGuide={data.fetchReferenceGuide}
+            loadingReference={data.loadingReference}
+            solarRefStationId={data.solarRefStationId}
+            setSolarRefStationId={data.setSolarRefStationId}
+            fetchRefStationData={data.fetchRefStationData}
+            loadingRefStation={data.loadingRefStation}
+            devices={data.devices}
+            sensorId={data.sensorId}
+            selectedStationName={data.selectedStationName}
+            loadedContext={data.loadedContext}
+            startDateStr={data.startDateStr}
+            endDateStr={data.endDateStr}
+            isFilterDirty={data.isFilterDirty}
+            isDarkMode={isDarkMode}
+            isAdmin={isAdmin}
+            onCorrectionSuccess={async (auditResult) => {
+              await data.handleFetchData();
+              await data.loadAuditTrail("all", 100);
+              if (auditResult) {
+                setHighlightedAuditId(auditResult.id);
+              }
+            }}
+          />
+        </TabsContent>
+
+        {/* ================= TAB 3: INSPEKSI QC DINAMIS ================= */}
         <TabsContent value="qc_inspection" className="space-y-4 mt-3.5">
           <QcInspectionView
             mode="client_worker"
