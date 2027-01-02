@@ -1,7 +1,6 @@
 // app/api/reanalysis/data/route.ts
 import { NextResponse } from "next/server";
 import { processERA5Hourly } from "@/lib/reanalysis/climatology";
-import { fetchERA5FromSqlite } from "@/lib/reanalysis/era5SqliteSource";
 import { fetchReanalysisHourlyForValidation } from "@/lib/reanalysis/reanalysisMonthlyStore";
 import { KEBUMEN_REANALYSIS_COORDS } from "@/lib/nodeRole";
 import {
@@ -116,20 +115,6 @@ export async function GET(request: Request) {
               rawData = fsRes;
               sourceModelUsed = fsRes.sourceModel;
             }
-          }
-        }
-
-        // 0B. Database SQLite Lokal (era5_data.db) hanya di lingkungan non-Vercel
-        if (
-          !rawData &&
-          process.env.VERCEL !== "1" &&
-          requestedSource !== "online" &&
-          requestedSource !== "firestore"
-        ) {
-          const sqliteRes = fetchERA5FromSqlite(startDate, endDate, lat, lng);
-          if (sqliteRes && sqliteRes.hourly.time.length > 0) {
-            rawData = sqliteRes;
-            sourceModelUsed = sqliteRes.sourceModel;
           }
         }
 

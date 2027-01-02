@@ -85,11 +85,11 @@ const VAR_META: Record<CoreWeatherVar, { label: string; unit: string; decimals: 
 };
 
 const DEFAULT_STATIONS = [
-  { id: "id-05", label: "id-05 (Klimatologi Jerukagung)", lat: -7.7366, lng: 109.6459 },
-  { id: "id-03", label: "id-03 (Meteorologi Jerukagung)", lat: -7.7366, lng: 109.6459 },
-  { id: "id-01", label: "id-01 (Agrometeorologi)", lat: -7.7366, lng: 109.6458 },
-  { id: "id-02", label: "id-02 (Meteorologi Lumbu)", lat: -7.681, lng: 109.7605 },
-  { id: "id-04", label: "id-04 (Riset Meteorologi)", lat: -7.7365, lng: 109.646 },
+  { id: "id-05", label: "id-05 (Klimatologi Jerukagung)", lat: -7.67, lng: 109.65 },
+  { id: "id-03", label: "id-03 (Meteorologi Jerukagung)", lat: -7.67, lng: 109.65 },
+  { id: "id-01", label: "id-01 (Agrometeorologi)", lat: -7.67, lng: 109.65 },
+  { id: "id-02", label: "id-02 (Meteorologi Lumbu)", lat: -7.67, lng: 109.65 },
+  { id: "id-04", label: "id-04 (Riset Meteorologi)", lat: -7.67, lng: 109.65 },
 ];
 
 function getTodayWibStr(): string {
@@ -359,8 +359,8 @@ export function QcInspectionView({
 
       // Fetch target station, neighbor AWS station, and ERA5 Open-Meteo thin proxy in parallel
       const activeStationMeta = stations.find((s) => s.id === stationId) || DEFAULT_STATIONS[0];
-      const lat = activeStationMeta.lat ?? -7.7366;
-      const lng = activeStationMeta.lng ?? 109.6459;
+      const lat = activeStationMeta.lat ?? -7.67;
+      const lng = activeStationMeta.lng ?? 109.65;
 
       const targetUrl = `/api/sensors?sensorId=${encodeURIComponent(stationId)}&start=${startMs}&end=${endMs}&limit=20000&source=raw`;
       const nbUrl =

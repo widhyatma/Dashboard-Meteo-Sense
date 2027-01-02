@@ -43,8 +43,8 @@ describe("ID-11 Reanalysis Isolation & Firestore Single-Collection Store", () =>
     const mockDoc: ReanalysisMonthlyDocument = {
       version: 1,
       month: "2026-11",
-      lat: -7.736756,
-      lon: 109.646881,
+      lat: -7.67,
+      lon: 109.65,
       source: "GEE ERA5-Land + GPM IMERG V07 (EQM)",
       resolutionMinutes: 30,
       count: 3,

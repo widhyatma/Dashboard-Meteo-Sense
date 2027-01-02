@@ -1,7 +1,8 @@
 // app/api/reanalysis/geocode/route.ts
 import { NextResponse } from "next/server";
+import { buildCacheHeaders } from "@/lib/server/vercelCache";
 
-export const revalidate = 3600; // Cache city search results for 1 hour
+export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -21,7 +22,13 @@ export async function GET(request: Request) {
     }
 
     const data = await response.json();
-    return NextResponse.json(data);
+    return NextResponse.json(data, {
+      headers: buildCacheHeaders({
+        sMaxAge: 3600,
+        swr: 86400,
+        tags: ["reanalysis-geocode"],
+      }),
+    });
   } catch (error: any) {
     console.error("Error in GET /api/reanalysis/geocode:", error);
     return NextResponse.json({ error: error.message || "Internal Server Error" }, { status: 500 });

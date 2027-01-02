@@ -1,10 +1,38 @@
 // lib/reanalysis/reanalysisMonthlyStore.ts
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/ConfigFirebase";
-import type { ERA5SqliteResponse } from "@/lib/reanalysis/era5SqliteSource";
 import type { ReferenceGuidePoint } from "@/app/api/weather/reference-guide/route";
 import { fastFormatJakarta } from "@/lib/FetchingSensorData";
 import { KEBUMEN_REANALYSIS_COORDS } from "@/lib/nodeRole";
+
+export interface ERA5SqliteResponse {
+  latitude: number;
+  longitude: number;
+  elevation: number;
+  timezone: string;
+  utc_offset_seconds?: number;
+  sourceModel: string;
+  isLocalSqlite: boolean;
+  totalRecords: number;
+  hourlyTimestamps?: number[];
+  hourly: {
+    time: string[];
+    temperature_2m: (number | null)[];
+    relative_humidity_2m: (number | null)[];
+    dew_point_2m: (number | null)[];
+    surface_pressure: (number | null)[];
+    pressure_msl: (number | null)[];
+    rain: (number | null)[];
+    precipitation: (number | null)[];
+    wind_speed_10m: (number | null)[];
+    wind_gusts_10m: (number | null)[];
+    wind_direction_10m: (number | null)[];
+    shortwave_radiation: (number | null)[];
+    cloud_cover: (number | null)[];
+    soil_temperature_0_to_7cm: (number | null)[];
+    soil_moisture_0_to_7cm: (number | null)[];
+  };
+}
 
 import {
   REANALYSIS_MONTHLY_COLLECTION,

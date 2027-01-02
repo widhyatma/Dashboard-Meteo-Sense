@@ -1,7 +1,7 @@
 // app/api/monsoon-indices/route.ts
 import { NextRequest, NextResponse } from "next/server";
 
-export const revalidate = 21600; // 6 hours cache
+export const dynamic = "force-dynamic";
 
 export type MonsoonModelKey = "ecmwf_ifs025" | "gfs_seamless";
 

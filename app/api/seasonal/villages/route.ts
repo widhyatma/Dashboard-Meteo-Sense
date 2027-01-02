@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from "fs/promises";
 import path from "path";
 
+export const dynamic = "force-dynamic";
+
 // In-memory cache for server lifecycle (Map mencegah prototype pollution)
 const tabularCache = new Map<string, any>();
 const geojsonCache = new Map<string, any>();

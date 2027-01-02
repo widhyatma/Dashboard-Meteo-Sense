@@ -1,5 +1,5 @@
-export const KEBUMEN_LAT = -7.7366;
-export const KEBUMEN_LON = 109.6458;
+export const KEBUMEN_LAT = -7.67;
+export const KEBUMEN_LON = 109.65;
 
 export interface LocationPreset {
   name: string;
@@ -10,7 +10,7 @@ export interface LocationPreset {
 
 // Preset kota & stasiun meteorologi populer di Indonesia untuk 1-klik pemilihan
 export const INDONESIA_POPULAR_LOCATIONS: LocationPreset[] = [
-  { name: "Kebumen", region: "Jawa Tengah (Stasiun Utama)", lat: -7.7366, lon: 109.6458 },
+  { name: "Kebumen", region: "Jawa Tengah (Stasiun Utama)", lat: -7.67, lon: 109.65 },
   { name: "Semarang", region: "Jawa Tengah", lat: -6.9667, lon: 110.4167 },
   { name: "Yogyakarta", region: "DI Yogyakarta", lat: -7.7956, lon: 110.3695 },
   { name: "Surakarta (Solo)", region: "Jawa Tengah", lat: -7.5755, lon: 110.8243 },

@@ -179,8 +179,8 @@ export function PwsDeviceFormDialog({
       setEnabled(true);
       setLocalHasPassword(false);
 
-      setLatStr("-7.7365");
-      setLonStr("109.6459");
+      setLatStr("-7.67");
+      setLonStr("109.65");
       setElevStr("19");
       setAglWindStr("3");
       setAglTempStr("2");
@@ -572,7 +572,7 @@ export function PwsDeviceFormDialog({
                     step="any"
                     value={latStr}
                     onChange={(e) => setLatStr(e.target.value)}
-                    placeholder="-7.7365"
+                    placeholder="-7.67"
                     className="h-8 text-xs font-mono bg-white dark:bg-slate-900"
                   />
                 </div>
@@ -584,7 +584,7 @@ export function PwsDeviceFormDialog({
                     step="any"
                     value={lonStr}
                     onChange={(e) => setLonStr(e.target.value)}
-                    placeholder="109.6459"
+                    placeholder="109.65"
                     className="h-8 text-xs font-mono bg-white dark:bg-slate-900"
                   />
                 </div>

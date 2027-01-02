@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { fetchRtdbRangeRest } from "@/lib/server/rtdbRestReader";
+import { buildCacheHeaders } from "@/lib/server/vercelCache";
 import { aggregateDailyUTC } from "@/lib/weatherUtils";
 
-export const revalidate = 60; // Cache for 1 minute
+export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -68,10 +69,19 @@ export async function GET(request: Request) {
         };
       });
 
-    return NextResponse.json({
-      dayRecord,
-      hourlyData
-    });
+    return NextResponse.json(
+      {
+        dayRecord,
+        hourlyData
+      },
+      {
+        headers: buildCacheHeaders({
+          sMaxAge: 60,
+          swr: 300,
+          tags: ["daily-report"],
+        }),
+      }
+    );
   } catch (error: any) {
     console.error("Error in GET /api/weather/daily-report:", error);
     return NextResponse.json({ error: error.message || "Internal Server Error" }, { status: 500 });

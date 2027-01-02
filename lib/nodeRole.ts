@@ -52,7 +52,24 @@ export function filterPhysicalDevices<T extends ClassifiableNode>(
   return devices.filter((device) => !isReanalysisNode(device));
 }
 
+export const REANALYSIS_INTERNAL_ID = "id-11";
+export const REANALYSIS_DISPLAY_NAME = "AWS Reanalisis";
+export const REANALYSIS_SOURCE_LABEL =
+  "Gabungan AWS fisik (id-01..id-05) + server eksternal (ERA5-Land, IMERG, GSMaP, CHIRPS, PARDIG)";
+
+/**
+ * Mengembalikan label manusiawi yang membedakan stasiun AWS fisik vs AWS Reanalisis.
+ * Kunci internal DB/Firestore `id-11` tidak pernah diubah.
+ */
+export function formatNodeLabel(target?: string | ClassifiableNode | null): string {
+  if (!target) return "";
+  if (isReanalysisNode(target)) {
+    return REANALYSIS_DISPLAY_NAME;
+  }
+  return typeof target === "string" ? target : (target.authToken || target.id || "");
+}
+
 export const KEBUMEN_REANALYSIS_COORDS = {
-  lat: -7.736756249999999,
-  lng: 109.64688125,
+  lat: -7.67,
+  lng: 109.65,
 };

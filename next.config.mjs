@@ -8,7 +8,7 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
-  serverExternalPackages: ['better-sqlite3', 'firebase-admin'],
+  serverExternalPackages: ['firebase-admin'],
   outputFileTracingIncludes: {
     '/api/telegram/**': [
       './lib/server/fonts/**/*',

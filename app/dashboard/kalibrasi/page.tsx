@@ -104,7 +104,7 @@ const DEFAULT_STATION_OPTIONS = [
   { label: "Node ID-01 (Jerukagung Utama)", value: "id-01", lat: -7.7121, lng: 109.6892 },
   { label: "Node ID-02 (Kebumen Kota)", value: "id-02", lat: -7.6723, lng: 109.6533 },
   { label: "Node ID-03 (Ambal Pesisir)", value: "id-03", lat: -7.7812, lng: 109.7289 },
-  { label: "Node ID-04 (Klirong Pesisir)", value: "id-04", lat: -7.7367, lng: 109.6461 },
+  { label: "Node ID-04 (Klirong Pesisir)", value: "id-04", lat: -7.71, lng: 109.65 },
   { label: "Node ID-05 (Karanganyar)", value: "id-05", lat: -7.6321, lng: 109.6124 },
 ];
 

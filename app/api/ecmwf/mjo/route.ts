@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { EcmwfMjoData, EcmwfMjoTimeOption } from "@/lib/climate-drivers/types";
 
-export const revalidate = 1800; // Cache 30 menit
+export const dynamic = "force-dynamic";
 
 function compactToIso(compact: string): string {
   if (compact.length >= 12 && !compact.includes("-") && !compact.includes("T")) {

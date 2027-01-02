@@ -823,7 +823,7 @@ describe("PWS Selective Zero-Fallback (zeroFallbackParams & Prioritas excludedPa
 
 describe("Windy Open-Meteo Gap-Fill Enrichment", () => {
   it("membangun URL Open-Meteo dengan wind_speed_unit=ms dan uv_index di hourly (bukan current)", () => {
-    const urlStr = buildOpenMeteoForecastUrl(-7.7365, 109.6459);
+    const urlStr = buildOpenMeteoForecastUrl(-7.67, 109.65);
     const parsed = new URL(urlStr);
     assert.equal(parsed.origin + parsed.pathname, "https://api.open-meteo.com/v1/forecast");
     assert.equal(parsed.searchParams.get("wind_speed_unit"), "ms");
@@ -864,7 +864,7 @@ describe("Windy Open-Meteo Gap-Fill Enrichment", () => {
 
     assert.equal(selectCurrentUtcHourlyUv(mockBody.hourly, nowMs), 8.9);
 
-    const parsed = parseOpenMeteoResponse(mockBody, { latitude: -7.7365, longitude: 109.6459 }, nowMs);
+    const parsed = parseOpenMeteoResponse(mockBody, { latitude: -7.67, longitude: 109.65 }, nowMs);
     assert.ok(parsed);
     assert.equal(parsed.windSpeedMs, 3.6);
     assert.equal(parsed.windGustMs, 6.1);
@@ -883,10 +883,10 @@ describe("Windy Open-Meteo Gap-Fill Enrichment", () => {
       }) as typeof fetch,
     });
 
-    // Dua stasiun di koordinat sangat berdekatan (identik pada 3 desimal) -> cukup 1x fetch
+    // Dua stasiun di koordinat sangat berdekatan (identik pada 2 desimal) -> cukup 1x fetch
     const [r1, r2] = await Promise.all([
-      cache.getForCoordinates(-7.73651, 109.64592, nowMs),
-      cache.getForCoordinates(-7.73649, 109.64589, nowMs),
+      cache.getForCoordinates(-7.6701, 109.6502, nowMs),
+      cache.getForCoordinates(-7.6699, 109.6499, nowMs),
     ]);
     assert.equal(fetchCount, 1);
     assert.equal(cache.size(), 1);
@@ -909,8 +909,8 @@ describe("Windy Open-Meteo Gap-Fill Enrichment", () => {
     };
 
     const omSnapshot = {
-      latitude: -7.7365,
-      longitude: 109.6459,
+      latitude: -7.67,
+      longitude: 109.65,
       fetchedAt: "2026-12-27T06:30:00.000Z",
       observedTimeUtc: "2026-12-27T06:30",
       temperatureC: 29.0, // harus KALAH dari sensor (32.15)

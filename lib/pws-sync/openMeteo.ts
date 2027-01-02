@@ -11,8 +11,8 @@
 
 export const OPEN_METEO_FORECAST_ENDPOINT = "https://api.open-meteo.com/v1/forecast";
 export const OPEN_METEO_DEFAULT_TIMEOUT_MS = 4500;
-export const DEFAULT_OPEN_METEO_LAT = -7.7365;
-export const DEFAULT_OPEN_METEO_LON = 109.6459;
+export const DEFAULT_OPEN_METEO_LAT = -7.67;
+export const DEFAULT_OPEN_METEO_LON = 109.65;
 
 const CURRENT_VARIABLES = [
   "temperature_2m",

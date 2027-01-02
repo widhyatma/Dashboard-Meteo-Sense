@@ -1,7 +1,7 @@
 // app/api/weather/agromet/route.ts
 import { NextResponse } from 'next/server';
 
-export const revalidate = 300; // Cache for 5 minutes
+export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);

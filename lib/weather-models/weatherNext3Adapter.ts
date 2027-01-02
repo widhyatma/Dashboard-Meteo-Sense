@@ -13,19 +13,19 @@
  *    - Hourly Run: 48 jam resolusi per jam (siklus 24x/hari)
  *    - 6-Hour Cycle: 15 hari, 64 anggota ensambel
  * 3. Metadata Stasiun Head: Resolusi spasial tinggi 0.05° (~5.5 km)
- * 4. Integrasi ke Konsensus Voting Multi-Model (app/api/weather/consensus/route.ts)
+ * 4. Simulasi terpisah dari konsensus operasional.
  */
 
 export interface WeatherNext3RawRecord {
   time: string; // ISO 8601 string
-  temperature_2m?: number; // Kelvin
-  u_component_of_wind_10m?: number; // m/s
-  v_component_of_wind_10m?: number; // m/s
-  total_precipitation?: number; // meter akumulasi per jam
-  surface_pressure?: number; // Pa
-  relative_humidity_2m?: number; // % (0-100) atau rasio (0-1)
-  weather_code?: number; // WMO Code jika tersedia
-  ensemble_member_id?: number; // 0..63 untuk mode ensemble
+  temperature_2m?: number | null; // Kelvin
+  u_component_of_wind_10m?: number | null; // m/s
+  v_component_of_wind_10m?: number | null; // m/s
+  total_precipitation?: number | null; // meter akumulasi per jam
+  surface_pressure?: number | null; // Pa
+  relative_humidity_2m?: number | null; // % (0-100) atau rasio (0-1)
+  weather_code?: number | null; // WMO Code jika tersedia
+  ensemble_member_id?: number | null; // 0..63 untuk mode ensemble
 }
 
 export interface WeatherNext3StationMetadata {
@@ -39,15 +39,15 @@ export interface WeatherNext3StationMetadata {
 
 export interface NormalizedWeatherNext3Hourly {
   time: string;
-  temperatureC: number;
-  humidityPercent: number;
-  precipitationMm: number;
-  windSpeedMs: number;
-  windSpeedKmh: number;
-  windDirectionDeg: number;
-  pressureHpa: number;
-  weatherCode: number;
-  conditionLabel: string;
+  temperatureC: number | null;
+  humidityPercent: number | null;
+  precipitationMm: number | null;
+  windSpeedMs: number | null;
+  windSpeedKmh: number | null;
+  windDirectionDeg: number | null;
+  pressureHpa: number | null;
+  weatherCode: number | null;
+  conditionLabel: string | null;
 }
 
 export interface NormalizedWeatherNext3EnsembleStep {
@@ -63,6 +63,7 @@ export interface NormalizedWeatherNext3EnsembleStep {
 }
 
 export interface WeatherNext3ForecastResult {
+  isSynthetic: true;
   metadata: WeatherNext3StationMetadata;
   hourly: NormalizedWeatherNext3Hourly[];
   ensemble?: NormalizedWeatherNext3EnsembleStep[];
@@ -154,40 +155,30 @@ export function estimateWmoCode(
 export function normalizeWeatherNext3Record(
   raw: WeatherNext3RawRecord
 ): NormalizedWeatherNext3Hourly {
-  const tempK = raw.temperature_2m ?? 300.15; // default ~27°C
-  const tempC = kelvinToCelsius(tempK);
-
-  const u = raw.u_component_of_wind_10m ?? 0;
-  const v = raw.v_component_of_wind_10m ?? 0;
-  const wind = uvToWindSpeedAndDirection(u, v);
-
-  const precipMm = raw.total_precipitation !== undefined
-    ? metersToMillimeters(raw.total_precipitation)
-    : 0;
-
-  const pressureHpa = raw.surface_pressure !== undefined
-    ? pascalsToHectopascals(raw.surface_pressure)
-    : 1012.0;
-
-  let rh = raw.relative_humidity_2m ?? 75;
-  if (rh <= 1.0 && rh > 0.0) {
-    rh = rh * 100; // konversi jika dalam fraksi 0-1
-  }
-  rh = Math.min(100, Math.max(0, Math.round(rh)));
-
-  const wmo = estimateWmoCode(precipMm, rh, tempC);
+  const valid = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+  const tempC = valid(raw.temperature_2m) ? kelvinToCelsius(raw.temperature_2m) : null;
+  const u = raw.u_component_of_wind_10m;
+  const v = raw.v_component_of_wind_10m;
+  const wind = valid(u) && valid(v) ? uvToWindSpeedAndDirection(u, v) : null;
+  const precipMm = valid(raw.total_precipitation) ? metersToMillimeters(raw.total_precipitation) : null;
+  const pressureHpa = valid(raw.surface_pressure) ? pascalsToHectopascals(raw.surface_pressure) : null;
+  const humidity = raw.relative_humidity_2m;
+  const rh = valid(humidity)
+    ? Math.min(100, Math.max(0, Math.round(humidity <= 1 ? humidity * 100 : humidity))) : null;
+  const wmo = precipMm !== null && rh !== null && tempC !== null
+    ? estimateWmoCode(precipMm, rh, tempC) : null;
 
   return {
     time: raw.time,
     temperatureC: tempC,
     humidityPercent: rh,
     precipitationMm: precipMm,
-    windSpeedMs: wind.speedMs,
-    windSpeedKmh: wind.speedKmh,
-    windDirectionDeg: wind.directionDeg,
+    windSpeedMs: wind?.speedMs ?? null,
+    windSpeedKmh: wind?.speedKmh ?? null,
+    windDirectionDeg: wind?.directionDeg ?? null,
     pressureHpa,
-    weatherCode: raw.weather_code ?? wmo.code,
-    conditionLabel: wmo.label,
+    weatherCode: valid(raw.weather_code) ? raw.weather_code : wmo?.code ?? null,
+    conditionLabel: wmo?.label ?? null,
   };
 }
 
@@ -243,6 +234,7 @@ export function generateSyntheticWeatherNext3Forecast(
   }
 
   return {
+    isSynthetic: true,
     metadata: {
       latitude: lat,
       longitude: lon,
@@ -251,26 +243,5 @@ export function generateSyntheticWeatherNext3Forecast(
       referenceTime: start.toISOString(),
     },
     hourly,
-  };
-}
-
-/**
- * Format ke single model prediction yang kompatibel dengan voting consensus di route.ts
- */
-export function weatherNext3ToConsensusPrediction(
-  hourlyItem: NormalizedWeatherNext3Hourly | undefined
-) {
-  if (!hourlyItem) {
-    return null;
-  }
-
-  return {
-    modelId: "weathernext_3",
-    modelName: "WeatherNext 3 AI (Google DeepMind)",
-    condition: hourlyItem.conditionLabel as any,
-    temperature: Math.round(hourlyItem.temperatureC),
-    humidity: hourlyItem.humidityPercent,
-    precipitation: hourlyItem.precipitationMm,
-    rainProb: hourlyItem.precipitationMm > 0.05 ? 75 : 15,
   };
 }

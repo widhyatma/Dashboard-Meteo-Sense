@@ -61,6 +61,7 @@ export default function MlForecastingExperimentCard() {
   const [useLiveStation, setUseLiveStation] = useState<boolean>(true);
   const [loadingMl, setLoadingMl] = useState<boolean>(false);
   const [mlResult, setMlResult] = useState<any>(null);
+  const [mlError, setMlError] = useState<string | null>(null);
   const [mlFeatures, setMlFeatures] = useState({
     temperature: 28.5,
     humidity: 82.0,
@@ -74,6 +75,7 @@ export default function MlForecastingExperimentCard() {
   // State Optuna
   const [loadingOptuna, setLoadingOptuna] = useState<boolean>(false);
   const [optunaResult, setOptunaResult] = useState<any>(null);
+  const [optunaError, setOptunaError] = useState<string | null>(null);
 
   // Fetch initial FTS simulation
   const runFtsSimulation = async () => {
@@ -112,6 +114,7 @@ export default function MlForecastingExperimentCard() {
   // Run ML Inference (Python XGBoost Hurdle / LSTM Hurdle / Bayesian LSTM + SHAP)
   const runMlInference = async () => {
     setLoadingMl(true);
+    setMlError(null);
     try {
       const headers = await getAuthHeaders();
       const res = await fetch(`/api/weather/ml-model`, {
@@ -125,12 +128,16 @@ export default function MlForecastingExperimentCard() {
           features: mlFeatures,
         }),
       });
-      if (res.ok) {
-        const json = await res.json();
+      const json = await res.json().catch(() => null);
+      if (res.ok && json) {
         setMlResult(json);
+      } else {
+        setMlResult(null);
+        setMlError(json?.error || "Layanan inferensi model belum tersedia.");
       }
     } catch (err) {
       console.error("Gagal menjalankan inferensi ML:", err);
+      setMlError("Layanan inferensi model sedang tidak merespons.");
     } finally {
       setLoadingMl(false);
     }
@@ -139,6 +146,7 @@ export default function MlForecastingExperimentCard() {
   // Run Optuna Bayesian Optimization for LSTM
   const runOptunaOptimization = async () => {
     setLoadingOptuna(true);
+    setOptunaError(null);
     try {
       const headers = await getAuthHeaders();
       const res = await fetch(`/api/weather/ml-model`, {
@@ -150,12 +158,16 @@ export default function MlForecastingExperimentCard() {
           nTrials: 15,
         }),
       });
-      if (res.ok) {
-        const json = await res.json();
+      const json = await res.json().catch(() => null);
+      if (res.ok && json) {
         setOptunaResult(json);
+      } else {
+        setOptunaResult(null);
+        setOptunaError(json?.error || "Layanan optimasi model belum tersedia.");
       }
     } catch (err) {
       console.error("Gagal menjalankan optimasi Optuna:", err);
+      setOptunaError("Layanan optimasi model sedang tidak merespons.");
     } finally {
       setLoadingOptuna(false);
     }
@@ -667,6 +679,13 @@ export default function MlForecastingExperimentCard() {
               </div>
             </div>
 
+            {/* Honest unavailable / error banner */}
+            {mlError && (
+              <div className="p-3 rounded-xl border border-amber-300/70 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 text-xs text-amber-800 dark:text-amber-200">
+                {mlError}
+              </div>
+            )}
+
             {/* Inference Result & Probabilities */}
             {mlResult && (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -737,10 +756,14 @@ export default function MlForecastingExperimentCard() {
                   <Sliders className="h-3.5 w-3.5 text-purple-500" />
                   Optimasi Hyperparameter LSTM (Optuna TPE / Bayesian)
                 </span>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">
-                  {optunaResult
-                    ? `Hasil Terbaik: Units ${optunaResult.bestParams?.n_units}, Dropout ${optunaResult.bestParams?.dropout}, LR ${optunaResult.bestParams?.learning_rate} (RMSE: ${optunaResult.bestLossRmse} mm)`
-                    : "Pencarian Bayesian parameter arsitektur recurrent neural network untuk minimasi RMSE"}
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5 tabular-nums">
+                  {optunaError
+                    ? optunaError
+                    : optunaResult && optunaResult.bestLossRmse != null
+                      ? optunaResult.bestParams?.ridge_alpha != null
+                        ? `Hasil Terbaik: Ridge Alpha ${optunaResult.bestParams.ridge_alpha}, Horizon ${optunaResult.bestParams.horizon_hours ?? 6}j (RMSE: ${optunaResult.bestLossRmse} mm/jam${optunaResult.skillScore != null ? `, Skill: ${(optunaResult.skillScore * 100).toFixed(1)}%` : ""})`
+                        : `Hasil Terbaik: Units ${optunaResult.bestParams?.n_units ?? "—"}, Dropout ${optunaResult.bestParams?.dropout ?? "—"}, LR ${optunaResult.bestParams?.learning_rate ?? "—"} (RMSE: ${optunaResult.bestLossRmse} mm)`
+                      : "Pencarian Bayesian parameter model untuk minimasi RMSE validasi walk-forward"}
                 </span>
               </div>
               <Button

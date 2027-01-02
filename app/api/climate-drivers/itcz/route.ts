@@ -1,7 +1,8 @@
 // app/api/climate-drivers/itcz/route.ts
 import { NextRequest, NextResponse } from "next/server";
+import { buildCacheHeaders } from "@/lib/server/vercelCache";
 
-export const revalidate = 21600; // 6 hours cache
+export const dynamic = "force-dynamic";
 
 export interface MonthlyItczPoint {
   month: string;
@@ -142,11 +143,20 @@ export async function GET(req: NextRequest) {
       monthlyData,
     };
 
-    return NextResponse.json({
-      success: true,
-      data: responseData,
-      availableYears: Object.keys(HISTORICAL_YEARS).map(Number).sort((a, b) => b - a),
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        data: responseData,
+        availableYears: Object.keys(HISTORICAL_YEARS).map(Number).sort((a, b) => b - a),
+      },
+      {
+        headers: buildCacheHeaders({
+          sMaxAge: 21600,
+          swr: 43200,
+          tags: ["climate-itcz"],
+        }),
+      }
+    );
   } catch (error: any) {
     console.error("Error fetching ITCZ real data:", error);
     return NextResponse.json(

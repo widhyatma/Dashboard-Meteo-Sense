@@ -9,7 +9,6 @@ import {
   estimateWmoCode,
   normalizeWeatherNext3Record,
   generateSyntheticWeatherNext3Forecast,
-  weatherNext3ToConsensusPrediction,
 } from "../lib/weather-models/weatherNext3Adapter";
 
 describe("WeatherNext 3 AI NWP Model Adapter", () => {
@@ -99,35 +98,32 @@ describe("WeatherNext 3 AI NWP Model Adapter", () => {
     });
   });
 
-  describe("Forecast Generator & Consensus Prediction Integration", () => {
-    it("generates 48-hour synthetic forecast at 0.05 degree grid resolution", () => {
-      const res = generateSyntheticWeatherNext3Forecast(-7.7366, 109.6458, "2024-04-15", "hourly_48h");
+  describe("Forecast Generator & Null-Safe Normalization", () => {
+    it("generates 48-hour synthetic forecast marked isSynthetic at 0.05 degree grid resolution", () => {
+      const res = generateSyntheticWeatherNext3Forecast(-7.67, 109.65, "2024-04-15", "hourly_48h");
+      assert.equal(res.isSynthetic, true);
       assert.equal(res.metadata.gridResolutionDeg, 0.05);
       assert.equal(res.metadata.modelCycle, "hourly_48h");
       assert.equal(res.hourly.length, 48);
 
       for (const h of res.hourly) {
-        assert.ok(h.temperatureC > 20 && h.temperatureC < 40);
-        assert.ok(h.humidityPercent >= 0 && h.humidityPercent <= 100);
-        assert.ok(h.pressureHpa > 990 && h.pressureHpa < 1030);
+        assert.ok(h.temperatureC !== null && h.temperatureC > 20 && h.temperatureC < 40);
+        assert.ok(h.humidityPercent !== null && h.humidityPercent >= 0 && h.humidityPercent <= 100);
+        assert.ok(h.pressureHpa !== null && h.pressureHpa > 990 && h.pressureHpa < 1030);
       }
     });
 
-    it("converts normalized hourly item into consensus prediction object", () => {
-      const raw = {
+    it("keeps missing upstream fields null instead of inventing default values", () => {
+      const normalized = normalizeWeatherNext3Record({
         time: "2024-04-15T06:00:00Z",
-        temperature_2m: 302.15,
-        total_precipitation: 0.004,
-        relative_humidity_2m: 85,
-      };
-      const normalized = normalizeWeatherNext3Record(raw);
-      const consensusPred = weatherNext3ToConsensusPrediction(normalized);
+      });
 
-      assert.ok(consensusPred);
-      assert.equal(consensusPred?.modelId, "weathernext_3");
-      assert.ok(consensusPred?.modelName.includes("WeatherNext 3 AI"));
-      assert.equal(consensusPred?.temperature, 29);
-      assert.equal(consensusPred?.precipitation, 4.0);
+      assert.equal(normalized.temperatureC, null);
+      assert.equal(normalized.humidityPercent, null);
+      assert.equal(normalized.precipitationMm, null);
+      assert.equal(normalized.pressureHpa, null);
+      assert.equal(normalized.windSpeedMs, null);
+      assert.equal(normalized.conditionLabel, null);
     });
   });
 });

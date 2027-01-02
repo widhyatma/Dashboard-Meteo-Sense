@@ -5,7 +5,7 @@ import { evaluateClimateClassification } from "@/lib/climatology/climateClassifi
 import { calculateSpiSeries } from "@/lib/climatology/spiCalculator";
 
 // Tidak di-cache di edge karena seri SPI mencakup data mutakhir (berjalan)
-export const revalidate = 0;
+export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);

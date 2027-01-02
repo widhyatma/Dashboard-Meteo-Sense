@@ -1,7 +1,7 @@
 // app/api/ecmwf/aerosol/route.ts
 import { NextRequest, NextResponse } from "next/server";
 
-export const revalidate = 1800; // Cache for 30 minutes
+export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);

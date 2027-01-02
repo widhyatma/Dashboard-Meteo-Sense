@@ -1,7 +1,7 @@
 // app/api/ecmwf/cams/route.ts
 import { NextRequest, NextResponse } from "next/server";
 
-export const revalidate = 1800; // Cache for 30 minutes
+export const dynamic = "force-dynamic";
 
 const CAMS_PRODUCTS = {
   "aerosol-forecasts": {

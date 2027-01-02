@@ -1,7 +1,7 @@
 // app/api/climate-drivers/tropical-waves/route.ts
 import { NextResponse } from "next/server";
 
-export const revalidate = 3600; // Cache for 1 hour
+export const dynamic = "force-dynamic";
 
 const BOM_HEADERS = {
   "User-Agent":

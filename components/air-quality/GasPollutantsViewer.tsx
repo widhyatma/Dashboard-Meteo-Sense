@@ -48,7 +48,7 @@ interface GasPollutantsViewerProps {
 }
 
 const PRESET_CITIES = [
-  { label: "Kebumen (Jawa Tengah)", lat: -7.7366, lon: 109.6458 },
+  { label: "Kebumen (Jawa Tengah)", lat: -7.67, lon: 109.65 },
   { label: "Jakarta (DKI Jakarta)", lat: -6.2088, lon: 106.8456 },
   { label: "Surabaya (Jawa Timur)", lat: -7.2575, lon: 112.7521 },
   { label: "Bandung (Jawa Barat)", lat: -6.9175, lon: 107.6191 },

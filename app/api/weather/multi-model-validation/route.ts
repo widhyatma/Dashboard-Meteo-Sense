@@ -4,9 +4,9 @@ import {
   NWPModelMeta,
   SUPPORTED_NWP_MODELS,
 } from "@/lib/calibration/calibrationTypes";
+import { buildCacheHeaders } from "@/lib/server/vercelCache";
 
 export const dynamic = "force-dynamic";
-export const revalidate = 300; // Cache 5 menit di level server
 
 const DEFAULT_VARIABLES = [
   "temperature_2m",
@@ -172,20 +172,29 @@ function processOpenMeteoPayload(
     };
   }
 
-  return NextResponse.json({
-    meta: {
-      latitude: lat,
-      longitude: lng,
-      pastDays,
-      totalHours: timeLength,
-      startTime: times[0],
-      endTime: times[timeLength - 1],
-      interval: "1 jam (hourly)",
-      modelsCount: activeModels.length,
+  return NextResponse.json(
+    {
+      meta: {
+        latitude: lat,
+        longitude: lng,
+        pastDays,
+        totalHours: timeLength,
+        startTime: times[0],
+        endTime: times[timeLength - 1],
+        interval: "1 jam (hourly)",
+        modelsCount: activeModels.length,
+      },
+      times,
+      models: activeModels,
+      series: seriesByVariable,
     },
-    times,
-    models: activeModels,
-    series: seriesByVariable,
-  });
+    {
+      headers: buildCacheHeaders({
+        sMaxAge: 300,
+        swr: 600,
+        tags: ["weather-validation"],
+      }),
+    }
+  );
 }
 
